@@ -83,6 +83,7 @@
   <button class="flat" id="notesbtn"><span class="ico">✎</span><span class="lbl" id="noteslbl"></span></button>
   <select id="pipeline" title=""></select>
   <button class="flat" id="newconv"><span class="ico">＋</span><span class="lbl" id="newlbl"></span></button>
+  <button class="flat" id="clearbtn"><span class="ico">🗑</span><span class="lbl" id="clearlbl"></span></button>
 </header>
 <div id="feed"><div class="wrap" id="list"></div></div>
 <div id="notes" class="overlay" hidden>
@@ -112,7 +113,9 @@ const T = {
         nomic: "Microphone unavailable: it needs HTTPS (for example your Nabu Casa address) and permission.",
         micframe: "Microphone access enabled, reloading the panel…", error: "Error", today: "Today", yesterday: "Yesterday",
         pipeline: "Assistant", newstarted: "New conversation: the next request starts from scratch.",
-        appmic: "Microphone of the Home Assistant app: the exchange will appear here." },
+        appmic: "Microphone of the Home Assistant app: the exchange will appear here.",
+        clear: "Clear", clearask: "Delete every conversation from this page (all channels) and start a new conversation?",
+        cleared: "Conversations cleared: the next request starts from scratch." },
   fr: { notes: "Notes de la maison", save: "Enregistrer", cancel: "Annuler", saved: "Enregistré : Claude l'utilise dès la prochaine demande.", unsaved: "Modifications non enregistrées : fermer quand même ?",
         sub: "Historique des conversations", placeholder: "Saisir une demande", send: "Envoyer", mic: "Parler",
         newconv: "Nouvelle conversation", empty: "Aucune conversation pour l'instant. Parle à un satellite ou écris ci-dessous.",
@@ -121,12 +124,14 @@ const T = {
         nomic: "Micro indisponible : il faut une connexion HTTPS (par exemple ton adresse Nabu Casa) et l'autorisation du navigateur.",
         micframe: "Accès au micro activé, rechargement du panneau…", error: "Erreur", today: "Aujourd'hui", yesterday: "Hier",
         pipeline: "Assistant", newstarted: "Nouvelle conversation : la prochaine demande repart de zéro.",
-        appmic: "Micro de l'appli Home Assistant : l'échange apparaîtra ici." },
+        appmic: "Micro de l'appli Home Assistant : l'échange apparaîtra ici.",
+        clear: "Effacer", clearask: "Supprimer toutes les conversations de cette page (tous canaux) et démarrer une nouvelle conversation ?",
+        cleared: "Conversations effacées : la prochaine demande repart de zéro." },
 };
 let L = T.en, lang = "en";
 const $ = (id) => document.getElementById(id);
 const list = $("list"), feed = $("feed");
-let lastId = 0, lastConv = null, lastDay = null, items = [];
+let lastId = 0, lastConv = null, lastDay = null, items = [], clearedSeen = null;
 let pipelineId = null, conversationId = null, busy = false, pipelines = [];
 
 // ---------- Home Assistant connection (from the parent frame) ----------
@@ -176,6 +181,10 @@ function renderItem(it) {
   }
   list.append(row("user", it.user, null), row("claude", it.assistant, it.ts, null, it.source === "local"));
 }
+function resetFeed() {
+  items = []; list.innerHTML = ""; lastDay = null; lastConv = null;
+  list.append(el("div", "empty", L.empty));
+}
 function nearBottom() { return feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120; }
 function scrollDown() { feed.scrollTop = feed.scrollHeight; }
 async function refresh(force) {
@@ -183,6 +192,10 @@ async function refresh(force) {
     const r = await fetch("api/history?after=" + lastId, { cache: "no-store" });
     const data = await r.json();
     if (data.lang && T[data.lang] && data.lang !== lang) { lang = data.lang; L = T[lang]; applyTexts(); }
+    if (data.cleared != null) {  // cleared from another panel: empty this one too
+      if (clearedSeen !== null && data.cleared !== clearedSeen) { resetFeed(); conversationId = null; directHistory = []; }
+      clearedSeen = data.cleared;
+    }
     const stick = nearBottom() || force;
     const empty = list.querySelector(".empty"); if (empty && data.items.length) empty.remove();
     const pending = list.querySelector(".pendingblock");
@@ -450,6 +463,7 @@ function setButtons() { $("send").disabled = busy; $("mic").disabled = busy && !
 function applyTexts() {
   $("sub").textContent = L.sub; $("input").placeholder = L.placeholder; $("send").title = L.send;
   $("mic").title = L.mic; $("newlbl").textContent = L.newconv; $("newconv").title = L.newconv;
+  $("clearlbl").textContent = L.clear; $("clearbtn").title = L.clear;
   $("noteslbl").textContent = L.notes; $("notesbtn").title = L.notes;
   $("notestitle").textContent = L.notes; $("notessave").textContent = L.save; $("notescancel").textContent = L.cancel; $("pipeline").title = L.pipeline;
   const empty = list.querySelector(".empty"); if (empty) empty.textContent = L.empty;
@@ -458,6 +472,16 @@ $("send").onclick = sendText;
 $("input").onkeydown = (e) => { if (e.key === "Enter") sendText(); };
 $("mic").onclick = () => { if (rec && rec.open) stopMic(); else startMic(); };
 $("newconv").onclick = () => { conversationId = null; directHistory = []; lastConv = null; setHint(L.newstarted); setTimeout(() => setHint(""), 3000); };
+$("clearbtn").onclick = async () => {
+  if (busy || !confirm(L.clearask)) return;
+  try {
+    const r = await fetch("api/clear", { method: "POST" });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    clearedSeen = d.cleared; resetFeed(); conversationId = null; directHistory = [];
+    setHint(L.cleared); setTimeout(() => setHint(""), 4000);
+  } catch (e) { setHint(L.error + ": " + e.message); }
+};
 
 copyTheme(); applyTexts();
 refresh(true).then(scrollDown);

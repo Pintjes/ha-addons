@@ -4,6 +4,16 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-11-29
+
+### Added
+
+- **Clear** button in the panel. After a confirmation it deletes every
+  conversation shown (all channels) and starts a new conversation everywhere: no
+  Claude session is continued and the recent exchanges are no longer given to
+  Claude. Every open panel is emptied. The Home Assistant logbook, the app log
+  and the house notes are kept.
+
 ## [1.1.7] - 2026-11-28
 
 ### Changed

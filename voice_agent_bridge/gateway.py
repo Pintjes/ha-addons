@@ -165,6 +165,11 @@ class Sessions:
         with self._lock:
             self._items[self.key(turns)] = (session_id, time.time(), prompt_id)
 
+    def clear(self):
+        """Forget every Claude session: the next request of every conversation starts anew."""
+        with self._lock:
+            self._items.clear()
+
 
 SESSIONS = Sessions()
 
@@ -177,8 +182,16 @@ class History:
         self._lock = threading.Lock()
         self.items: list[dict] = []
         self.next_id = 1
+        self.cleared_at = 0.0  # time of the last "Clear" from the panel
+        self._cleared_file = path.with_name("history_cleared")
 
     def load(self):
+        try:
+            mark = json.loads(self._cleared_file.read_text())
+            self.cleared_at = float(mark.get("cleared_at") or 0)
+            min_next_id = int(mark.get("next_id") or 1)
+        except (OSError, ValueError, AttributeError):
+            self.cleared_at, min_next_id = 0.0, 1
         keep_after = time.time() - int(OPTIONS.get("history_days") or 90) * 86400
         try:
             lines = self.path.read_text().splitlines()
@@ -192,7 +205,7 @@ class History:
             if item.get("ts", 0) >= keep_after:
                 self.items.append(item)
         self.items = self.items[-5000:]
-        self.next_id = max((i.get("id", 0) for i in self.items), default=0) + 1
+        self.next_id = max(max((i.get("id", 0) for i in self.items), default=0) + 1, min_next_id)
         if len(self.items) != len(lines):
             self._rewrite()
 
@@ -206,6 +219,8 @@ class History:
         with self._lock:
             if run and any(i.get("run") == run for i in self.items):
                 return None
+            if ts is not None and ts < self.cleared_at:
+                return None  # an exchange from before "Clear" (local answers read from Assist)
             item = {"id": self.next_id, "ts": ts or time.time(), "conv": conv, "source": source,
                     "place": place, "user": user.strip(), "assistant": assistant.strip()}
             if run:
@@ -218,6 +233,19 @@ class History:
                 self.items = self.items[-5000:]
                 self._rewrite()
             return item
+
+    def clear(self) -> float:
+        """Delete every exchange (panel "Clear"). Ids keep growing so open panels stay in step."""
+        with self._lock:
+            self.items = []
+            self.cleared_at = time.time()
+            self._rewrite()
+            try:
+                self._cleared_file.write_text(json.dumps({"cleared_at": self.cleared_at,
+                                                          "next_id": self.next_id}))
+            except OSError as exc:
+                log.warning("Could not record the time of the clear: %s", exc)
+            return self.cleared_at
 
     def since(self, after: int, limit: int = 500) -> list[dict]:
         with self._lock:
@@ -722,7 +750,7 @@ class Handler(BaseHTTPRequestHandler):
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 after = int(params.get("after", "0") or 0)
                 self._json(200, {"items": HISTORY.since(after), "lang": LANG,
-                                 "model": OPTIONS["model"]})
+                                 "model": OPTIONS["model"], "cleared": HISTORY.cleared_at})
             return
         if path == "/api/notes":
             if self._ingress_only():
@@ -773,6 +801,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
             log.info("House notes saved from the panel (%d characters)", len(text))
             self._json(200, {"ok": True})
+            return
+        if path == "/api/clear":
+            # Panel "Clear": delete the history and start a new conversation everywhere
+            if not self._ingress_only():
+                return
+            cleared = HISTORY.clear()
+            SESSIONS.clear()
+            log.info("Conversations cleared from the panel: the next request starts a new conversation")
+            self._json(200, {"ok": True, "cleared": cleared})
             return
         if path == "/api/log":
             # Exchanges answered by Home Assistant itself (local intents) in the panel

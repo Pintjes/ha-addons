@@ -138,6 +138,13 @@ Home Assistant keeps only the last runs of each assistant in memory and clears
 them when it restarts, so open the panel now and then if you want all of them.
 **New conversation** starts a fresh Claude session.
 
+**Clear** (after a confirmation) deletes every conversation shown in the panel,
+for all channels, and starts a new conversation everywhere: no Claude session
+is continued and the recent exchanges are no longer given to Claude. Every
+open panel is emptied. The Home Assistant logbook, the app log and the house
+notes are kept. A conversation a satellite has already started is still sent
+by Home Assistant as text until Home Assistant starts a new one.
+
 For the room of each satellite, keep the first line of the agent prompt as
 `Satellite room: {{ area_name(current_device_id) }}`.
 

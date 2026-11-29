@@ -3,11 +3,14 @@
 Run: python tests/voice_agent_bridge/test_gateway.py voice_agent_bridge
 """
 
+import json
 import logging
 import os
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.request
 from pathlib import Path
 
 ADDON = Path(sys.argv.pop(1) if len(sys.argv) > 1 else "voice_agent_bridge").resolve()
@@ -211,6 +214,56 @@ class Command(unittest.TestCase):
         self.assertEqual(self.tools_arg(False, True), "ToolSearch")
         self.assertEqual(self.tools_arg(True, False), "WebSearch,WebFetch")
         self.assertEqual(self.tools_arg(False, False), "")
+
+
+class Clear(unittest.TestCase):
+    """Panel "Clear": history deleted, no Claude session resumed, open panels told."""
+
+    def setUp(self):
+        gateway.HISTORY.clear()
+        gateway.OPTIONS.update({"recent_context": 20, "recent_context_hours": 24})
+
+    def test_history_and_sessions_cleared(self):
+        gateway.HISTORY.add("c1", "assist", "", "Allume la TV", "C'est fait.")
+        gateway.SESSIONS.put([("user", "Allume la TV"), ("assistant", "C'est fait.")], "s-old", "p")
+        self.assertIn("Allume la TV", gateway.recent_exchanges())
+        before = gateway.HISTORY.next_id
+        server = gateway.ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            with self.assertLogs("voice_agent_bridge", level="INFO"):
+                req = urllib.request.Request(base + "/api/clear", data=b"", method="POST")
+                cleared = json.loads(urllib.request.urlopen(req, timeout=5).read())
+            history = json.loads(urllib.request.urlopen(base + "/api/history?after=0", timeout=5).read())
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertTrue(cleared["ok"])
+        self.assertEqual(history["items"], [])
+        self.assertEqual(history["cleared"], cleared["cleared"])
+        self.assertEqual(gateway.recent_exchanges(), "")
+        self.assertIsNone(gateway.SESSIONS.get([("user", "Allume la TV"), ("assistant", "C'est fait.")], "p"))
+        self.assertEqual(gateway.HISTORY.path.read_text(), "")
+        new = gateway.HISTORY.add("c2", "assist", "", "Bonjour", "Bonjour !")
+        self.assertGreaterEqual(new["id"], before)  # ids keep growing for the open panels
+
+    def test_older_local_answers_not_imported_again(self):
+        gateway.HISTORY.clear()
+        old = gateway.HISTORY.add("c", "local", "", "Allume", "Allumé", run="r1",
+                                  ts=gateway.HISTORY.cleared_at - 60)
+        self.assertIsNone(old)
+        self.assertIsNotNone(gateway.HISTORY.add("c", "local", "", "Éteins", "Éteint", run="r2"))
+
+    def test_clear_kept_after_restart(self):
+        gateway.HISTORY.add("c", "assist", "", "a", "b")
+        cleared = gateway.HISTORY.clear()
+        next_id = gateway.HISTORY.next_id
+        again = gateway.History(gateway.HISTORY.path)
+        again.load()
+        self.assertAlmostEqual(again.cleared_at, cleared, places=2)
+        self.assertEqual(again.next_id, next_id)
+        self.assertEqual(again.items, [])
 
 
 class Helpers(unittest.TestCase):
