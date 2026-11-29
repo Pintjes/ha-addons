@@ -104,6 +104,7 @@ assert not rd._thread_diag("00000000000000AB", "Prise test", EXT).get("busy")
 # passe automatique : « busy » ne consomme ni le creneau de la node ni le quota horaire
 calls = []
 rd.auto_diag = True
+rd._is_back = lambda nid: False
 rd.recovering = set()
 rd.busy = threading.Lock()
 rd.h = types.SimpleNamespace(lock=threading.RLock(), storm=None,

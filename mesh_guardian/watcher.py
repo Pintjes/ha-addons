@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.40.19"
+VERSION = "2.40.20"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -1456,7 +1456,8 @@ class Watch:
             # the kind of announcement says what it is (a Google TV, a speaker…): Google Cast or AirPlay
             text = ('Google Cast "{name}" offline' if c.get("kind") == "cast"
                     else 'AirPlay "{name}" offline' if c.get("kind") == "airplay" else '"{name}" offline')
-            self.emit("speaker_offline", t(text, name=c.get("fn")), cast=c.get("fn"), reason=reason, kind=c.get("kind"))
+            self.emit("speaker_offline", t(text, name=c.get("fn")), cast=c.get("fn"), reason=reason,
+                      cast_kind=c.get("kind"))
             self.dirty = True
 
     # ---------------------------------------------------------------- global

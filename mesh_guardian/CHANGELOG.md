@@ -4,6 +4,14 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.20] - 2026-11-29
+
+### Fixed
+
+- **The `speaker_offline` event is sent again.** An internal error lost it and cut short the rest of that active probe pass (the remaining speakers and hubs, the Matter nodes, and the prefix check that ends the pass). The kind of announcement is now in the `cast_kind` field of the event.
+- **A node that comes back by itself during the Thread diagnostic is no longer announced in its place.** It is no longer reported "back once announced in its place", nor given a result meant for a node that is still down. After a recovery attempt, the result is "back after the recovery attempt".
+- **The recovery attempt no longer restarts the Thread of a node that came back during its alive test.** For a node heard on the radio that did not answer the ping, the app now checks again that it is still unavailable just before sending the command.
+
 ## [2.40.19] - 2026-11-28
 
 ### Changed

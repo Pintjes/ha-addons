@@ -720,6 +720,8 @@ class Reattach:
                     return nid
                 self.w.emit("auto_diag", t("{node}: automatic Thread diagnostic: {diag}", node=name, diag=d["text"]),
                             node=name, result=d["result"])
+                if self._is_back(nid):
+                    return nid   # back by itself during the diagnostic: nothing to announce, no result about it
                 if d["omr"] and self.announce_current(nid, name, d["omr"]):
                     if self._wait_back(nid, BACK_WAIT_S):
                         self._recover_result(nid, name, "back_announce", t(
@@ -842,6 +844,11 @@ class Reattach:
                         # ConnectNetwork are never sent (17/11, a plug: the fail-safe was not closed,
                         # it expired and dropped the node again 3 min after it came back)
                         alive_txt += " · " + d["text"]
+                        if self._is_back(nid):
+                            # back during the diagnostic: no announcement, and none of the results of a node still down
+                            self._recover_result(nid, name, "back", t(
+                                "{node}: back after the recovery attempt", node=name) + " · " + alive_txt)
+                            return
                         if d["omr"] and self.announce_current(nid, name, d["omr"]):
                             if self._wait_back(nid, BACK_WAIT_S):
                                 self._recover_result(nid, name, "back_announce", t(
@@ -885,7 +892,12 @@ class Reattach:
                     # does not answer the ping
                     sent = "reachable"
                 elif alive["heard"] or not alive["radio_known"]:
-                    sent = self._recover_send(node_id, name, area, network, alive_txt, heard=bool(alive["heard"]))
+                    if self._is_back(nid):
+                        # back during the alive test: its Thread is not restarted
+                        self._recover_result(nid, name, "back", t(
+                            "{node}: back after the recovery attempt", node=name) + " · " + alive_txt)
+                    else:
+                        sent = self._recover_send(node_id, name, area, network, alive_txt, heard=bool(alive["heard"]))
                 else:
                     self._recover_result(nid, name, "unreachable", t(
                         "{node}: not heard on the radio and no answer to the network ping: nothing sent", node=name)

@@ -176,7 +176,7 @@ def setup(answer=ans, back=True):
     calls = []
     r._thread_diag = lambda nid, name, ext: calls.append(nid) or (
         {"text": "diag", "omr": answer["omr_addresses"], "result": "omr" if answer["omr_addresses"] else "unknown", "outcome": ""})
-    r._is_back = lambda nid: back
+    r._is_back = lambda nid: back and bool(w.announced)   # back = comes back once announced in its place
     r._command = lambda *x, **k: (_ for _ in ()).throw(AssertionError("no Matter command in the automatic way"))
     R.PROXY_SETTLE_S = 0
     return r, w, calls
@@ -246,6 +246,60 @@ r._recover_send = lambda *x, **k: (_ for _ in ()).throw(AssertionError("fail-saf
 r.busy.acquire()
 r._recover(NODE, "Prise Exemple", "Cave", b"net", 0x1A2B3C4D5E6F7081)
 assert calls == [NODE] and r.results[NODE]["result"] == "announced", r.results[NODE]
+
+# 2.40.20: a node that comes back by itself during the Thread diagnostic gets no announcement and none of the
+# results of a node still down (not "back_announce", never "frozen" with its power-cut advice)
+def back_during_diag(answer, result):
+    r, w, calls = setup(answer=answer)
+    state = {"back": False}
+
+    def diag(nid, name, ext):
+        state["back"] = True
+        return {"text": "diag", "omr": answer["omr_addresses"], "result": result, "outcome": "OUTCOME"}
+
+    r._thread_diag = diag
+    r._is_back = lambda nid: state["back"]
+    r.announce_current = lambda *x: (_ for _ in ()).throw(AssertionError("announced in place of a node already back"))
+    return r, w
+
+
+for answer, result in ((ans, "omr"), (dict(ans, omr_addresses=[]), "frozen"),
+                       (dict(ans, omr_addresses=[]), "old_prefix_only"), (dict(ans, omr_addresses=[]), "unknown")):
+    r, w = back_during_diag(answer, result)                              # automatic way
+    assert r.auto_pass(now=1000.0) == NODE and NODE not in r.results, (result, r.results)
+    assert [k for k, _ in w.events] == ["auto_diag"] and not w.held and not r.busy.locked(), w.events
+    r, w = back_during_diag(answer, result)                              # the button: a final, neutral result
+    r._alive = lambda nid, node_id, ext: {"ok": [], "ko": [], "heard": [("Prise Voisine", 30, -60)], "radio_known": True}
+    r._recover_send = lambda *x, **k: (_ for _ in ()).throw(AssertionError("fail-safe sent after a Thread diagnostic"))
+    r.busy.acquire()
+    r._recover(NODE, "Prise Exemple", "Cave", b"net", 0x1A2B3C4D5E6F7081)
+    got = r.results[NODE]
+    assert got["result"] == "back" and got["state"] == "done" and "OUTCOME" not in got["text"], (result, got)
+    assert not w.held and not r.busy.locked() and NODE not in r.recovering
+    assert "recover_proxy" not in [k for k, _ in w.events], w.events
+
+# 2.40.20: the button without a Thread diagnostic: a node that comes back during the alive test (heard, no ping
+# answered) gets neither ArmFailSafe nor ConnectNetwork; a node still down gets them as before
+for back_in_test in (True, False):
+    r, w, calls = setup()
+    w.matter[NODE].update(online=True, prefix=P)                          # announced on the right prefix
+    state, sent = {"back": False}, []
+
+    def alive_test(nid, node_id, ext, state=state, back_in_test=back_in_test):
+        state["back"] = back_in_test
+        return {"ok": [], "ko": ["fd00:aaaa:bbbb:1::1"], "heard": [("Prise Voisine", 30, -60)], "radio_known": True}
+
+    r._alive = alive_test
+    r._is_back = lambda nid, state=state: state["back"]
+    r._recover_send = lambda *x, sent=sent, **k: sent.append(x) or False
+    r.busy.acquire()
+    r._recover(NODE, "Prise Exemple", "Cave", b"net", 0x1A2B3C4D5E6F7081)
+    assert not calls and not r.busy.locked() and NODE not in r.recovering
+    if back_in_test:
+        assert not sent, "Thread restart sent to a node already back"
+        assert r.results[NODE]["result"] == "back" and r.results[NODE]["state"] == "done", r.results[NODE]
+    else:
+        assert len(sent) == 1, sent
 
 # 2.35.0 : « frozen » seulement si un voisin l'a entendue il y a moins de 15 min
 r, w, calls = setup()
