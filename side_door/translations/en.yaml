@@ -24,10 +24,10 @@ configuration:
         description: The app has no tab and is not relayed; its settings are kept.
       rewrite:
         name: Rewrite paths (on if left out)
-        description: Turn off only for an app that already handles the X-Ingress-Path header.
+        description: "On while left out, although the switch shows off. Switching it on then off writes off (delete its line in YAML to go back): do that only for an app that handles the X-Ingress-Path header."
       inject_script:
         name: Inject the script (on if left out)
-        description: Needed by an app that builds its addresses in JavaScript. Turn off for an app that behaves badly with it.
+        description: "On while left out, although the switch shows off. Switching it on then off writes off (delete its line in YAML to go back): do that only for an app that behaves badly with the script."
       hide_proxy:
         name: Hide the relay
         description: "For an app that asks for a login only through Side Door. Whoever may open this app may then get in without a login."

@@ -83,6 +83,11 @@ because the form shows it. The **Log** tab says, for each app, every setting as
 it applies and where it comes from: `(set)` when it is written in the
 configuration, `(default)` when it is left out.
 
+In the form of Home Assistant, a switch that is left out shows **off**, even for
+`rewrite` and `inject_script`, which are then **on**. Saving without touching
+them writes nothing. Switching one on then off writes `false`, which turns the
+setting off; the form cannot remove it: delete its line when editing in YAML.
+
 Each entry can also have, only when the app needs it:
 
 | Setting | Default | Description |
