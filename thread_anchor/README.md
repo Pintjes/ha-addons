@@ -56,4 +56,3 @@ Full documentation: see the Documentation tab.
 ## License
 
 Proprietary, © 2026 Pintjes: see the [EULA](LICENSE) (French text prevails, English translation included).
-Versions before 0.1.14 were published under GPL-3.0-or-later and keep that license.
