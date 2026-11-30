@@ -287,6 +287,20 @@ class Helpers(unittest.TestCase):
         self.assertNotIn("OTHER", text)
         self.assertIn("/mcp-***", text)
 
+    def test_api_key_comes_before_the_plan_token(self):
+        saved = {k: gateway.OPTIONS.get(k, "") for k in ("claude_token", "anthropic_api_key")}
+        try:
+            gateway.OPTIONS.update({"claude_token": "tok", "anthropic_api_key": "key"})
+            env = gateway.claude_env()
+            self.assertEqual(env.get("ANTHROPIC_API_KEY"), "key")
+            self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", env)
+            gateway.OPTIONS.update({"claude_token": "tok", "anthropic_api_key": " "})
+            env = gateway.claude_env()
+            self.assertEqual(env.get("CLAUDE_CODE_OAUTH_TOKEN"), "tok")
+            self.assertNotIn("ANTHROPIC_API_KEY", env)
+        finally:
+            gateway.OPTIONS.update(saved)
+
     def test_messages_exist_in_both_languages(self):
         import prompts
         for lang in ("en", "fr"):

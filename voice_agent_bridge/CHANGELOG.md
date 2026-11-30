@@ -4,6 +4,21 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-01
+
+### Changed
+
+- The Anthropic API key is now the recommended way to connect, and is used first
+  when a Claude token is set too. The Claude plan token stays available as an
+  option, with a note about Anthropic's terms for third-party apps (see the
+  Documentation tab). The start of the log says which one the app uses.
+- The API key option comes before the Claude token in the configuration.
+
+### Fixed
+
+- README and DOCS no longer mention an "Agent SDK credit": with a Claude plan
+  token, requests count against the plan's usage limits.
+
 ## [1.2.0] - 2026-11-29
 
 ### Added

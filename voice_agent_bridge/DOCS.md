@@ -49,29 +49,33 @@ Claude session.
 - Home Assistant OS or Supervised (apps).
 - [Extended OpenAI Conversation](https://github.com/jekalmin/extended_openai_conversation)
   3.x (HACS). It is the bridge between Assist and this app.
-- One of:
-  - a **Claude Pro or Max plan** and a token from `claude setup-token`; usage is
-    counted on the plan's Agent SDK credit;
-  - an **Anthropic API key** (pay per use).
+- An **Anthropic API key** from the Claude Console (pay per use). This is the
+  recommended way.
 
-Use of a Claude plan is for your own, personal use (your home). If you build
-something for other people, use an API key.
+### Claude plan token (optional, at your own risk)
+
+The app can also use a token from `claude setup-token` (Claude Pro or Max plan)
+in **Claude token**. Requests then count against your plan's usage limits.
+Anthropic's [legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance)
+asks apps to use API keys and restricts the use of plan credentials by
+third-party apps; it also allows an end user to sign in to the unmodified Claude
+Code with their own plan. Read that page before choosing this option: Anthropic
+may block such use without notice. Use it only for yourself, in your own home.
+When both are set, the API key is used.
+
+To get the token, run `claude setup-token` on any computer with
+[Claude Code](https://code.claude.com) installed, sign in with your Claude
+account and copy the token (`sk-ant-oat01-…`).
 
 ## Installation
 
 1. **Settings → Apps → Install app → ⋮ → Repositories**: add
    `https://github.com/Pintjes/ha-addons`, then install **Voice Agent Bridge**.
-2. Get a token. On any computer with [Claude Code](https://code.claude.com)
-   installed, run:
-
-   ```bash
-   claude setup-token
-   ```
-
-   Sign in with your Claude account and copy the token (`sk-ant-oat01-…`).
-3. Paste it in **Configuration → Claude token**, choose the **Language**, save
-   and start the app.
-4. In the **Log** tab, check for `Voice Agent Bridge listening on port 8791`.
+2. Create an API key in the Claude Console and copy it (`sk-ant-api03-…`).
+3. Paste it in **Configuration → Anthropic API key**, choose the **Language**,
+   save and start the app.
+4. In the **Log** tab, check for `Authentication: Anthropic API key` and
+   `Voice Agent Bridge listening on port 8791`.
 
 ## Connect it to Assist
 
@@ -157,8 +161,8 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 | Option | Default | Description |
 |---|---|---|
 | Language | `en` | Language of the answers (`en`, `fr`). |
-| Claude token | | Token from `claude setup-token`. |
-| Anthropic API key | | Alternative to the token. |
+| Anthropic API key | | Recommended. Used first when both are set. |
+| Claude token (plan) | | Optional token from `claude setup-token`, at your own risk (see [Claude plan token](#claude-plan-token-optional-at-your-own-risk)). |
 | Model | `haiku` | `haiku`, `sonnet`, `opus` or a full model name. |
 | Effort | `low` | Thinking effort. |
 | Web search | on | Questions outside the home (weather, news…). |
@@ -182,7 +186,9 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 - Simple commands handled by local intents cost nothing and never reach Claude.
 - Each Claude request starts a Claude Code process: count a few seconds, more
   when Claude needs several tools. `haiku` and effort `low` are the fastest.
-- With a Claude plan, requests use the monthly Agent SDK credit of the plan.
+- With an API key, each request is billed to your key; with `haiku`, a question
+  usually costs less than one cent. With a Claude plan token, requests count
+  against your plan's usage limits.
   The log shows the duration, the cost and the tokens of every request; in a
   continued conversation, the total of the conversation follows in brackets.
   The cost is Claude Code's estimate at API prices.
@@ -204,11 +210,13 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 
 ## FAQ and troubleshooting
 
-**The satellite says Claude is not signed in.** The token is missing, wrong or
-revoked. Create a new one with `claude setup-token`.
+**The satellite says Claude is not signed in.** The API key (or the Claude
+token) is missing, wrong or revoked. Create a new one. The `Authentication:` line
+at the start of the log tells which one the app uses.
 
-**The satellite says the usage limit is reached.** The plan's credit is
-exhausted for now. Wait, or check your plan.
+**The satellite says the usage limit is reached.** With an API key, check the
+credit and limits of your Claude Console account. With a Claude plan token, the
+plan's usage limit is reached for now: wait, or check your plan.
 
 **The satellite says "I did not finish".** The request went over **Maximum steps**
 or **Budget per request**. Ask something simpler, or raise them.

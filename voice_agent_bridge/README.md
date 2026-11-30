@@ -12,8 +12,8 @@
 </p>
 
 > **Beta.** Voice Agent Bridge has been tested on one installation only. It relies
-> on the Claude Code agent and on your plan's Agent SDK credit: a change on
-> Anthropic's side can break it without notice.
+> on the Claude Code agent: a change on Anthropic's side can break it without
+> notice.
 
 **Voice Agent Bridge lets you talk to Claude from any Assist voice satellite**
 (Home Assistant Voice, ESPHome, the companion app): say the wake word, Claude
@@ -21,8 +21,10 @@ answers out loud and runs your home.
 
 ## Why this app
 
-**1. Your Claude plan or an API key.**
-Uses your Claude Pro or Max plan's Agent SDK credit, or an Anthropic API key.
+**1. Your own Anthropic API key.**
+Requests are billed per use to your key: with `haiku`, usually less than one cent
+per question. A Claude plan token can be used instead, at your own risk (see the
+Documentation tab).
 
 **2. The Home Assistant toolset.**
 Claude runs the official Claude Code agent with the

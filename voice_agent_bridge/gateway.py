@@ -656,11 +656,13 @@ def claude_env() -> dict:
     env.pop("SUPERVISOR_TOKEN", None)  # Claude reaches HA only through ha-mcp
     token = OPTIONS.get("claude_token", "").strip()
     key = OPTIONS.get("anthropic_api_key", "").strip()
-    if token:
+    # The API key comes first: it is the authentication Anthropic documents for apps.
+    if key:
+        env["ANTHROPIC_API_KEY"] = key
+        env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+    elif token:
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
         env.pop("ANTHROPIC_API_KEY", None)
-    elif key:
-        env["ANTHROPIC_API_KEY"] = key
     env.setdefault("CLAUDE_CONFIG_DIR", str(DATA_DIR / "claude"))
     env["DISABLE_AUTOUPDATER"] = "1"
     env["ENABLE_TOOL_SEARCH"] = "true" if OPTIONS.get("tool_search", True) else "false"
@@ -917,8 +919,16 @@ def main():
         level=getattr(logging, str(OPTIONS.get("log_level", "info")).upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout,
     )
-    if not (OPTIONS.get("claude_token") or OPTIONS.get("anthropic_api_key")):
-        log.warning("No Claude token or API key configured: see the Documentation tab")
+    has_key = bool(str(OPTIONS.get("anthropic_api_key") or "").strip())
+    has_token = bool(str(OPTIONS.get("claude_token") or "").strip())
+    if has_key and has_token:
+        log.info("Authentication: Anthropic API key (the Claude token is set too and is not used)")
+    elif has_key:
+        log.info("Authentication: Anthropic API key")
+    elif has_token:
+        log.info("Authentication: Claude plan token (see the Documentation tab about this choice)")
+    else:
+        log.warning("No Anthropic API key or Claude token configured: see the Documentation tab")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     HISTORY.load()
     ensure_house_notes()

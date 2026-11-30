@@ -2,12 +2,12 @@ configuration:
   language:
     name: Langue
     description: Langue des réponses parlées, des messages d'erreur et du modèle de notes de la maison.
-  claude_token:
-    name: Jeton Claude
-    description: "Jeton longue durée obtenu avec `claude setup-token` (abonnement Claude Pro ou Max). Laisser vide pour utiliser une clé API. Comment l'obtenir : https://code.claude.com/docs/en/authentication#generate-a-long-lived-token"
   anthropic_api_key:
     name: Clé API Anthropic
-    description: Alternative au jeton Claude, facturée à l'usage sur console.anthropic.com.
+    description: Recommandé. Clé de la Claude Console, facturée à l'usage (avec haiku, en général moins d'un centime par question). Utilisée en premier quand un jeton Claude est aussi rempli.
+  claude_token:
+    name: Jeton Claude (abonnement)
+    description: "Facultatif, à la place d'une clé API : jeton longue durée obtenu avec `claude setup-token` (abonnement Claude Pro ou Max). Les conditions d'Anthropic limitent l'usage des identifiants d'abonnement par les applications tierces : à vos risques, voir l'onglet Documentation. Ignoré quand une clé API est remplie."
   model:
     name: Modèle
     description: haiku (le plus rapide et économique), sonnet ou opus, ou un nom de modèle complet.
