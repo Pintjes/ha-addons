@@ -70,6 +70,4 @@ Full documentation: the **Documentation** tab in Home Assistant, or
 ## License
 
 [GPL-3.0-or-later](https://github.com/Pintjes/ha-addons/blob/main/side_door/LICENSE)
-© 2026 Pintjes. Version 2.8.0 was published under a proprietary license; 2.8.1
-and the following versions are under GPL-3.0-or-later, like the versions before
-2.8.0.
+© 2026 Pintjes

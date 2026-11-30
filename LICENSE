@@ -13,13 +13,3 @@ CURRENT LICENSES
 
 The proprietary apps are covered by the end user license agreement found in
 their folder (French text, which prevails, with an English translation).
-
-EARLIER VERSIONS
-
-A version keeps the license it was published under:
-
-  - Before their license change, all apps were under GPL-3.0-or-later,
-    except USB/IP Link 0.1.0 to 0.2.0, which were under the MIT license.
-  - Side Door 2.8.0 was under a proprietary license.
-
-See each app's CHANGELOG and LICENSE file for details.
