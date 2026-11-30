@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.40.20"
+VERSION = "2.40.21"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -1432,15 +1432,17 @@ class Watch:
             if c is None:
                 self.cast[name] = {**new, "online": True, "since": now, "fails": 0}
                 if not self.quiet:
-                    self.emit("speaker_appeared", t('"{name}" appeared', name=fn), cast=fn)
+                    # the kind is said, as when it goes offline: a Google TV is not taken for a border router
+                    text = 'Google Cast "{name}" appeared' if new["kind"] == "cast" else 'AirPlay "{name}" appeared'
+                    self.emit("speaker_appeared", t(text, name=fn), cast=fn)
             else:
                 c.update(new)
                 c["fails"] = 0
                 if not c["online"]:
                     down = now - (c.get("since") or now)
                     hint = t(" (restart likely)") if down < 900 else ""
-                    self.emit("speaker_back", t('"{name}" back ({d})', name=c["fn"],
-                                                d=fmt_duration(down)) + hint,
+                    text = 'Google Cast "{name}" back ({d})' if c["kind"] == "cast" else 'AirPlay "{name}" back ({d})'
+                    self.emit("speaker_back", t(text, name=c["fn"], d=fmt_duration(down)) + hint,
                               cast=c["fn"], offline_s=int(down))
                     c["online"] = True
                     c["since"] = now

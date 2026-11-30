@@ -41,6 +41,37 @@ for name, kind in (("a", "cast"), ("b", "airplay")):
     w.cast_gone(name, "again")                    # already offline: said once
     assert len(published) == 1
 
+# 2.40.21: appeared and back say the kind of announcement too, as offline does (a Google TV is both a speaker
+# and a border router)
+update = [m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name == "update_cast"]
+T_CAST, T_AIRPLAY = "_googlecast._tcp.local.", "_airplay._tcp.local."
+uns = dict(ns, T_CAST=T_CAST, T_AIRPLAY=T_AIRPLAY, IPVersion=types.SimpleNamespace(All=None),
+           txt_str=lambda props, key: props.get(key), short=lambda name, type_: name.split(".")[0],
+           fmt_duration=lambda s: "5 s")
+exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(
+    name="U", bases=[], keywords=[], body=body + update, decorator_list=[])], type_ignores=[])),
+    "watcher_extract", "exec"), uns)
+u = uns["U"]()
+u.__dict__.update(w.__dict__, cast={}, quiet=False)
+for type_, label in ((T_CAST, "Google Cast"), (T_AIRPLAY, "AirPlay")):
+    name = "Speaker A." + type_
+    info = types.SimpleNamespace(properties={"fn": "Speaker A"}, parsed_addresses=lambda v: [])
+    published.clear()
+    u.update_cast(type_, name, info)
+    u.cast_gone(name, "no answer")
+    u.update_cast(type_, name, info)
+    got = [(p["type"], p["msg"]) for _, p in published]
+    assert [k for k, _ in got] == ["speaker_appeared", "speaker_offline", "speaker_back"], got
+    for key, (_, msg) in zip(("appeared", "offline", "back"), got):
+        english = f'{label} "{{name}}" {key}' + (" ({d})" if key == "back" else "")
+        assert msg.startswith(t(english, name="Speaker A", d="5 s")) and label in msg, (key, msg)
+
+# each of these texts has its French translation
+src_i18n = open(os.path.join(MG, "i18n.py"), encoding="utf-8").read()
+for fr in ("apparu", "hors ligne", "de retour ({d})"):
+    for label in ("Google Cast", "AirPlay"):
+        assert f"{label} « {{name}} » {fr}'" in src_i18n, (label, fr)
+
 # no call of emit() in the app passes one of its own arguments again as event data
 for f in sorted(os.listdir(MG)):
     if not f.endswith(".py"):

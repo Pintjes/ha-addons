@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.21] - 2026-11-30
+
+### Changed
+
+- **Smart speakers and hubs: the "appeared" and "back" events say the kind of announcement**, as the "offline" one does: *Google Cast "X" appeared*, *AirPlay "X" back (...)*. The name alone could be taken for a border router, which a Google TV also is.
+
 ## [2.40.20] - 2026-11-29
 
 ### Fixed
