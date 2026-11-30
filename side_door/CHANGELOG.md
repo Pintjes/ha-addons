@@ -4,6 +4,14 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.9.1] - 2026-11-30
+
+### Fixed
+
+- Side Door no longer sends the cookie of the Home Assistant ingress
+  (`ingress_session`) to the apps with the requests, and an app cannot set a
+  cookie of that name with its answers. Their other cookies are unchanged.
+
 ## [2.9.0] - 2026-11-30
 
 ### Added

@@ -24,8 +24,10 @@ const r = {
   warn: (text) => warnings.push(text),
   sendBuffer: (data) => sent.push(Buffer.from(data)),
 };
+// What nginx sends to the app as "Cookie" (js_set), from the request alone
+const cookie = module.default.appCookies(r);
 module.default.headers(r);
 asked.chunks.forEach((chunk, n) => {
   module.default.body(r, Buffer.from(chunk, "utf8"), { last: n === asked.chunks.length - 1 });
 });
-process.stdout.write(JSON.stringify({ headers: r.headersOut, body: Buffer.concat(sent).toString("utf8"), warnings }));
+process.stdout.write(JSON.stringify({ headers: r.headersOut, body: Buffer.concat(sent).toString("utf8"), warnings, cookie }));

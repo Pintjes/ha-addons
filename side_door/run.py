@@ -76,6 +76,9 @@ http {
     client_body_temp_path /tmp/nginx_body;
     proxy_temp_path /tmp/nginx_proxy;
     js_import sd from %(njs)s;
+    # The cookies an app gets: those of the browser, without the one of Home
+    # Assistant (see njs/side_door.js)
+    js_set $sd_app_cookie sd.appCookies;
 
     map $http_upgrade $connection_upgrade {
         default upgrade;
@@ -848,6 +851,10 @@ def build(options, mark="sd0", dns=None, probe=None):
             rewrite = redirect_rules(app["origin"], app["base"], "$http_x_ingress_path" + path)
         forwarded = NOT_FORWARDED if app["hide_proxy"] else FORWARDED
         extra = "".join(f'            proxy_set_header {name} "{value}";\n' for name, value in app["headers"])
+        # A "Cookie" written in 'headers' replaces those of the browser, all of
+        # them: a second line would send both
+        if not any(name.lower() == "cookie" for name, _ in app["headers"]):
+            extra += "            proxy_set_header Cookie $sd_app_cookie;\n"
         extra += tls_rules(app)
         target = app["target"]
         if dns and by_name(app["origin"]):

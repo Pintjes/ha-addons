@@ -122,6 +122,18 @@ class Build(unittest.TestCase):
         self.assertIn('proxy_set_header X-Forwarded-For "";', conf)
         self.assertNotIn("$proxy_add_x_forwarded_for", conf)
 
+    def test_the_cookies_sent_to_an_app_are_filtered(self):
+        conf = build({"apps": [A, B, {"name": "Gate", "url": "http://g", "headers": "cookie: pass=1"}]})[0]
+        self.assertIn("js_set $sd_app_cookie sd.appCookies;", conf)
+        for app_id_ in ("immo", "plex"):
+            self.assertEqual(self.location(conf, app_id_).count("proxy_set_header Cookie $sd_app_cookie;"), 1)
+        # A "Cookie" of 'headers' replaces them all: never two lines
+        gate = self.location(conf, "gate")
+        self.assertEqual(gate.lower().count("proxy_set_header cookie "), 1)
+        self.assertIn('proxy_set_header cookie "pass=1";', gate)
+        # Every location relayed to an app carries one of the two
+        self.assertEqual(conf.count("proxy_pass "), conf.lower().count("proxy_set_header cookie "))
+
     def location(self, conf, app_id):
         """The block of an app in the configuration."""
         start = conf.index(f"location /app/{app_id}/ {{")
@@ -296,6 +308,29 @@ class Answers(unittest.TestCase):
         out = self.answer({"Content-Security-Policy": text}, **kwargs)
         tag = re.search(r'side_door_shim\.js"[^>]*?(?: nonce="([^"]*)")?></script>', out["body"])
         return out["headers"].get("Content-Security-Policy"), tag and tag.group(1), out
+
+    def test_an_app_never_gets_the_cookie_of_home_assistant(self):
+        for sent, kept in [
+                ("ingress_session=abc", ""),
+                ("ingress_session=abc; app=1", "app=1"),
+                ("app=1; ingress_session=abc; b=2", "app=1; b=2"),
+                ("a=1;ingress_session=abc", "a=1"),
+                ("ingress_session=abc; ingress_session=def; app=1", "app=1"),
+                (" ingress_session = abc ;app=1", "app=1"),
+                # Names of the apps, close or not, are theirs
+                ("my_ingress_session=1; ingress_session2=2; Ingress_Session=3; v=ingress_session=4",
+                 "my_ingress_session=1; ingress_session2=2; Ingress_Session=3; v=ingress_session=4"),
+                ("", "")]:
+            self.assertEqual(self.answer(asked={"Cookie": sent})["cookie"], kept, sent)
+        self.assertEqual(self.answer()["cookie"], "")
+
+    def test_an_app_cannot_set_the_cookie_of_home_assistant(self):
+        out = self.answer({"Set-Cookie": ["ingress_session=x; Path=/", "app=1; Path=/"]})
+        self.assertEqual(out["headers"]["Set-Cookie"], ["app=1; Path=/"])
+        out = self.answer({"Set-Cookie": ["ingress_session=x; Path=/"]})
+        self.assertNotIn("Set-Cookie", out["headers"])
+        out = self.answer({"Set-Cookie": ["=ingress_session=x; Path=/", " = ingress_session=y"]})
+        self.assertNotIn("Set-Cookie", out["headers"])
 
     def test_a_policy_that_lets_the_script_load_is_not_changed(self):
         for policy in ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "default-src *",

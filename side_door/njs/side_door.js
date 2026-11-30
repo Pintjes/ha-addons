@@ -184,6 +184,21 @@ function rewrite(r, a, type, text) {
     return text;
 }
 
+// The cookie of the ingress of Home Assistant: it belongs to the session of
+// who is looking, and is none of the business of the apps. They neither get it
+// nor set one of that name.
+// (also written as a cookie without a name, which a browser would send back
+// as that text)
+var HA_COOKIE = /^\s*(=\s*)?ingress_session\s*(=|$)/;
+
+// The cookies of the request as an app gets them (js_set): all but the one of
+// Home Assistant. Empty: nginx sends no Cookie header at all.
+function appCookies(r) {
+    return String(r.headersIn.Cookie || '').split(';').filter(function (cookie) {
+        return !HA_COOKIE.test(cookie);
+    }).join(';').trim();
+}
+
 // The cookies of an app, made acceptable for the browser:
 // - "Domain=": the domain the app names (its own) is not the one of Home
 //   Assistant, and the browser would refuse the cookie. Without it, the cookie
@@ -198,6 +213,11 @@ function cookies(r, plain) {
     }
     if (!Array.isArray(list)) {
         list = [list];
+    }
+    list = list.filter(function (cookie) { return !HA_COOKIE.test(cookie); });
+    if (!list.length) {
+        delete r.headersOut['Set-Cookie'];
+        return;
     }
     r.headersOut['Set-Cookie'] = list.map(function (cookie) {
         cookie = cookie.replace(/;\s*domain=[^;]*/ig, '');
@@ -385,11 +405,13 @@ function workerScope(r, a) {
 
 function headers(r) {
     try {
+        // First: nothing that fails afterwards may leave the cookies as the
+        // app wrote them
+        cookies(r, r.variables.sd_plain === '1');
         var a = app(r);
         var type = rewritable(r, a);
         var completed = framePolicy(r, type === 'html' && a.inject);
         workerScope(r, a);
-        cookies(r, r.variables.sd_plain === '1');
         // A permanent redirection is never kept by the browser: it would
         // still be followed after the address of the app has been corrected
         if (r.status === 301 || r.status === 308) {
@@ -498,4 +520,4 @@ function body(r, data, flags) {
     }
 }
 
-export default { headers, body };
+export default { headers, body, appCookies };

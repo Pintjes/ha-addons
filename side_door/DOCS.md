@@ -422,6 +422,14 @@ of your own network that you trust, never for a public website.
 
 - Only the Home Assistant ingress (172.30.32.2) is accepted; no port is
   published.
+- Side Door does not send the cookie of the ingress (`ingress_session`) to the
+  apps with the requests, and an app cannot set a cookie of that name with its
+  answers. This keeps it out of what the server of an app, or someone listening
+  between Side Door and the app, gets with each request. It is no barrier
+  against the JavaScript of an app, which can still read it (see above). Every
+  other cookie of the request goes to the app, as with any web server at that
+  address (for example one set by a gateway in front of Home Assistant on the
+  same address). A `Cookie` written in `headers` replaces them all.
 - Every Home Assistant administrator can open the panel, and so reach the
   app, from wherever Home Assistant is reachable. The login of the app itself
   still applies: keep it.

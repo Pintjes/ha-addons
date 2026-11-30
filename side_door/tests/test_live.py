@@ -226,6 +226,25 @@ class Live(unittest.TestCase):
         self.assertNotIn("if-modified-since", seen)
         self.assertNotIn("accept-encoding", seen)
 
+    def test_the_app_never_gets_the_cookie_of_home_assistant(self):
+        def seen(cookie):
+            return json.loads(get("/app/one/echo", {"Cookie": cookie})[2])
+
+        self.assertEqual(seen("ingress_session=abc; app=1; b=2")["cookie"], "app=1; b=2")
+        self.assertNotIn("cookie", seen("ingress_session=abc"))
+        # Cookies sent in two lines, as HTTP/2 lets a browser do
+        connection = http.client.HTTPConnection("127.0.0.1", 8792, timeout=10)
+        connection.putrequest("GET", "/app/one/echo")
+        for name, value in list(FROM_HA.items()) + [("Cookie", "app=1"), ("Cookie", "ingress_session=abc"),
+                                                    ("Cookie", "b=2")]:
+            connection.putheader(name, value)
+        connection.endheaders()
+        sent = {key: value for key, value in json.loads(connection.getresponse().read()).items() if key == "cookie"}
+        connection.close()
+        self.assertNotIn("ingress_session", sent.get("cookie", ""))
+        self.assertIn("app=1", sent.get("cookie", ""))
+        self.assertIn("b=2", sent.get("cookie", ""))
+
     def test_name_that_does_not_resolve_only_takes_down_its_own_tab(self):
         # The add-on started although this name does not exist: the other
         # tests reached it. Its tab says the app does not answer.
