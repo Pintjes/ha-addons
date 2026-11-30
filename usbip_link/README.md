@@ -58,9 +58,7 @@ Full documentation: see the Documentation tab of the app, or
 ## License
 
 Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/usbip_link/LICENSE)
-(French text prevails, English translation included). Versions 0.1.0–0.2.0 were published under MIT
-and versions 0.2.1–0.4.2 under GPL-3.0-or-later; they keep that license. Third-party components keep
-their own licenses.
+(French text prevails, English translation included). Third-party components keep their own licenses.
 
 The idea comes from [rogerfar/ha-usbip-client](https://github.com/rogerfar/ha-usbip-client);
 USB/IP Link is written anew and uses none of its code.
