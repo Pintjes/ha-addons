@@ -11,6 +11,9 @@ import io
 import json
 import os
 import pathlib
+import re
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -74,7 +77,7 @@ class Build(unittest.TestCase):
         self.assertNotIn("ignored", conf)
         self.assertNotIn("nope", conf)
         self.assertEqual(apps["2"], {"path": "/app/b-nas-co-b/", "base": "/app/", "own": "https://nas.lan/app/",
-                                     "rewrite": True, "inject": True, "prefixes": run.PREFIXES})
+                                     "rewrite": True, "inject": True, "prefixes": run.PREFIXES, "workers": True})
         self.assertIn('data-app="b-nas-co-b" data-start="">&lt;b&gt;NAS &amp; co&lt;/b&gt;</button>', shell)
         self.assertEqual(shell.count("data-app="), 3)
         self.assertNotIn("%%", shell)
@@ -148,7 +151,7 @@ class Build(unittest.TestCase):
         lines = {line.split("] ", 1)[1].split(": ", 1)[0]: line for line in message.split("\n")[1:]}
         self.assertEqual(lines["Immo"].split(": ", 1)[1],
                          "start - (default); rewrite on (default); inject_script on (default); "
-                         "hide_proxy off (default); headers - (default)")
+                         "hide_proxy off (default); service_worker auto (default); headers - (default)")
         # An explicit "off" is a value written by the user, not the default
         self.assertIn("start web/index.html (set)", lines["Plex"])
         self.assertIn("hide_proxy off (set)", lines["Plex"])
@@ -235,10 +238,390 @@ class Build(unittest.TestCase):
     def test_script_receives_the_apps_and_the_mark(self):
         source = (HERE.parent / "njs" / "side_door.js").read_text(encoding="utf-8")
         _, apps, _, _, _ = build({"apps": [A, B]})
-        out = run.script(source, apps, "sdtest")
+        out = run.script(source, apps, "sdtest", 'var a = "</b>\\n";')
         self.assertIn('var APPS = {"1"', out)
         self.assertIn("var MARK = 'sdtest';", out)
+        self.assertIn('var WORKER = "var a = \\"</b>\\\\n\\";";', out)
         self.assertNotEqual(run.make_mark({"a": 1}, source), run.make_mark({"a": 2}, source))
+
+    def test_script_of_the_pages_receives_the_mark(self):
+        source = (HERE.parent / "web" / "shim.js").read_text(encoding="utf-8")
+        out = run.page_script(source, "sdtest", 'var a = "</b>\n";')
+        self.assertIn('var MARK = "sdtest";', out)
+        self.assertIn('var WORKER_SOURCE = "var a = \\"</b>\\n\\";";', out)
+        self.assertRaises(ValueError, run.page_script, "no such line", "sdtest")
+        conf = build({"apps": [A]})[0]
+        self.assertIn("location = /side_door_shim.js {\n            root /tmp/side_door_scripts;", conf)
+        self.assertIn("location = /side_door_worker.js {", conf)
+
+    def test_service_workers_can_be_turned_off_for_an_app(self):
+        _, apps, _, message, said = build({"apps": [A, dict(B, service_worker="off"),
+                                                     {"name": "Odd", "url": "http://h", "service_worker": "maybe"}]})
+        self.assertEqual([apps[n]["workers"] for n in "123"], [True, False, True])
+        self.assertIn("service workers off]", message)
+        self.assertIn("service_worker off (set)", message)
+        self.assertIn("service_worker auto (default)", message)
+        self.assertIn("service_worker 'maybe' ignored", said)
+
+
+INGRESS = "/api/hassio_ingress/TOKEN"
+SHIM = "https://ha.test" + INGRESS + "/side_door_shim.js"
+
+
+def node(script, text=""):
+    done = subprocess.run([shutil.which("node"), str(HERE / script)], input=text, capture_output=True,
+                          text=True, encoding="utf-8", timeout=60)
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+class Answers(unittest.TestCase):
+    """What njs/side_door.js does to the answer of an app (run with node)."""
+
+    def answer(self, headers=None, chunks=("<html><head></head></html>",), entry=None, status=200, asked=None,
+               uri=None, **variables):
+        source = (HERE.parent / "njs" / "side_door.js").read_text(encoding="utf-8")
+        apps = build({"apps": [dict(A, **(entry or {}))]})[1]
+        known = {"sd_app": "1", "http_x_ingress_path": INGRESS, "sd_public": "https://ha.test", "sd_plain": "0"}
+        return node("njs_harness.mjs", json.dumps({
+            "source": run.script(source, apps, "sdtest", "/* WORKER SCRIPT */"), "status": status,
+            "asked": asked or {}, "variables": dict(known, **variables), "uri": uri,
+            "headers": dict({"Content-Type": "text/html", "ETag": '"abc"'}, **(headers or {})),
+            "chunks": list(chunks)}))
+
+    def policy(self, text, **kwargs):
+        """(policy sent to the browser, nonce of the injected tag, whole answer)."""
+        out = self.answer({"Content-Security-Policy": text}, **kwargs)
+        tag = re.search(r'side_door_shim\.js"[^>]*?(?: nonce="([^"]*)")?></script>', out["body"])
+        return out["headers"].get("Content-Security-Policy"), tag and tag.group(1), out
+
+    def test_a_policy_that_lets_the_script_load_is_not_changed(self):
+        for policy in ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "default-src *",
+                       "img-src 'none'", "default-src 'none'", "script-src 'none'; default-src https://x.example",
+                       "default-src https://x.example; script-src-elem 'self'"]:
+            with self.subTest(policy):
+                sent, nonce, out = self.policy(policy + "; frame-ancestors 'none'")
+                self.assertEqual(sent, policy)
+                self.assertIsNone(nonce)
+                self.assertTrue(out["headers"]["ETag"].startswith('W/"sdtest-'))
+
+    def test_the_nonce_of_the_scripts_is_given_to_the_injected_script(self):
+        # The nonce of the styles comes first: it is not the one of the scripts
+        policy = "style-src 'nonce-STYLE'; script-src 'nonce-abc123=' 'strict-dynamic'"
+        sent, nonce, out = self.policy(policy)
+        self.assertEqual((sent, nonce), (policy, "abc123="))
+        self.assertIn("ETag", out["headers"])
+
+    def test_a_policy_of_fingerprints_gets_one_nonce_for_the_injected_script(self):
+        for policy in ["script-src 'sha256-AAAA='", "default-src 'self'; script-src 'strict-dynamic' 'sha256-AAAA='",
+                       "script-src 'self' 'strict-dynamic'"]:
+            with self.subTest(policy):
+                sent, nonce, out = self.policy(policy)
+                self.assertRegex(nonce or "", r"^[A-Za-z0-9+/]{24}$")
+                self.assertEqual(sent, f"{policy} 'nonce-{nonce}'")
+                # Never brought back by an answer "not changed"
+                self.assertEqual(out["headers"]["Cache-Control"], "no-store")
+                self.assertNotIn("ETag", out["headers"])
+        self.assertNotEqual(self.policy("script-src 'sha256-AAAA='")[1], self.policy("script-src 'sha256-AAAA='")[1])
+
+    def test_a_policy_of_addresses_gets_the_address_of_the_script_alone(self):
+        for policy in ["script-src https://cdn.example 'unsafe-inline'", "default-src https://cdn.example"]:
+            with self.subTest(policy):
+                sent, nonce, out = self.policy(policy)
+                self.assertEqual((sent, nonce), (f"{policy} {SHIM}", None))
+                self.assertNotIn("ETag", out["headers"])
+
+    def test_without_the_address_of_home_assistant(self):
+        # A nonce, unless it would switch 'unsafe-inline' off
+        sent, nonce, _ = self.policy("script-src https://cdn.example", sd_public="")
+        self.assertEqual(sent, f"script-src https://cdn.example 'nonce-{nonce}'")
+        sent, nonce, out = self.policy("script-src https://cdn.example 'unsafe-inline'", sd_public="")
+        self.assertEqual((sent, nonce), ("script-src https://cdn.example 'unsafe-inline'", None))
+        self.assertIn("does not let the injected script load", out["warnings"][0])
+        # An address that could add something to the policy is not written in it
+        sent = self.policy("script-src https://cdn.example", sd_public="https://ha.test; script-src *")[0]
+        self.assertNotIn("*", sent)
+
+    def test_each_of_several_policies_lets_the_script_load(self):
+        sent, nonce, _ = self.policy("script-src 'nonce-aaa', default-src https://x.example")
+        self.assertEqual(nonce, "aaa")
+        self.assertEqual(sent, f"script-src 'nonce-aaa', default-src https://x.example {SHIM}")
+
+    def test_no_policy_is_completed_without_the_injected_script(self):
+        policy = "script-src 'sha256-AAAA='"
+        for kwargs in ({"entry": {"inject_script": False}}, {"headers": {"Content-Type": "application/json"}},
+                       {"headers": {"Content-Type": "application/javascript"}}, {"status": 206}):
+            with self.subTest(str(kwargs)):
+                out = self.answer(dict({"Content-Security-Policy": policy}, **kwargs.pop("headers", {})), **kwargs)
+                self.assertEqual(out["headers"]["Content-Security-Policy"], policy)
+        # A policy that only reports refuses nothing: left as it is
+        out = self.answer({"Content-Security-Policy-Report-Only": policy})
+        self.assertEqual(out["headers"]["Content-Security-Policy-Report-Only"], policy)
+
+    def test_a_policy_written_in_the_page(self):
+        page = ('<html><head>\n<meta HTTP-EQUIV="Content-Security-Policy" content="default-src \'self\'; '
+                'frame-ancestors \'none\'; script-src \'nonce-abc\'">\n'
+                '<meta name="x" content="a; frame-ancestors b">\n'
+                '<meta http-equiv="Content-Security-Policy" content="default-src &#39;self&#39;; '
+                'frame-ancestors &#39;none&#39;">\n</head></html>')
+        body = self.answer(chunks=[page])["body"]
+        self.assertIn('content="default-src \'self\'; script-src \'nonce-abc\'">', body)
+        self.assertIn('<meta name="x" content="a; frame-ancestors b">', body)
+        self.assertIn("frame-ancestors &#39;none&#39;", body)
+        # The script comes before the policy, which therefore does not hold it
+        self.assertLess(body.index("side_door_shim.js"), body.index("Content-Security-Policy"))
+
+    def test_the_scope_of_a_service_worker_never_leaves_the_app(self):
+        own = A["url"] + "/"
+        for said, expected in [("/", INGRESS + "/"), ("/static/", INGRESS + "/static/"),
+                               (own + "static/", INGRESS + "/static/"), (INGRESS + "/x/", INGRESS + "/x/")]:
+            with self.subTest(said):
+                out = self.answer({"Service-Worker-Allowed": said, "Content-Type": "application/javascript"})
+                self.assertEqual(out["headers"]["Service-Worker-Allowed"], expected)
+        for said in ["/../../", "/%2e%2e/%2E./", "//other.example/", "https://other.example/", "../../../", "/a\\..",
+                     "/, /"]:
+            with self.subTest(said):
+                self.assertNotIn("Service-Worker-Allowed", self.answer({"Service-Worker-Allowed": said})["headers"])
+
+    def test_the_scope_of_a_service_worker_of_an_app_under_a_folder(self):
+        entry = {"url": "http://192.168.1.10/app/"}
+        for said, expected in [("/", INGRESS + "/"), ("/app/", INGRESS + "/"), ("/app/x/", INGRESS + "/x/")]:
+            out = self.answer({"Service-Worker-Allowed": said}, entry=entry)
+            self.assertEqual(out["headers"].get("Service-Worker-Allowed"), expected, said)
+        self.assertNotIn("Service-Worker-Allowed",
+                         self.answer({"Service-Worker-Allowed": "/elsewhere/"}, entry=entry)["headers"])
+        # Even for an app whose paths are not rewritten
+        out = self.answer({"Service-Worker-Allowed": "/"}, entry={"rewrite": False, "inject_script": False})
+        self.assertEqual(out["headers"]["Service-Worker-Allowed"], INGRESS + "/")
+
+
+    JS = {"Content-Type": "text/javascript", "ETag": '"abc"'}
+
+    def test_the_script_of_a_worker_gets_the_script_of_side_door_first(self):
+        line = ('self.__sd_worker={"base":"' + INGRESS + '/","part":"side_door/app/","own":"http://192.168.1.10:8000/",'
+                '"shim":"' + INGRESS + '/side_door_shim.js","mark":"sdtest"};\n/* WORKER SCRIPT */\n')
+        for asked in ({"Sec-Fetch-Dest": "serviceworker"}, {"Sec-Fetch-Dest": "worker"},
+                      {"Sec-Fetch-Dest": "sharedworker"}, {"Service-Worker": "script"}):
+            with self.subTest(str(asked)):
+                out = self.answer(self.JS, chunks=["var a = 1;\n", "fetch('/x');\n"], asked=asked)
+                self.assertEqual(out["body"], line + f"var a = 1;\nfetch('{INGRESS}/x');\n")
+                # Not the same text as the script asked another way
+                self.assertNotIn("ETag", out["headers"])
+                self.assertEqual(out["headers"]["Cache-Control"], "no-cache")
+        # Any other script, and a worker of an app without the injected script
+        out = self.answer(self.JS, chunks=["var a = 1;\n"], asked={"Sec-Fetch-Dest": "script"})
+        self.assertEqual(out["body"], "var a = 1;\n")
+        self.assertIn("ETag", out["headers"])
+        out = self.answer(self.JS, chunks=["var a = 1;\n"], asked={"Sec-Fetch-Dest": "worker"},
+                          entry={"inject_script": False})
+        self.assertEqual(out["body"], "var a = 1;\n")
+
+    def test_a_marked_address_is_the_script_of_a_worker_whatever_the_browser_says(self):
+        # Over plain HTTP nothing is said; asked again by a service worker (the
+        # one of Home Assistant), "empty" is said
+        for asked in ({}, {"Sec-Fetch-Dest": "empty"}):
+            with self.subTest(str(asked)):
+                out = self.answer(self.JS, chunks=["var a = 1;\n"], asked=asked, arg_side_door_as="worker")
+                self.assertIn("/* WORKER SCRIPT */\nvar a = 1;", out["body"])
+                self.assertNotIn("ETag", out["headers"])
+        out = self.answer(self.JS, chunks=["var a = 1;\n"], arg_side_door_as="other")
+        self.assertEqual(out["body"], "var a = 1;\n")
+        # A marked address is not a service worker: "off" does not replace it
+        out = self.answer(self.JS, chunks=["var a = 1;\n"], entry={"service_worker": "off"}, arg_side_door_as="worker")
+        self.assertIn("var a = 1;", out["body"])
+
+    def test_a_module_worker_imports_side_door_first(self):
+        # What a module imports runs before it: Side Door is its first import
+        for asked in ({}, {"Sec-Fetch-Dest": "worker"}):
+            with self.subTest(str(asked)):
+                out = self.answer(self.JS, chunks=["import './dep.js';\n", "go();\n"], asked=asked,
+                                  uri="/app/one/my main.js", arg_side_door_as="module")
+                self.assertEqual(out["body"], 'import "./my%20main.js?side_door_as=boot";\nimport \'./dep.js\';\ngo();\n')
+        out = self.answer(self.JS, chunks=["var a = 1;\n", "go();\n"], arg_side_door_as="boot")
+        self.assertTrue(out["body"].startswith("self.__sd_worker={"))
+        self.assertEqual(out["body"].count("/* WORKER SCRIPT */"), 1)
+        self.assertNotIn("go()", out["body"])
+        self.assertNotIn("ETag", out["headers"])
+
+    def test_the_part_of_an_app_in_a_row_of_tabs(self):
+        source = (HERE.parent / "njs" / "side_door.js").read_text(encoding="utf-8")
+        apps = build({"apps": [A, B]})[1]
+        out = node("njs_harness.mjs", json.dumps({
+            "source": run.script(source, apps, "sdtest", "/* W */"), "status": 200,
+            "asked": {"Sec-Fetch-Dest": "worker"}, "headers": dict(self.JS), "chunks": ["x"],
+            "variables": {"sd_app": "2", "http_x_ingress_path": INGRESS, "sd_public": "", "sd_plain": "0"}}))
+        self.assertIn('"base":"' + INGRESS + '/app/plex/","part":"side_door/plex/"', out["body"])
+
+    def test_service_workers_turned_off(self):
+        off = {"service_worker": "off"}
+        out = self.answer(self.JS, chunks=["var a = 1;\n", "var b = 2;\n"], entry=off,
+                          asked={"Sec-Fetch-Dest": "serviceworker"})
+        self.assertEqual(out["body"].count("self.registration.unregister()"), 1)
+        self.assertNotIn("var a", out["body"])
+        self.assertNotIn("var b", out["body"])
+        self.assertNotIn("WORKER SCRIPT", out["body"])
+        # A plain worker still runs, and the pages are told
+        out = self.answer(self.JS, chunks=["var a = 1;\n"], entry=off, asked={"Sec-Fetch-Dest": "worker"})
+        self.assertIn("/* WORKER SCRIPT */\nvar a = 1;", out["body"])
+        self.assertIn(' data-sw="off"></script>', self.answer(entry=off)["body"])
+        self.assertNotIn("data-sw", self.answer()["body"])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+class InTheWorkers(unittest.TestCase):
+    """What web/worker.js does inside a worker of an app (run with node)."""
+    BASE = "https://ha.test" + INGRESS + "/app/one/"
+
+    def test_addresses_and_storage(self):
+        out = node("worker_harness.mjs", '{"online": true}')
+        base = self.BASE
+        self.assertEqual(out["location"], ["https://ha.test/sw.js", "/sw.js", "https://ha.test/"])
+        self.assertEqual(out["fetched"], [base + "api/x", base + "rel", base + "computed", "https://other.example/y"])
+        self.assertEqual(out["imported"], [base + "lib.js", base + "rel.js"])
+        self.assertEqual(out["requestUrl"], "https://ha.test/r")
+        self.assertTrue(out["instance"])
+        self.assertEqual(out["redirect"], base + "login")
+        # Its own part of the kept files: the others are neither seen nor removed
+        self.assertEqual(out["caches"], [["v1"], [base, base + "app.css", base + "k"], "K", "K", False])
+        self.assertEqual(out["keptCaches"], ["home-assistant", "side_door/one/v1", "side_door/two/v1"])
+        self.assertEqual(out["keptFiles"], [base, base + "app.css", base + "k", base + "w.js"])
+        self.assertEqual(out["databases"], ["mine", [{"name": "mine", "version": 3}]])
+        self.assertEqual(out["keptDatabases"], {"ha-db": 1, "side_door/two/db": 1, "side_door/one/mine": 3})
+        # The windows of Home Assistant are not shown
+        self.assertEqual(out["clients"], ["https://ha.test/page"])
+        self.assertEqual(out["shown"], [
+            "openWindow " + base + "open", "navigate " + base + "go",
+            ["notification", "T", {"icon": base + "i.png", "badge": base + "b.png",
+                                   "actions": [{"action": "a", "icon": base + "a.png"}, {"action": "b"}]}]])
+
+    def test_the_workers_made_inside_a_worker(self):
+        out = node("worker_harness.mjs", '{"online": true}')
+        base = self.BASE
+        self.assertEqual(out["started"], [base + "inner.js?side_door_as=worker", base + "m.js?side_door_as=module",
+                                          out["started"][2], "data:text/javascript,x"])
+        self.assertTrue(out["started"][2].startswith("blob:"))
+        self.assertTrue(out["inner"].startswith("self.__sd_worker={"))
+        self.assertIn("(function sideDoorWorker()", out["inner"])
+        self.assertTrue(out["inner"].endswith("INNER TEXT"))
+
+    def test_the_script_of_a_worker_given_by_the_worker_of_the_app(self):
+        out = node("worker_harness.mjs", '{"online": false}')
+        # A copy without Side Door in front gets it
+        self.assertTrue(out["keptScript"].startswith("self.__sd_worker={"))
+        self.assertTrue(out["keptScript"].endswith("();\nAPP"))
+        self.assertEqual(out["keptModule"], 'import "./main.js?side_door_as=boot";\nAPP')
+        self.assertEqual(out["relayedScript"], "self.__sd_worker={};APP")
+        self.assertEqual(out["otherScript"], "APP")
+        # The first import of a module worker, even without network
+        self.assertTrue(out["boot"][0])
+        self.assertTrue(out["boot"][1].startswith("self.__sd_worker={"))
+        self.assertEqual(out["notBoot"], [False, None])
+        # A file kept by its address alone is found with the mark, and the mark
+        # is not shown
+        self.assertEqual(out["foundAgain"], ["KEPT W", "KEPT W", "https://ha.test/w.js"])
+
+    def test_answers_of_a_service_worker(self):
+        base = self.BASE
+        out = node("worker_harness.mjs", '{"online": true}')
+        # It fails or gives nothing: the network
+        self.assertEqual(out["fails"], ["NETWORK " + base + "data", [base + "data"]])
+        self.assertEqual(out["nothing"], ["NETWORK " + base + "data", [base + "data"]])
+        self.assertEqual(out["kept"], ["FROM WORKER", []])
+        # A page that did not go through Side Door: the one of the network
+        self.assertEqual(out["builtPage"], ["NETWORK " + base + "page", [base + "page"]])
+        self.assertEqual(out["relayedPage"][1], [])
+        self.assertEqual(out["builtNotAPage"], ["<html><head></head><body>BUILT</body></html>", []])
+        # The scripts of Side Door are never the copy of a worker
+        self.assertEqual(out["ownScript"][0], "NETWORK https://ha.test" + INGRESS + "/side_door_shim.js")
+        # Without network, that page gets at least the script of the pages
+        out = node("worker_harness.mjs", '{"online": false}')
+        self.assertEqual(out["builtPage"][0], '<html><head><script src="' + INGRESS + '/side_door_shim.js" data-base="'
+                         + INGRESS + '/app/one/" data-own="http://app.test/"></script></head><body>BUILT</body></html>')
+        self.assertTrue(out["fails"].startswith("ERROR"))
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+class ServiceWorkers(unittest.TestCase):
+    """What web/shim.js does with the workers and with what an app keeps in
+    the browser (run with node)."""
+    BASE = "https://ha.test" + INGRESS + "/app/one/"
+
+    def storage(self, **asked):
+        return node("shim_harness.mjs", json.dumps(dict(asked, flow="storage")))
+
+    def test_each_app_has_its_own_part_of_the_caches_and_databases(self):
+        out = self.storage()
+        base = self.BASE
+        self.assertEqual(out["caches"], [["v1"], [base, base + "app.css"], False, "added"])
+        self.assertEqual(out["keptCaches"], ["home-assistant", "side_door/one/v1", "side_door/two/v1"])
+        self.assertEqual(out["databases"], ["mine", [{"name": "kept", "version": 2}, {"name": "mine", "version": 3}]])
+        self.assertEqual(out["keptDatabases"], {"ha-db": 1, "side_door/two/db": 1, "side_door/one/kept": 2,
+                                                "side_door/one/mine": 3})
+        self.assertEqual(out["appStorage"], [1, None])
+
+    def test_plain_workers_are_asked_under_the_path_of_the_app_with_a_mark(self):
+        out = self.storage()
+        started, base = out["started"], self.BASE
+        self.assertEqual(started[:5], [
+            ["Worker", base + "w.js?side_door_as=worker", None],
+            ["Worker", base + "rel.js?side_door_as=module", {"type": "module"}],
+            ["SharedWorker", base + "s.js?side_door_as=worker"],
+            # What the app wrote in the address stays as it is; marked once
+            ["Worker", base + "w.js?v=1&side_door_as=worker#h", None],
+            ["Worker", base + "w.js?side_door_as=worker", None]])
+        # A worker made from a text of the page: one text, web/worker.js first
+        text = ('self.__sd_worker={"base":"' + INGRESS + '/app/one/","part":"side_door/one/",'
+                '"own":"http://app.test/","shim":"https://ha.test' + INGRESS + '/side_door_shim.js"};\n'
+                "/* WORKER */\nAPP TEXT")
+        self.assertEqual(out["blobs"], ["APP TEXT", text])
+        wrapped, own = "blob:https://ha.test/2", "blob:https://ha.test/1"
+        self.assertEqual([each[1] for each in started[5:7]], [wrapped, wrapped])
+        # Given up by the app: both are, and the address is no longer changed
+        self.assertEqual(out["revoked"], [wrapped, own])
+        self.assertEqual([each[1] for each in started[7:]],
+                         [own, "blob:https://ha.test/elsewhere", "data:text/javascript,x"])
+    def test_after_a_change_of_side_door_what_the_workers_kept_is_dropped_once(self):
+        out = self.storage(mark="new", stored="old", installed=True)
+        self.assertEqual(out["removed"], [self.BASE])
+        self.assertEqual(out["cachesLeft"], ["home-assistant", "side_door/two/v1"])
+        self.assertEqual((out["reloads"], out["stored"]), (1, "new"))
+        # The databases are data of the user: kept
+        self.assertIn("side_door/one/kept", out["keptDatabases"])
+        # Nothing changed, or no worker to drop: no page loaded again
+        self.assertEqual(self.storage(mark="new", stored="new", installed=True)["reloads"], 0)
+        self.assertEqual(self.storage(mark="new", stored="new", installed=True)["removed"], [])
+        first = self.storage(mark="new")
+        self.assertEqual((first["reloads"], first["stored"], first["removed"]), (0, "new", []))
+        # The copy of the tests has no mark: nothing is checked
+        self.assertEqual(self.storage(stored="old", installed=True)["removed"], [])
+
+    def test_service_workers_turned_off_for_an_app(self):
+        out = self.storage(off=True, installed=True)
+        self.assertEqual(out["removed"], [self.BASE])
+        self.assertIn("turned off for this app", out["refused"])
+        self.assertEqual(out["reloads"], 0)
+        self.assertIsNone(self.storage()["refused"])
+
+    def test_service_workers_stay_under_the_path_of_the_app(self):
+        out = node("shim_harness.mjs", "{}")
+        base = INGRESS + "/app/one/"
+        full = "https://ha.test" + base
+        self.assertEqual(out["seen"], [
+            [full + "sw.js", {"scope": full, "updateViaCache": "none"}],
+            [full + "worker.js", None],
+            [full + "static/sw.js", {"scope": full + "static/"}],
+            [full + "done.js", {"scope": full}]])
+        # The workers of Home Assistant and of another app are not shown
+        self.assertTrue(out["noWorkerYet"])
+        self.assertEqual(out["listedBefore"], [])
+        self.assertIsNone(out["controller"])
+        self.assertIsNone(out["readyBefore"])
+        self.assertEqual(out["readyAfter"], full)
+        self.assertEqual(out["own"], full)
+        self.assertTrue(all(scope.startswith(full) for scope in out["listedAfter"]))
+        self.assertEqual(len(out["listedAfter"]), 4)
 
 
 class Site:

@@ -10,7 +10,15 @@
 //   rewrite   move the paths of the app under the ingress path
 //   inject    load the script that moves the addresses built in JavaScript
 //   prefixes  texts found right before a path of the app
+//   workers   false when the service workers of the app are turned off
 var APPS = {};
+// run.py also sets WORKER: the text of web/worker.js, put in front of the
+// script of a worker of an app
+var WORKER = '';
+// What a service worker turned off is given instead of its script: a worker
+// that removes itself
+var NO_WORKER = "self.addEventListener('install',function(){self.skipWaiting();});"
+    + "self.addEventListener('activate',function(e){e.waitUntil(self.registration.unregister());});\n";
 // run.py also sets MARK: it changes with the version of the add-on and with
 // its configuration. It is put in the ETag of the answers, so that a browser
 // never reuses a page or a script rewritten another way.
@@ -36,9 +44,44 @@ var kind = null;
 var chunks = [];
 var size = 0;
 var injected = false;
+var prefixed = false;
 
 function app(r) {
     return APPS[r.variables.sd_app];
+}
+
+// The kind of worker a script is asked for ('serviceworker', 'worker',
+// 'sharedworker'), or null: said by the browser with the request, or by the
+// mark on the address
+function workerKind(r) {
+    var asked = r.headersIn || {};
+    var kind = String(asked['Sec-Fetch-Dest'] || '').toLowerCase();
+    if (kind === 'serviceworker' || kind === 'worker' || kind === 'sharedworker') {
+        return kind;
+    }
+    if (String(asked['Service-Worker'] || '').toLowerCase() === 'script') {
+        return 'serviceworker';
+    }
+    // The mark web/shim.js puts on the address of a plain worker: the browser
+    // says nothing over plain HTTP, and says something else when a service
+    // worker (the one of Home Assistant) asked for the script again
+    return /^(worker|module|boot)$/.test(r.variables.arg_side_door_as || '') ? 'worker' : null;
+}
+
+// What comes before the script of a worker: the line that tells it the app,
+// then web/worker.js
+function inFront(r, a, ingress) {
+    var settings = {
+        base: ingress, part: partOf(a.path), own: a.own,
+        shim: (r.variables.http_x_ingress_path || '') + '/side_door_shim.js', mark: MARK
+    };
+    return 'self.__sd_worker=' + JSON.stringify(settings).replace(/</g, '\\u003c') + ';\n' + WORKER + '\n';
+}
+
+// The part of the storage of the browser of an app: as in web/shim.js
+function partOf(path) {
+    var tab = /\/app\/([^\/]+)\/$/.exec(path);
+    return 'side_door/' + (tab ? tab[1] : 'app') + '/';
 }
 
 function textKind(r) {
@@ -94,6 +137,9 @@ function rewrite(r, a, type, text) {
         text = replaceAll(text, a.own, full);
         text = replaceAll(text, a.own.replace(/\//g, '\\/'), full);
     }
+    if (type === 'html') {
+        text = metaPolicies(text);
+    }
     if (type === 'html' || type === 'js') {
         // An app may check the fingerprint of its scripts before running them
         // (Subresource Integrity). A rewritten script no longer has the
@@ -114,10 +160,24 @@ function rewrite(r, a, type, text) {
             // put it back in what the app sends (see web/shim.js)
             var tag = '<script src="' + (r.variables.http_x_ingress_path || '') + '/side_door_shim.js" data-base="'
                 + ingress + '" data-own="' + a.own.replace(/["<>&]/g, '') + '"'
+                + (a.workers === false ? ' data-sw="off"' : '')
                 + (nonce ? ' nonce="' + nonce + '"' : '') + '></script>';
             // Once per page: the page may come in several pieces
             if (!injected) {
                 text = text.replace(/<head(\s[^>]*)?>/i, function (head) { injected = true; return head + tag; });
+            }
+        }
+        // The script of a worker: web/worker.js comes first (once: the script
+        // may come in several pieces), after the line that tells it the app
+        if (type === 'js' && WORKER && !prefixed && workerKind(r)) {
+            prefixed = true;
+            // What a module imports runs before the module itself: a module
+            // worker imports Side Door first, from its own address
+            if (r.variables.arg_side_door_as === 'module') {
+                var name = r.uri.slice(r.uri.lastIndexOf('/') + 1);
+                text = 'import ' + JSON.stringify('./' + encodeURIComponent(name) + '?side_door_as=boot') + ';\n' + text;
+            } else {
+                text = inFront(r, a, ingress) + text;
             }
         }
     }
@@ -150,37 +210,185 @@ function cookies(r, plain) {
     });
 }
 
+function withoutFrameAncestors(policy) {
+    return policy.split(';').filter(function (rule) {
+        return !/^\s*frame-ancestors(\s|$)/i.test(rule);
+    }).join(';');
+}
+
+// The same rule in a policy written in the page. The browser ignores it there
+// (and says so in its console). A policy written with "&...;" codes is left as
+// it is: they hold ";" themselves. Such a policy only applies to what follows
+// it: the script the add-on injects comes first, and is not held by it.
+function metaPolicies(text) {
+    return text.replace(/<meta\b[^>]*>/gi, function (tag) {
+        if (!/\shttp-equiv\s*=\s*["']?content-security-policy(?=["'\s\/>])/i.test(tag)) {
+            return tag;
+        }
+        return tag.replace(/(\scontent\s*=\s*)("[^"]*"|'[^']*')/i, function (all, start, quoted) {
+            if (quoted.indexOf('&') !== -1) {
+                return all;
+            }
+            var quote = quoted.charAt(0);
+            return start + quote + withoutFrameAncestors(quoted.slice(1, -1)) + quote;
+        });
+    });
+}
+
+// The rules of one policy that say which scripts may be loaded by a tag: where
+// they are in 'rules' and their sources, or null when nothing limits them
+function scriptSources(rules) {
+    var names = ['script-src-elem', 'script-src', 'default-src'];
+    for (var i = 0; i < names.length; i++) {
+        for (var n = 0; n < rules.length; n++) {
+            var words = rules[n].trim().split(/\s+/);
+            if (words[0].toLowerCase() === names[i]) {
+                return { at: n, sources: words.slice(1) };
+            }
+        }
+    }
+    return null;
+}
+
+function nonceOf(sources) {
+    for (var i = 0; i < sources.length; i++) {
+        var found = /^'nonce-([A-Za-z0-9+\/_=-]+)'$/i.exec(sources[i]);
+        if (found) {
+            return found[1];
+        }
+    }
+    return '';
+}
+
+function newNonce() {
+    try {
+        return Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString('base64');
+    } catch (error) {
+        return '';
+    }
+}
+
+// One policy, made to let the injected script load, and nothing else: left as
+// it is when it already does. Returns [policy, true when it was changed].
+function admitScript(r, policy) {
+    var rules = policy.split(';');
+    var found = scriptSources(rules);
+    if (!found) {
+        return [policy, false];
+    }
+    var words = found.sources.map(function (word) { return word.toLowerCase(); });
+    // No script at all: the app has no script of its own either
+    if (!words.length || (words.length === 1 && words[0] === "'none'")) {
+        return [policy, false];
+    }
+    if (nonce && found.sources.some(function (word) { return word.slice(1) === 'nonce-' + nonce + "'"; })) {
+        return [policy, false];
+    }
+    // "strict-dynamic": only a nonce or a fingerprint lets a script load
+    var strict = words.indexOf("'strict-dynamic'") !== -1;
+    if (!strict && (words.indexOf("'self'") !== -1 || words.indexOf('*') !== -1)) {
+        return [policy, false];
+    }
+    // With a nonce or a fingerprint in the policy, or "strict-dynamic", the
+    // browser already ignores 'unsafe-inline': one more nonce takes nothing
+    // from the app. Without them it would: the address of the script is then
+    // added, and only that one file.
+    var guarded = strict || words.some(function (word) { return /^'(nonce|sha256|sha384|sha512)-/.test(word); });
+    var home = r.variables.sd_public || '';
+    var added = '';
+    if (!guarded && /^https?:\/\/[A-Za-z0-9.:\[\]_-]+$/.test(home)) {
+        added = home + (r.variables.http_x_ingress_path || '') + '/side_door_shim.js';
+    } else if (guarded || words.indexOf("'unsafe-inline'") === -1) {
+        nonce = nonce || newNonce();
+        added = nonce ? "'nonce-" + nonce + "'" : '';
+    }
+    if (!added) {
+        r.warn('side_door: the Content-Security-Policy of the app does not let the injected script load');
+        return [policy, false];
+    }
+    rules[found.at] = rules[found.at].replace(/\s*$/, ' ' + added);
+    return [rules.join(';'), true];
+}
+
 // The security policy of a page (Content-Security-Policy). The page is shown
 // inside the Home Assistant panel: the rule that says who may show it
-// ("frame-ancestors") is taken out, like X-Frame-Options. The rest is kept;
-// when the policy only runs the scripts that carry its pass ("nonce"), the
-// pass is noted for the script the add-on injects.
-function framePolicy(r) {
-    ['Content-Security-Policy', 'Content-Security-Policy-Report-Only'].forEach(function (name) {
+// ("frame-ancestors") is taken out, like X-Frame-Options. The rest is kept.
+// When the policy only runs the scripts that carry its pass ("nonce"), the
+// pass is noted for the script the add-on injects. In a page that gets that
+// script, a policy that would refuse it is completed for it alone ('admit').
+// Returns true when a policy was completed.
+function framePolicy(r, admit) {
+    var found = ['Content-Security-Policy', 'Content-Security-Policy-Report-Only'].map(function (name) {
         var policy = r.headersOut[name];
-        if (!policy) {
+        var text = !policy ? '' : Array.isArray(policy) ? policy.join(', ') : String(policy);
+        // Several policies may come in one header, separated by commas
+        return { name: name, policies: text ? text.split(',') : [] };
+    });
+    // The pass of the app, taken from what rules its scripts: the policy that
+    // applies first, then the one that only reports
+    found.forEach(function (header) {
+        header.policies.forEach(function (policy) {
+            var rule = scriptSources(policy.split(';'));
+            nonce = nonce || (rule ? nonceOf(rule.sources) : '');
+        });
+    });
+    var completed = false;
+    found.forEach(function (header) {
+        if (!header.policies.length) {
             return;
         }
-        var text = Array.isArray(policy) ? policy.join(', ') : String(policy);
-        var pass = /'nonce-([A-Za-z0-9+\/_=-]+)'/.exec(text);
-        if (pass && !nonce) {
-            nonce = pass[1];
+        var kept = header.policies.map(withoutFrameAncestors).filter(function (policy) { return policy.trim(); });
+        if (admit && header.name === 'Content-Security-Policy') {
+            kept = kept.map(function (policy) {
+                var result = admitScript(r, policy);
+                completed = completed || result[1];
+                return result[0];
+            });
         }
-        var kept = text.split(';').filter(function (rule) {
-            return !/^\s*frame-ancestors(\s|$)/i.test(rule);
-        }).join(';');
-        if (kept.trim()) {
-            r.headersOut[name] = kept;
+        if (kept.length) {
+            r.headersOut[header.name] = kept.join(',');
         } else {
-            delete r.headersOut[name];
+            delete r.headersOut[header.name];
         }
     });
+    return completed;
+}
+
+// How far the service worker of an app may reach (Service-Worker-Allowed):
+// never outside the path of the app, since it would then see the pages of Home
+// Assistant. A path of the app is moved under that path; anything else is
+// dropped, and the worker keeps the scope of its own folder.
+function workerScope(r, a) {
+    var allowed = r.headersOut['Service-Worker-Allowed'];
+    if (!allowed || !a) {
+        return;
+    }
+    var value = String(allowed).trim();
+    var ingress = (r.variables.http_x_ingress_path || '') + a.path;
+    var rest = null;
+    if (value.indexOf(ingress) === 0) {
+        rest = value.slice(ingress.length);
+    } else if (value.indexOf(a.own) === 0) {
+        rest = value.slice(a.own.length);
+    } else if (value.indexOf(a.base) === 0 && value.indexOf('//') !== 0) {
+        rest = value.slice(a.base.length);
+    } else if (value.charAt(0) === '/' && a.base.indexOf(value) === 0) {
+        rest = ''; // wider than the app: the whole app
+    }
+    // "..", plain or encoded, and "\" would climb out of the path
+    if (rest === null || /(\.|%2e){2}|\\|%5c|,/i.test(rest)) {
+        delete r.headersOut['Service-Worker-Allowed'];
+    } else {
+        r.headersOut['Service-Worker-Allowed'] = ingress + rest;
+    }
 }
 
 function headers(r) {
     try {
         var a = app(r);
-        framePolicy(r);
+        var type = rewritable(r, a);
+        var completed = framePolicy(r, type === 'html' && a.inject);
+        workerScope(r, a);
         cookies(r, r.variables.sd_plain === '1');
         // A permanent redirection is never kept by the browser: it would
         // still be followed after the address of the app has been corrected
@@ -193,7 +401,6 @@ function headers(r) {
         if (etag) {
             r.headersOut['ETag'] = 'W/"' + MARK + '-' + etag.replace(/^W\//, '').replace(/^"|"$/g, '') + '"';
         }
-        var type = rewritable(r, a);
         if (!type) {
             return;
         }
@@ -205,6 +412,18 @@ function headers(r) {
             // effect without emptying the cache of the browser
             r.headersOut['Cache-Control'] = 'no-cache';
             delete r.headersOut['Expires'];
+            // The script of a worker is not the same text as that script asked
+            // any other way: never answered "not changed" from one to the other
+            if (type === 'js' && workerKind(r)) {
+                delete r.headersOut['ETag'];
+            }
+        }
+        if (completed) {
+            // A page whose policy was completed is asked in full each time: an
+            // answer "not changed" could bring back the policy of the app alone
+            // over the page kept by the browser, or another nonce than its own
+            r.headersOut['Cache-Control'] = 'no-store';
+            delete r.headersOut['ETag'];
         }
     } catch (error) {
         r.error('side_door headers: ' + error);
@@ -218,6 +437,20 @@ function body(r, data, flags) {
     }
     if (kind === 'as it is') {
         r.sendBuffer(data, flags);
+        return;
+    }
+    // Service workers turned off for this app: the script asked for a service
+    // worker is replaced by a worker that removes itself (see web/shim.js)
+    if (kind === 'js' && a.inject && a.workers === false && workerKind(r) === 'serviceworker') {
+        r.sendBuffer(prefixed ? '' : NO_WORKER, flags);
+        prefixed = true;
+        return;
+    }
+    // The first import of a module worker: Side Door alone, in place of the
+    // script of the app asked a second time
+    if (kind === 'js' && a.inject && WORKER && r.variables.arg_side_door_as === 'boot') {
+        r.sendBuffer(prefixed ? '' : inFront(r, a, (r.variables.http_x_ingress_path || '') + a.path), flags);
+        prefixed = true;
         return;
     }
     chunks.push(data);

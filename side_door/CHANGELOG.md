@@ -4,6 +4,51 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.9.0] - 2026-11-30
+
+### Added
+
+- Workers of an app (with `inject_script`): Side Door puts a small script in
+  front of the script of a service worker, and of a plain worker (`Worker`,
+  `SharedWorker`, from a file or from a `blob:` text). The registration, the
+  addresses a worker uses (`fetch`, `importScripts`, lists of files kept for
+  offline use, notifications) and the addresses it sees are adapted to the path
+  of the app, as in its pages. This covers the common cases, over HTTP and
+  HTTPS; the ones left are listed in the documentation. An app whose service
+  worker could not be registered before may now install it. To recognise the
+  script of a plain worker, Side Door adds `side_door_as` to its address.
+- Each app has its own part of the kept files (Cache Storage) and of the
+  databases (IndexedDB) of the browser, in its pages and in its workers: an app
+  can no longer read or remove the ones of Home Assistant or of another app.
+- When a service worker fails or gives nothing, the request goes to the app; a
+  page it built without Side Door is replaced by the page of the app.
+- After a change of Side Door (update or configuration), the service workers of
+  an app and the files they kept are removed once, the next time the app is
+  opened.
+- Setting `service_worker` for an app (`auto` by default): `off` refuses its
+  service workers and removes one already installed.
+- A `Content-Security-Policy` that would refuse the script of Side Door (only
+  fingerprints, `'strict-dynamic'` or a list of addresses) is completed for that
+  script alone.
+- The `frame-ancestors` rule is also taken out of a policy written in a
+  `<meta>` tag.
+
+### Changed
+
+- An app that kept data in IndexedDB or in Cache Storage through Side Door
+  starts empty once after this update: it now looks in its own part. An app
+  that works offline downloads its files again after each change of Side Door.
+  See the limits in the documentation.
+
+### Fixed
+
+- The `Service-Worker-Allowed` header of an app is kept under the path of the
+  app. It was passed on as it was: `/` let the worker of an app cover the pages
+  of Home Assistant.
+- The nonce given to the script of Side Door is the one the policy sets for
+  scripts, not the first one found (which could be the one of the styles).
+- A plain worker started with a path (`new Worker('/worker.js')`) is asked
+  under the path of the app.
 ## [2.8.2] - 2026-11-28
 
 ### Changed

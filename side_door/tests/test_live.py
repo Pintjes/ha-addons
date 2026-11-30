@@ -10,6 +10,7 @@ import http.client
 import importlib.util
 import json
 import pathlib
+import re
 import time
 import unittest
 import urllib.error
@@ -81,6 +82,78 @@ class Live(unittest.TestCase):
         self.assertEqual(get("/app/one/page", {"If-None-Match": etag})[0], 304)
         # An ETag of another version or configuration is not passed on
         self.assertEqual(get("/app/one/page", {"If-None-Match": '"abc"'})[0], 200)
+
+    def test_policy_of_fingerprints_gets_a_nonce_for_the_injected_script(self):
+        nonces = set()
+        for _ in range(2):
+            _, headers, body = get("/app/one/csp-hash")
+            nonce = re.search(rb' nonce="([A-Za-z0-9+/]{24})"></script>', body)
+            self.assertIsNotNone(nonce, body)
+            nonces.add(nonce.group(1))
+            self.assertEqual(headers.get("Content-Security-Policy"),
+                             f"script-src 'sha256-AAAA=' 'nonce-{nonce.group(1).decode()}'")
+            self.assertIsNone(headers.get("ETag"))
+            self.assertEqual(headers.get("Cache-Control"), "no-store")
+        self.assertEqual(len(nonces), 2)
+
+    def test_policy_of_addresses_gets_the_address_of_the_injected_script(self):
+        headers = get("/app/one/csp-hosts")[1]
+        self.assertEqual(headers.get("Content-Security-Policy"),
+                         f"default-src https://cdn.example {PUBLIC}{INGRESS}/side_door_shim.js")
+
+    def test_policy_written_in_the_page_comes_after_the_injected_script(self):
+        body = get("/app/one/csp-meta")[2]
+        self.assertIn(b'content="script-src \'self\'">', body)
+        self.assertLess(body.index(b"side_door_shim.js"), body.index(b"Content-Security-Policy"))
+
+    def test_scope_of_a_service_worker_stays_in_the_app(self):
+        self.assertEqual(get("/app/one/sw.js")[1].get("Service-Worker-Allowed"), APP)
+
+    def test_script_of_a_worker_gets_the_script_of_side_door_first(self):
+        for asked in ({"Sec-Fetch-Dest": "serviceworker"}, {"Sec-Fetch-Dest": "worker"}, {"Service-Worker": "script"}):
+            status, headers, body = get("/app/one/sw.js", asked)
+            text = body.decode("utf-8")
+            self.assertEqual(status, 200)
+            self.assertTrue(text.startswith('self.__sd_worker={"base":"' + APP + '","part":"side_door/one/",'), text[:200])
+            self.assertIn("__sd_worker_done", text)
+            self.assertTrue(text.endswith("self.addEventListener('fetch', function () {});"), text[-80:])
+            self.assertIsNone(headers.get("ETag"))
+        # Asked as any other script: left as it is
+        self.assertEqual(get("/app/one/sw.js")[2], b"self.addEventListener('fetch', function () {});")
+
+    def test_a_marked_address_is_the_script_of_a_worker(self):
+        # What the browser says over plain HTTP (nothing), and after a service
+        # worker asked for the script again ("empty")
+        for asked in ({}, {"Sec-Fetch-Dest": "empty"}):
+            status, headers, body = get("/app/one/sw.js?side_door_as=worker", asked)
+            self.assertEqual(status, 200)
+            self.assertTrue(body.startswith(b"self.__sd_worker={"), body[:200])
+            self.assertIsNone(headers.get("ETag"))
+        # A module worker imports Side Door first, from its own address
+        body = get("/app/one/sw.js?v=1&side_door_as=module")[2]
+        self.assertEqual(body, b'import "./sw.js?side_door_as=boot";\nself.addEventListener(\'fetch\', function () {});')
+        body = get("/app/one/sw.js?side_door_as=boot")[2]
+        self.assertTrue(body.startswith(b"self.__sd_worker={"), body[:200])
+        self.assertIn(b"__sd_worker_done", body)
+        self.assertNotIn(b"self.addEventListener('fetch', function () {});", body)
+
+    def test_service_workers_turned_off_for_an_app(self):
+        body = get("/app/three/sw.js", {"Sec-Fetch-Dest": "serviceworker"})[2]
+        self.assertEqual(body.count(b"self.registration.unregister()"), 1)
+        self.assertNotIn(b"__sd_worker", body)
+        self.assertIn(b' data-sw="off"></script>', get("/app/three/page")[2])
+        self.assertNotIn(b"data-sw", get("/app/one/page")[2])
+
+    def test_scripts_of_side_door(self):
+        status, headers, body = get("/side_door_shim.js")
+        self.assertEqual(status, 200)
+        self.assertRegex(body.decode("utf-8"), r'var MARK = "sd[0-9a-f]{10}";')
+        self.assertEqual(headers.get("Cache-Control"), "no-cache")
+        # The text of web/worker.js, for the workers made from a text
+        self.assertRegex(body.decode("utf-8"), r'var WORKER_SOURCE = "// .+";')
+        status, _, body = get("/side_door_worker.js")
+        self.assertEqual(status, 200)
+        self.assertIn(b"__sd_worker_done", body)
 
     def test_compressed_answer_is_left_alone(self):
         status, headers, body = get("/app/one/gzip")

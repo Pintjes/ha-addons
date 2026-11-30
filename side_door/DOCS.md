@@ -89,6 +89,7 @@ Each entry can also have, only when the app needs it:
 | `rewrite` | on | Rewrites the paths of the app (see below). Turn off for an app that already handles the `X-Ingress-Path` header. |
 | `inject_script` | on | Needed by an app that builds its addresses in JavaScript (see below). Turn off for an app that behaves badly with it. |
 | `hide_proxy` | off | For an app that asks for a login through Side Door but not on the local network (see below). |
+| `service_worker` | `auto` | `off` refuses the service workers of the app and removes one already installed (see *Workers and what an app keeps in the browser*). |
 | `verify_tls` | `auto` | The certificate of an `https://` app (see *Security*). |
 | `headers` | empty | Headers sent with every request (see below). |
 | `hidden` | off | The app is put aside (see below). |
@@ -223,7 +224,8 @@ Behind the ingress, the app is not at `/` but under a path such as
 - sends the `Host`, `Origin` and `Referer` headers the app expects, so that
   its cross-site request checks (CSRF) keep working;
 - removes `X-Frame-Options` and the `frame-ancestors` rule of the
-  Content-Security-Policy, since the app is shown inside the panel;
+  Content-Security-Policy, since the app is shown inside the panel (see
+  *Content-Security-Policy* below);
 - drops the fingerprint check of scripts (Subresource Integrity): a rewritten
   script no longer has the fingerprint the app expects.
 
@@ -254,9 +256,10 @@ app stays blank or leaves the panel. With `inject_script` on (the default), Side
 - puts the addresses back as the app wrote them in what the app sends
   (`fetch`, `XMLHttpRequest`): a page or settings it edits and saves never keep
   the address of Home Assistant;
-- gives the app its own part of the storage of the browser (`localStorage`,
-  `sessionStorage`): it only sees what it wrote, and an app that empties it at
-  log out no longer logs you out of Home Assistant;
+- gives the app its own part of what the browser keeps (`localStorage`,
+  `sessionStorage`, the kept files of Cache Storage, the IndexedDB databases):
+  it only sees what it wrote, and an app that empties it at log out no longer
+  logs you out of Home Assistant, nor empties what another app keeps;
 - replaces `window.location` and `document.location` in the scripts of the
   app by an object that shows the app an address without the ingress path, and
   keeps its redirections inside the panel.
@@ -269,9 +272,124 @@ on the page it expects. This needs the app to be a tab (two apps or more).
 It is on by default: an app that does not need it is not disturbed by it. A
 form sent by the browser itself, without JavaScript, is not put back. It
 cannot work with every app: a script that reads
-`location` without `window.` in front is not caught, and neither is an
-address built inside a web worker. Turn it off for an app that behaves badly
-with it.
+`location` without `window.` in front is not caught. Turn it off for an app
+that behaves badly with it.
+
+### Workers and what an app keeps in the browser
+
+With `inject_script` on (the default), Side Door also adapts, in the common
+cases, the workers of an app: its service workers (a browser offers them only
+when Home Assistant is opened over HTTPS, or on the computer itself) and the
+plain workers its pages start (`Worker`, `SharedWorker`), over HTTP too. See
+the limits below.
+
+- **Registration.** The script and the `scope` an app asks for are moved under
+  the path of the app: `register('/sw.js', { scope: '/' })` registers the
+  worker of the app, for the app only. The app only sees its own workers: an
+  app that removes "all" workers does not remove the one of Home Assistant or
+  of another app.
+- **Inside a worker.** Side Door puts a small script in front of the script of
+  a worker. As in a page, it moves the addresses the worker uses (`fetch`,
+  `importScripts`, lists of files to keep for offline use, notifications,
+  windows it opens) and shows the worker addresses without the path of Home
+  Assistant, so that its own tests of paths keep working.
+- **Kept files and databases.** Each app has its own part of Cache Storage and
+  of IndexedDB, the same in its pages and in its workers. An app that removes
+  "all" caches or databases only removes its own.
+- **When a service worker goes wrong.** If it fails or gives no answer, the
+  request goes to the app. If it answers a page with HTML it built itself, the
+  page of the app is preferred; without network, the script of Side Door is at
+  least added to that HTML.
+- **After a change of Side Door** (an update, or a change of its
+  configuration), the service workers of an app and the files it kept are
+  removed the next time the app is opened in a browser, and the page is loaded
+  again once: what they kept was rewritten for the old version.
+
+Side Door also keeps the `Service-Worker-Allowed` header under the path of the
+app, whatever the settings: `/` becomes the path of the app, and a value that
+leads elsewhere is dropped. Following this header, the browser does not let the
+worker of an app cover the pages of Home Assistant.
+
+To do without the service workers of an app, set `service_worker: off` for it:
+a registration is refused, and a worker already installed is removed the next
+time the app is opened (or the next time the browser looks for its update).
+The plain workers of the app still run.
+
+What you will notice:
+
+- After the update to this version, an app that kept data in IndexedDB or in
+  Cache Storage through Side Door starts empty once: it now looks in its own
+  part. What it kept before is not deleted, but no longer seen.
+- After each change of Side Door, an app that works offline downloads its
+  files again. Its databases and its storage are left alone.
+- The name of the part of an app comes from its name in the configuration:
+  renaming an app, or moving from one app to several, starts it empty too.
+
+Limits:
+
+- Side Door knows a script is the one of a **service worker** from what the
+  browser says with the request (`Sec-Fetch-Dest`, or `Service-Worker: script`).
+- For a **plain worker** it does not rely on that: over plain HTTP the browser
+  says nothing, and the service worker of Home Assistant, which asks for the
+  script again, makes it say something else. Side Door adds a mark to the
+  address of the worker (`side_door_as=worker`, or `module`). The worker does
+  not see it; the app receives it with the request and can ignore it. A module
+  worker asks for its script a second time (`side_door_as=boot`): Side Door
+  answers it with its own script, which the worker imports first.
+- Some workers cannot be adapted. Such a worker does **not see the same
+  databases and kept files as its page**, which has its own part:
+  - a script the app sends compressed although not asked to, or not in UTF-8;
+  - a `blob:` address made somewhere else than in the page or the worker that
+    starts it (another frame, a message from a worker);
+  - an address given as another kind of object than a text or a `URL` (as
+    with "Trusted Types");
+  - for a module worker made from a `blob:` address, what it imports runs
+    before Side Door.
+
+  For an app that needs one of them, set `inject_script: false`: its pages are
+  then not separated either (nor adapted).
+- A `data:` worker is left as it is: the browser gives it no access to the data
+  of its page, with or without Side Door.
+- A service worker that answers something else on purpose (a page it built
+  that is not HTML, another file than the one asked) cannot be told from one
+  that works: Side Door relays what it gives. `service_worker: off` is the way
+  out.
+- A worker made from a text of the page (`blob:`) is started from a copy of
+  that text with the script of Side Door in front: a first line `'use strict'`
+  then no longer applies to the whole text.
+- Push messages need the push service of the browser: they were only tested
+  with a message made up in the developer tools.
+- A service worker stays in the browser while the app is not opened again: it
+  is removed by `service_worker: off`, or with the developer tools of the
+  browser (*Application* → *Service workers* → *Unregister*).
+### Content-Security-Policy
+
+Side Door keeps the policy of an app, except for the rule that says who may show
+it (`frame-ancestors`), taken out of the header and of the
+`<meta http-equiv="Content-Security-Policy">` tag (where the browser ignores
+it anyway; a tag written with `&…;` codes is left as it is).
+
+The script of Side Door is loaded from the address of Home Assistant:
+
+- a policy that allows `'self'` lets it load as it is;
+- a policy with a nonce for its scripts: the script gets that nonce;
+- a policy in a header that would refuse the script is completed for it alone,
+  in the pages that get it: with the address of that one file, or, when the
+  policy relies on fingerprints (`sha256-…`) or `'strict-dynamic'`, with a
+  nonce made for this answer only. Such a page is then fetched in full at each
+  visit;
+- a policy written in the page (`<meta>`) only applies to what follows it: the
+  script comes first and is not held by it;
+- a policy with no script at all (`script-src 'none'`) is left as it is. So is
+  a policy that allows `'unsafe-inline'` without a nonce or a fingerprint, when
+  Home Assistant does not say its own address: adding a nonce would switch
+  `'unsafe-inline'` off.
+
+Limits: a script written **inside the page** and allowed by its fingerprint is
+refused by the browser if Side Door rewrites something in it (a path, or
+`window.location`), since its fingerprint changes. A policy that names the full
+address of the app (`connect-src http://192.168.1.10:8000`) is not rewritten in
+a header. In such a case the app may only partly work.
 
 ### Apps that only trust the local network
 

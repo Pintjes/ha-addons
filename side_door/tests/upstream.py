@@ -42,6 +42,17 @@ class App(BaseHTTPRequestHandler):
             else:
                 self.answer(200, PAGE.encode(), html + [("ETag", '"abc"'), ("X-Frame-Options", "DENY"), (
                     "Content-Security-Policy", "default-src 'self' 'unsafe-inline'; frame-ancestors 'none'")])
+        elif path in ("/csp-hash", "/csp-hosts"):
+            # A policy that refuses a script of its own address
+            policy = "script-src 'sha256-AAAA='" if path == "/csp-hash" else "default-src https://cdn.example"
+            self.answer(200, b"<html><head></head></html>", html + [
+                ("ETag", '"abc"'), ("Content-Security-Policy", policy + "; frame-ancestors 'none'")])
+        elif path == "/csp-meta":
+            self.answer(200, b'<html><head><meta http-equiv="Content-Security-Policy" '
+                             b'content="script-src \'self\'; frame-ancestors \'none\'"></head></html>', html)
+        elif path == "/sw.js":
+            self.answer(200, b"self.addEventListener('fetch', function () {});",
+                        [("Content-Type", "text/javascript"), ("Service-Worker-Allowed", "/")])
         elif path == "/gzip":
             # Compressed although nobody asked for it
             self.answer(200, gzip.compress(PAGE.encode()), html + [("Content-Encoding", "gzip")])

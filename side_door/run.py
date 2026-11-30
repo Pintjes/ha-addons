@@ -36,6 +36,8 @@ NJS_SOURCE = "/njs/side_door.js"
 NJS = "/tmp/side_door.js"
 PORT = 8792
 WEB = "/web"
+# web/shim.js with the mark of this start (see main)
+GENERATED = "/tmp/side_door_scripts"
 
 # What comes right before a root-relative path in a page. The path that
 # follows is moved under the ingress path.
@@ -127,10 +129,16 @@ SERVER = """\
             try_files /unreachable.html =502;
         }
 
-        # The script of the option inject_script
+        # The scripts of the option inject_script: the one of the pages (the
+        # copy that holds the mark, see main) and the one of the workers
         location = /side_door_shim.js {
+            root %(generated)s;
             add_header Cache-Control no-cache;
             try_files /shim.js =404;
+        }
+        location = /side_door_worker.js {
+            add_header Cache-Control no-cache;
+            try_files /worker.js =404;
         }
 """
 
@@ -629,6 +637,10 @@ def read_apps(options):
         if not valid_start(start):
             log(f"app {label!r}: start page {start!r} ignored (only letters, digits and ._~/#?=&%!- are accepted)")
             start = ""
+        workers = str(entry.get("service_worker") or "auto").lower()
+        if workers not in ("auto", "off"):
+            log(f"app {label!r}: service_worker {workers!r} ignored (auto or off)")
+            workers = "auto"
         verify_tls = str(entry.get("verify_tls") or "auto").lower()
         if verify_tls not in ("auto", "on", "off"):
             log(f"app {label!r}: verify_tls {verify_tls!r} ignored (auto, on or off)")
@@ -641,11 +653,12 @@ def read_apps(options):
                      # not need it, needed by an app built in JavaScript
                      "rewrite": flag(entry, "rewrite", True), "inject": flag(entry, "inject_script", True),
                      "hide_proxy": flag(entry, "hide_proxy", False), "verify_tls": verify_tls,
+                     "workers": workers != "off",
                      # What the user wrote: the others are the add-on's own choice
                      # (or, for the ones in "detected", what it found out: see detect)
                      "detected": [],
-                     "set":[key for key in ("start", "headers", "rewrite", "inject_script", "hide_proxy",
-                                             "verify_tls") if entry.get(key) not in (None, "")]})
+                     "set": [key for key in ("start", "headers", "rewrite", "inject_script", "hide_proxy",
+                                              "service_worker", "verify_tls") if entry.get(key) not in (None, "")]})
     return apps
 
 
@@ -856,13 +869,14 @@ def build(options, mark="sd0", dns=None, probe=None):
         script_apps[str(n)] = {
             "path": path, "base": app["base"], "own": app["origin"] + app["base"],
             "rewrite": app["rewrite"], "inject": app["inject"], "prefixes": prefixes,
+            "workers": app["workers"],
         }
     if uses_dns:
         maps += f"    resolver {' '.join(dns)} ipv6=off valid=30s;\n    resolver_timeout 5s;\n"
     elif any(by_name(app["origin"]) for app in shown):
         log("no DNS server found: the names of the apps are looked up once, at the start")
     conf = HEAD % {"port": PORT, "web": WEB, "njs": NJS, "mark": mark, "maps": maps}
-    conf += SERVER % {"max_body_mb": int(options.get("max_body_mb", 100))}
+    conf += SERVER % {"max_body_mb": int(options.get("max_body_mb", 100)), "generated": GENERATED}
     if several:
         conf += SHELL_LOCATION % {"shell_dir": SHELL_DIR}
     conf += locations + "    }\n}\n"
@@ -892,6 +906,8 @@ def settings(app):
         said.append("script not injected")
     if app["hide_proxy"]:
         said.append("relay hidden")
+    if not app["workers"]:
+        said.append("service workers off")
     if app["origin"].startswith("https://"):
         said.append("certificate " + ("checked" if "proxy_ssl_verify on;" in tls_rules(app) else "not checked"))
     return f" [{', '.join(said)}]" if said else ""
@@ -913,7 +929,8 @@ def effective(app):
     rows = [("start", app["start"] or "-", origin("start")),
             ("rewrite", onoff(app["rewrite"]), origin("rewrite")),
             ("inject_script", onoff(app["inject"]), origin("inject_script")),
-            ("hide_proxy", onoff(app["hide_proxy"]), origin("hide_proxy"))]
+            ("hide_proxy", onoff(app["hide_proxy"]), origin("hide_proxy")),
+            ("service_worker", "auto" if app["workers"] else "off", origin("service_worker"))]
     if app["origin"].startswith("https://"):
         rows.append(("verify_tls", f"{app['verify_tls']} -> certificate {'checked' if tls_verified(app) else 'not checked'}",
                      origin("verify_tls")))
@@ -1145,13 +1162,31 @@ def detect(apps, mode, get=fetch, path=DETECTED):
     return found, notes, {"state": state, "apps": facts}
 
 
-def script(source, script_apps, mark="sd0"):
-    """njs/side_door.js with the apps of the configuration and the mark."""
-    for marker in ("var APPS = {};", "var MARK = '';"):
+def script(source, script_apps, mark="sd0", worker=""):
+    """njs/side_door.js with the apps of the configuration, the mark and the
+    text of web/worker.js."""
+    for marker in ("var APPS = {};", "var MARK = '';", "var WORKER = '';"):
         if marker not in source:
             raise ValueError(f"{NJS_SOURCE}: line '{marker}' not found")
     source = source.replace("var APPS = {};", "var APPS = " + json.dumps(script_apps, ensure_ascii=True) + ";", 1)
+    source = source.replace("var WORKER = '';", "var WORKER = " + json.dumps(worker, ensure_ascii=True) + ";", 1)
     return source.replace("var MARK = '';", f"var MARK = '{mark}';", 1)
+
+
+SHIM_MARK = 'var MARK = "";'
+
+
+SHIM_WORKER = 'var WORKER_SOURCE = "";'
+
+
+def page_script(source, mark, worker=""):
+    """web/shim.js with the mark and the text of web/worker.js: the copy nginx
+    serves."""
+    for line in (SHIM_MARK, SHIM_WORKER):
+        if line not in source:
+            raise ValueError(f"{WEB}/shim.js: line '{line}' not found")
+    source = source.replace(SHIM_MARK, f'var MARK = "{mark}";', 1)
+    return source.replace(SHIM_WORKER, "var WORKER_SOURCE = " + json.dumps(worker, ensure_ascii=True) + ";", 1)
 
 
 def make_mark(options, source):
@@ -1179,13 +1214,24 @@ def main():
         options = {}
     with open(NJS_SOURCE, encoding="utf-8") as handle:
         source = handle.read()
-    mark = make_mark(options, source)
+    with open(os.path.join(WEB, "worker.js"), encoding="utf-8") as handle:
+        worker = handle.read()
+    with open(os.path.join(WEB, "shim.js"), encoding="utf-8") as handle:
+        shim = handle.read()
+    # The scripts given to the browser count too: what it kept of an app is
+    # dropped when one of them changes (see web/shim.js)
+    mark = make_mark(options, source + worker + shim)
     mode = auto_mode(options)
     conf, script_apps, shell, message = build(options, mark, probe=lambda apps: detect(apps, mode))
     with open(CONF, "w", encoding="utf-8") as handle:
         handle.write(conf)
     with open(NJS, "w", encoding="utf-8") as handle:
-        handle.write(script(source, script_apps, mark))
+        handle.write(script(source, script_apps, mark, worker))
+    os.makedirs(GENERATED, exist_ok=True)
+    with open(os.path.join(GENERATED, "shim.js"), "w", encoding="utf-8") as handle:
+        handle.write(page_script(shim, mark, worker))
+    os.chmod(GENERATED, 0o755)
+    os.chmod(os.path.join(GENERATED, "shim.js"), 0o644)
     if shell:
         os.makedirs(SHELL_DIR, exist_ok=True)
         with open(os.path.join(SHELL_DIR, "index.html"), "w", encoding="utf-8") as handle:

@@ -11,6 +11,11 @@
   var me = document.currentScript;
   var base = me && me.getAttribute("data-base");
   if (!base || window.__sd_loc) return;
+  // run.py sets MARK in the copy nginx serves: it changes with the version of
+  // Side Door and with its configuration (see "Side Door changed" below)
+  var MARK = "";
+  // Option "service_worker: off" of the app
+  var workersOff = me.getAttribute("data-sw") === "off";
   var real = window.location;
   var origin = real.origin;
   var realTop = window.top;
@@ -219,6 +224,178 @@
     };
   }
 
+  // Service workers (only there over HTTPS or on this computer). The script
+  // and the scope an app asks for are moved under its path. The browser gives
+  // every registration of the origin, the one of Home Assistant included: the
+  // app only sees its own, so that an app that removes "all" its workers does
+  // not remove the one of Home Assistant. What runs inside a worker is
+  // adapted by web/worker.js, which Side Door puts in front of its script.
+  var workers = window.ServiceWorkerContainer && window.ServiceWorkerContainer.prototype;
+  var mine = function (address) { return String(address).indexOf(origin + base) === 0; };
+  var originalGetRegistrations = null;
+  if (workers && workers.register) {
+    var originalRegister = workers.register;
+    workers.register = function (script, options) {
+      if (workersOff) {
+        var refused = "Service workers are turned off for this app (Side Door, service_worker: off)";
+        return Promise.reject(window.DOMException ? new DOMException(refused, "SecurityError") : new Error(refused));
+      }
+      if (typeof script === "string" || script instanceof URL) script = fix(script);
+      if (options && options.scope !== undefined) {
+        options = Object.assign({}, options, { scope: fix(options.scope) });
+      }
+      return originalRegister.call(this, script, options);
+    };
+    var originalGetRegistration = workers.getRegistration;
+    if (originalGetRegistration) {
+      workers.getRegistration = function (url) {
+        var found = url === undefined ? originalGetRegistration.call(this)
+          : originalGetRegistration.call(this, fix(url));
+        return found.then(function (registration) {
+          return registration && mine(registration.scope) ? registration : undefined;
+        });
+      };
+    }
+    originalGetRegistrations = workers.getRegistrations;
+    if (originalGetRegistrations) {
+      workers.getRegistrations = function () {
+        return originalGetRegistrations.call(this).then(function (list) {
+          return list.filter(function (registration) { return mine(registration.scope); });
+        });
+      };
+    }
+    var controller = Object.getOwnPropertyDescriptor(workers, "controller");
+    if (controller && controller.get) {
+      Object.defineProperty(workers, "controller", {
+        get: function () {
+          var worker = controller.get.call(this);
+          return worker && mine(worker.scriptURL) ? worker : null;
+        },
+        configurable: true,
+        enumerable: controller.enumerable
+      });
+    }
+    // "ready" would give at once the worker of Home Assistant, which covers
+    // the whole origin: it waits for one of the app instead
+    var ready = Object.getOwnPropertyDescriptor(workers, "ready");
+    if (ready && ready.get && originalGetRegistration) {
+      var awaited = null;
+      Object.defineProperty(workers, "ready", {
+        get: function () {
+          var container = this;
+          awaited = awaited || new Promise(function (resolve, reject) {
+            var pause = 50;
+            (function look() {
+              originalGetRegistration.call(container).then(function (registration) {
+                if (registration && mine(registration.scope) && registration.active) {
+                  resolve(registration);
+                  return;
+                }
+                pause = Math.min(pause * 2, 5000);
+                setTimeout(look, pause);
+              }, reject);
+            })();
+          });
+          return awaited;
+        },
+        configurable: true,
+        enumerable: ready.enumerable
+      });
+    }
+  }
+
+  // The workers of the app this browser knows
+  function ownWorkers() {
+    if (!originalGetRegistrations || !navigator.serviceWorker) return Promise.resolve([]);
+    return originalGetRegistrations.call(navigator.serviceWorker).then(function (list) {
+      return list.filter(function (registration) { return mine(registration.scope); });
+    });
+  }
+  function removeWorkers() {
+    return ownWorkers().then(function (list) {
+      return Promise.all(list.map(function (registration) { return registration.unregister(); }));
+    });
+  }
+  // Turned off: a worker installed before is removed
+  if (workersOff) removeWorkers().catch(function () {});
+
+  // Plain workers (Worker, SharedWorker). Their script is asked under the path
+  // of the app, where Side Door puts web/worker.js in front of it. What the
+  // browser says with a request is not enough to know it is the script of a
+  // worker: over plain HTTP it says nothing, and a service worker that asks for
+  // the script again (the one of Home Assistant does) makes it say something
+  // else. The address of the worker is therefore marked.
+  var MARKED = /[?&]side_door_as=(worker|module)(?=#|$)/;
+  function marked(address, kind) {
+    var url;
+    try {
+      url = new URL(address, shownHref());
+    } catch (error) {
+      return address;
+    }
+    if (url.host !== real.host || !under(url.pathname)) return address;
+    // Added to the text of the address: what the app wrote in it stays as it is
+    var end = url.href.indexOf("#");
+    var head = end < 0 ? url.href : url.href.slice(0, end);
+    if (MARKED.test(head)) return url.href;
+    return head + (head.indexOf("?") < 0 ? "?" : "&") + "side_door_as=" + kind + url.href.slice(head.length);
+  }
+
+  // A worker made from a text of the page ("blob:") never goes through Side
+  // Door. Another one is made, in one text: web/worker.js, then the text of the
+  // app. Nothing is loaded from it, which the policy of the app could refuse,
+  // and the app may give up its own address right after, as before.
+  // run.py puts the text of web/worker.js here, in the copy nginx serves
+  var WORKER_SOURCE = "";
+  var texts = Object.create(null); // "blob:" address of the app -> its text
+  var wrapped = Object.create(null); // the same -> the address with Side Door
+  var NativeURL = window.URL;
+  var createAddress = NativeURL && NativeURL.createObjectURL;
+  var revokeAddress = NativeURL && NativeURL.revokeObjectURL;
+  if (createAddress && revokeAddress && window.Blob) {
+    NativeURL.createObjectURL = function (what) {
+      var address = createAddress.apply(this, arguments);
+      if (what instanceof window.Blob) texts[address] = what;
+      return address;
+    };
+    NativeURL.revokeObjectURL = function (address) {
+      var key = String(address);
+      delete texts[key];
+      if (wrapped[key]) {
+        revokeAddress.call(NativeURL, wrapped[key]);
+        delete wrapped[key];
+      }
+      return revokeAddress.apply(this, arguments);
+    };
+  }
+  function workerAddress(value, options) {
+    if (typeof value !== "string" && !(NativeURL && value instanceof NativeURL)) return value;
+    var text = String(value);
+    // A "data:" worker has no address in common with its page: left alone
+    if (/^data:/i.test(text)) return value;
+    if (!/^blob:/i.test(text)) return marked(fix(text), options && options.type === "module" ? "module" : "worker");
+    if (!WORKER_SOURCE || !texts[text]) return value;
+    // The same address for the same text: a shared worker stays one
+    if (!wrapped[text]) {
+      var settings = { base: base, part: part, own: own, shim: me.src };
+      wrapped[text] = createAddress.call(NativeURL, new Blob(["self.__sd_worker=" + JSON.stringify(settings) + ";\n",
+        WORKER_SOURCE, "\n", texts[text]], { type: "text/javascript" }));
+    }
+    return wrapped[text];
+  }
+  ["Worker", "SharedWorker"].forEach(function (name) {
+    var Original = window[name];
+    if (!Original || !window.Proxy || !window.Reflect) return;
+    try {
+      window[name] = new Proxy(Original, {
+        construct: function (target, args, made) {
+          if (args.length) args[0] = workerAddress(args[0], args[1]);
+          return Reflect.construct(target, args, made);
+        }
+      });
+    } catch (error) { /* kept as it is */ }
+  });
+
   // Addresses the app puts on elements it creates
   [
     [window.HTMLScriptElement, "src"], [window.HTMLImageElement, "src"],
@@ -285,6 +462,111 @@
       }
     });
   }
+  // The files an app keeps (Cache Storage) and its databases (IndexedDB) are
+  // shared by everything at the address of Home Assistant too. Each app gets
+  // its own part, the same as in its workers (web/worker.js): an app that
+  // empties "all" caches or databases only empties its own.
+  var ownCaches = null;
+  var deleteCache = null;
+  if (window.CacheStorage && window.Cache) {
+    var address = function (value) { return typeof value === "string" || value instanceof URL ? fix(value) : value; };
+    ["match", "matchAll", "add", "put", "delete", "keys"].forEach(function (name) {
+      var original = Cache.prototype[name];
+      if (!original) return;
+      Cache.prototype[name] = function (first) {
+        var args = Array.prototype.slice.call(arguments);
+        if (args.length) args[0] = address(first);
+        return original.apply(this, args);
+      };
+    });
+    var originalAddAll = Cache.prototype.addAll;
+    Cache.prototype.addAll = function (list) { return originalAddAll.call(this, Array.from(list, address)); };
+    var storageOfCaches = CacheStorage.prototype;
+    var openCache = storageOfCaches.open;
+    var hasCache = storageOfCaches.has;
+    var listCaches = storageOfCaches.keys;
+    var matchCaches = storageOfCaches.match;
+    deleteCache = storageOfCaches["delete"];
+    storageOfCaches.open = function (name) { return openCache.call(this, part + name); };
+    storageOfCaches.has = function (name) { return hasCache.call(this, part + name); };
+    storageOfCaches["delete"] = function (name) { return deleteCache.call(this, part + name); };
+    ownCaches = function (caches) {
+      return listCaches.call(caches).then(function (names) {
+        return names.filter(function (name) { return name.indexOf(part) === 0; });
+      });
+    };
+    storageOfCaches.keys = function () {
+      return ownCaches(this).then(function (names) {
+        return names.map(function (name) { return name.slice(part.length); });
+      });
+    };
+    storageOfCaches.match = function (what, options) {
+      var caches = this;
+      what = address(what);
+      if (options && options.cacheName) {
+        return matchCaches.call(caches, what, Object.assign({}, options, { cacheName: part + options.cacheName }));
+      }
+      return ownCaches(caches).then(function (names) {
+        return names.reduce(function (before, name) {
+          return before.then(function (found) {
+            return found || matchCaches.call(caches, what, Object.assign({}, options, { cacheName: name }));
+          });
+        }, Promise.resolve(undefined));
+      });
+    };
+  }
+  if (window.IDBFactory) {
+    var factory = IDBFactory.prototype;
+    var openDatabase = factory.open;
+    var deleteDatabase = factory.deleteDatabase;
+    var listDatabases = factory.databases;
+    factory.open = function (name, version) {
+      return version === undefined ? openDatabase.call(this, part + name) : openDatabase.call(this, part + name, version);
+    };
+    factory.deleteDatabase = function (name) { return deleteDatabase.call(this, part + name); };
+    if (listDatabases) {
+      factory.databases = function () {
+        return listDatabases.call(this).then(function (list) {
+          return list.filter(function (each) { return String(each.name).indexOf(part) === 0; })
+            .map(function (each) { return { name: each.name.slice(part.length), version: each.version }; });
+        });
+      };
+    }
+    var named = window.IDBDatabase && Object.getOwnPropertyDescriptor(IDBDatabase.prototype, "name");
+    if (named && named.get) {
+      Object.defineProperty(IDBDatabase.prototype, "name", {
+        get: function () {
+          var name = named.get.call(this);
+          return name.indexOf(part) === 0 ? name.slice(part.length) : name;
+        },
+        configurable: true,
+        enumerable: named.enumerable
+      });
+    }
+  }
+
+  // Side Door changed (its version or its configuration) since this app was
+  // last opened in this browser: what the workers of the app kept was
+  // rewritten another way, and would be served as it is. Its workers and its
+  // kept files are removed, and the page is loaded again, once. Its databases
+  // and its storage are data of the user: they are left alone.
+  try {
+    var markKey = "side_door_mark/" + part;
+    var seen = window.localStorage.getItem(markKey);
+    if (MARK && seen !== MARK) {
+      window.localStorage.setItem(markKey, MARK);
+      var jobs = [removeWorkers()];
+      if (ownCaches && window.caches) {
+        jobs.push(ownCaches(window.caches).then(function (names) {
+          return Promise.all(names.map(function (name) { return deleteCache.call(window.caches, name); }));
+        }));
+      }
+      Promise.all(jobs).then(function (done) {
+        if (done[0].length) real.reload();
+      }, function () {});
+    }
+  } catch (error) { /* no storage: nothing is checked */ }
+
   ["localStorage", "sessionStorage"].forEach(function (name) {
     try {
       var real = window[name];
