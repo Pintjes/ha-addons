@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   shows it to all or to the administrators only). What each account reaches is
   decided by Side Door: administrators everything, as before; the others
   nothing, unless an app is shared with them. Needs the Home Assistant
-  Supervisor 2026.10.4 or later: without it, everything is refused.
+  Supervisor 2026.10.4 or later: without it, everything is refused. After this
+  update, turn **Show in sidebar** off then on (or restart Home Assistant) for
+  the other accounts to see the panel.
 - An app cannot make Side Door answer with another of its places
   (`X-Accel-Redirect` is ignored).
 - The mark Side Door puts in its scripts is made with a random key of the

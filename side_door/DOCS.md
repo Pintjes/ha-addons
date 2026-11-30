@@ -116,10 +116,15 @@ apps:
     users: "alice, bob"
 ```
 
-- Home Assistant 's panel is **visible to every account**: Home Assistant shows
+- The panel of Side Door is **visible to every account**: Home Assistant shows
   or hides it for all of them at once, not app by app. An account nothing is
   shared with sees a page that says so. Each user can hide the entry from their
   own sidebar.
+- **After updating from 2.9 or earlier**, an account that is not an
+  administrator may still not see the panel: an update does not make Home
+  Assistant register it again. In the **Info** tab of Side Door, turn **Show in
+  sidebar** off, then on again (or restart Home Assistant), and have the other
+  account reload its page.
 - Side Door decides on each request, from what the Home Assistant Supervisor
   says about the account (Supervisor 2026.10.4 or later). When the Supervisor
   says nothing, everything is refused, to administrators too.
