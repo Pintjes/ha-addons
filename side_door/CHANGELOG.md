@@ -4,6 +4,13 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.10.1] - 2026-12-01
+
+### Changed
+
+- Home Assistant shows Side Door with the "Experimental" label while it is in
+  beta. No change in how it works.
+
 ## [2.10.0] - 2026-11-30
 
 ### Changed
