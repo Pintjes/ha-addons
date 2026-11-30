@@ -57,8 +57,7 @@ Please include the app version and the relevant lines of the log.
 ## License
 
 Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/voice_agent_bridge/LICENSE)
-(French text prevails, English translation included). Versions before 1.1.3 were
-published under GPL-3.0-or-later and keep that license.
+(French text prevails, English translation included).
 
 Claude Code, downloaded when the image is built, is Anthropic software under
 Anthropic's terms. The agent's answers and actions come with no guarantee: do not
