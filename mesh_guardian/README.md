@@ -95,4 +95,4 @@ Please include the app version and the relevant lines of the log.
 
 ## License
 
-Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/mesh_guardian/LICENSE) (French text prevails, English translation included). Versions before 2.40.13 were published under GPL-3.0-or-later and keep that license.
+Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/mesh_guardian/LICENSE) (French text prevails, English translation included).
