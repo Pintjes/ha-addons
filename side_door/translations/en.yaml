@@ -6,6 +6,40 @@ configuration:
   apps:
     name: Several apps
     description: "One entry per app: the name of its tab and its address are enough, and when this list is filled the address above is ignored. The other settings are explained in the Documentation tab."
+    fields:
+      name:
+        name: Name
+        description: The name on the tab, also used in the link of a dashboard button.
+      url:
+        name: Address
+        description: The address Home Assistant uses to reach the app, for example http://192.168.1.10:8000.
+      start:
+        name: Start page
+        description: Only when the app does not open at its address, for example web/index.html.
+      headers:
+        name: Headers
+        description: 'Sent to the app with every request, written "Name: value" and separated by " | ", for example for an access token.'
+      hidden:
+        name: Put aside
+        description: The app has no tab and is not relayed; its settings are kept.
+      rewrite:
+        name: Rewrite paths (on if left out)
+        description: Turn off only for an app that already handles the X-Ingress-Path header.
+      inject_script:
+        name: Inject the script (on if left out)
+        description: Needed by an app that builds its addresses in JavaScript. Turn off for an app that behaves badly with it.
+      hide_proxy:
+        name: Hide the relay
+        description: "For an app that asks for a login only through Side Door. Whoever may open this app may then get in without a login."
+      service_worker:
+        name: Service workers
+        description: "auto (if left out) or off, which refuses them and removes one already installed."
+      verify_tls:
+        name: Check the certificate
+        description: "For an https:// app: auto (if left out) checks it when the address is a name; on or off decides."
+      users:
+        name: Shared with
+        description: "Home Assistant user names, separated by commas, that may open this app. Left out: administrators only. Read Security in the Documentation tab first."
   rewrite_prefixes:
     name: More texts to rewrite
     description: "Advanced. Text found right before a path starting with / that Side Door does not rewrite by itself, for example data-url=\"."

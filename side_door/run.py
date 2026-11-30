@@ -15,6 +15,7 @@ the app moved under the ingress path, cookies in plain HTTP).
 """
 import concurrent.futures
 import hashlib
+import hmac
 import html
 import http.client
 import ipaddress
@@ -30,6 +31,7 @@ from urllib.parse import urljoin, urlsplit
 
 OPTIONS = "/data/options.json"
 DETECTED = "/data/detected.json"
+MARK_KEY = "/data/mark_key"
 CONF = "/tmp/side_door.conf"
 SHELL_DIR = "/tmp/side_door_web"
 NJS_SOURCE = "/njs/side_door.js"
@@ -79,6 +81,9 @@ http {
     # The cookies an app gets: those of the browser, without the one of Home
     # Assistant (see njs/side_door.js)
     js_set $sd_app_cookie sd.appCookies;
+    # Who may reach an app, and which tabs page an account gets
+    js_set $sd_allowed sd.allowed;
+    js_set $sd_tabs sd.tabsPage;
 
     map $http_upgrade $connection_upgrade {
         default upgrade;
@@ -126,6 +131,14 @@ NOT_SET = """\
 SERVER = """\
         client_max_body_size %(max_body_mb)dm;
         error_page 502 503 504 /side_door_unreachable.html;
+        # Refused by Side Door (an app that answers 403 itself is relayed as it is)
+        error_page 403 /side_door_denied.html;
+
+        location = /side_door_denied.html {
+            internal;
+            add_header Cache-Control no-store;
+            try_files /denied.html =404;
+        }
 
         location = /side_door_unreachable.html {
             internal;
@@ -150,7 +163,10 @@ SHELL_LOCATION = """\
         location = / {
             root %(shell_dir)s;
             add_header Cache-Control no-store;
-            try_files /index.html =404;
+            if ($sd_tabs = "") {
+                return 403;
+            }
+            try_files /$sd_tabs =404;
         }
 """
 
@@ -159,6 +175,10 @@ APP_LOCATION = """\
         location %(path)s {
             # Which app of njs/side_door.js this is
             set $sd_app %(n)d;
+            # First of all: who may reach it
+            if ($sd_allowed != "1") {
+                return 403;
+            }
             proxy_pass %(target)s;
             proxy_http_version 1.1;
             proxy_set_header Host %(host)s;
@@ -171,6 +191,9 @@ APP_LOCATION = """\
             proxy_set_header Accept-Encoding "";
             proxy_set_header If-None-Match $sd_if_none_match;
             proxy_set_header If-Modified-Since "";
+            # An app may not make nginx answer with another of its places
+            # (an app it is not shared with)
+            proxy_ignore_headers X-Accel-Redirect;
             proxy_ssl_server_name on;
             proxy_connect_timeout 10s;
             proxy_read_timeout %(timeout)ds;
@@ -183,10 +206,40 @@ APP_LOCATION = """\
 %(rewrite)s        }
 """
 
+# An app asked without the "/" at the end. Left to nginx, it would redirect
+# before asking who is looking, and so tell which apps exist
+SLASH_LOCATION = """\
+
+        location = /app/%(id)s {
+            set $sd_app %(n)d;
+            if ($sd_allowed != "1") {
+                return 403;
+            }
+            return 301 $http_x_ingress_path/app/%(id)s/$is_args$args;
+        }
+"""
+
+# Any other address under "/app/": "not found" for an administrator, refused
+# like an app of someone else for the others
+NO_APP_LOCATION = """\
+
+        location /app/ {
+            set $sd_app 0;
+            if ($sd_allowed != "1") {
+                return 403;
+            }
+            return 404;
+        }
+"""
+
 # A single app with a start page: the panel opens on that page
 START_LOCATION = """\
 
         location = / {
+            set $sd_app %(n)d;
+            if ($sd_allowed != "1") {
+                return 403;
+            }
             return 302 $http_x_ingress_path/%(start)s;
         }
 """
@@ -249,6 +302,7 @@ SHELL = """\
   #report h3 { margin: 0 0 .5rem; font-size: 1rem; }
   #report p { margin: .4rem 0; max-width: 60rem; }
   #report .muted { opacity: .75; font-size: .85rem; }
+  #report code { user-select: all; display: inline-block; margin-top: .2rem; }
   #report .app { max-width: 60rem; margin: .8rem 0; padding: .7rem 1rem; border-radius: 8px;
                  background: #fff; border: 1px solid #d5dbe1; }
   #report table { border-collapse: collapse; font-size: .9rem; }
@@ -282,7 +336,7 @@ SHELL = """\
 </head>
 <body>
 <nav><div class="tabs">%(tabs)s</div><button type="button" class="eye"
-  title="Show or hide apps / Afficher ou masquer des applications"></button><button type="button" class="info"
+  title="Show or hide apps / Afficher ou masquer des applications"></button><button type="button" class="info"%(noinfo)s
   title="Detected settings / Réglages détectés">%(badge)s</button></nav>
 <main></main>
 <section id="report" hidden>
@@ -657,11 +711,14 @@ def read_apps(options):
                      "rewrite": flag(entry, "rewrite", True), "inject": flag(entry, "inject_script", True),
                      "hide_proxy": flag(entry, "hide_proxy", False), "verify_tls": verify_tls,
                      "workers": workers != "off",
+                     # Nobody but the administrators unless written here
+                     "users": [] if hidden else read_users(label, entry.get("users")),
                      # What the user wrote: the others are the add-on's own choice
                      # (or, for the ones in "detected", what it found out: see detect)
                      "detected": [],
                      "set": [key for key in ("start", "headers", "rewrite", "inject_script", "hide_proxy",
-                                              "service_worker", "verify_tls") if entry.get(key) not in (None, "")]})
+                                              "service_worker", "verify_tls", "users")
+                             if entry.get(key) not in (None, "")]})
     return apps
 
 
@@ -769,22 +826,51 @@ def report_page(report):
                 continue
             out.append(f'<div class="tip"><b>{esc(each["setting"])}</b>: suggestion, not applied.<br>'
                        f'{esc(sentence(each["seen"]))} {esc(sentence(each["advice"]))}<br>'
-                       f'{esc(sentence(each["warning"]))}</div>')
+                       f'{esc(sentence(each["warning"]))}')
+            if each.get("copy"):
+                out.append("<br>To set it: Configuration tab of Side Door, add this line to the entry of this app "
+                           f'(editing in YAML), save, then restart Side Door:<br><code>{esc(each["copy"])}</code>')
+            out.append("</div>")
         out.append("</div>")
     return "\n".join(out)
 
 
-def shell_page(apps, report=None):
-    """The page with the row of tabs (and the settings report, behind the
-    button at the end of the row)."""
+def shell_page(apps, report=None, admin=True):
+    """The page with the row of tabs (and, for an administrator only, the
+    settings report, behind the button at the end of the row)."""
     tabs = "".join(
         f'<button type="button" data-app="{app["id"]}" data-start="{html.escape(app["start"])}">'
         f'{html.escape(app["name"])}</button>' for app in apps
     )
+    if not admin:
+        # The report says addresses and settings of every app: not in this page
+        return SHELL % {"tabs": tabs, "report": "", "badge": "", "noinfo": " hidden"}
     report = report or {"state": "none", "apps": []}
     count = suggestions(report)
     badge = f'<span class="badge">{count}</span>' if count else ""
-    return SHELL % {"tabs": tabs, "report": report_page(report), "badge": badge}
+    return SHELL % {"tabs": tabs, "report": report_page(report), "badge": badge, "noinfo": ""}
+
+
+def read_users(label, text):
+    """The accounts an app is shared with, besides the administrators: the user
+    names of Home Assistant, separated by commas, in lower case."""
+    names = []
+    for part in str(text or "").split(","):
+        name = part.strip().lower()
+        if not name or name in names:
+            continue
+        if not name.isprintable():
+            log(f"app {label!r}: a user name is ignored (it has a character that is not accepted)")
+            continue
+        names.append(name)
+    return names
+
+
+def user_pages(script_apps):
+    """{user name: file of its tabs page}, for every account an app is shared
+    with."""
+    names = sorted({name for entry in script_apps.values() for name in entry["users"]})
+    return {name: f"user-{n}.html" for n, name in enumerate(names, 1)}
 
 
 def name_servers(path="/etc/resolv.conf"):
@@ -814,12 +900,13 @@ def by_name(origin):
         return True
 
 
-def build(options, mark="sd0", dns=None, probe=None):
-    """Returns (nginx configuration, apps for njs/side_door.js, tabs page or
-    None, message for the log). 'dns': the DNS servers (read from the system
-    when not given). 'probe': what looks at the apps to find out their start
-    page (see detect); it gets the apps and returns ({address: start page},
-    lines for the log, what the report of the tabs page says)."""
+def build(options, mark="sd0", dns=None, probe=None, pages=None):
+    """Returns (nginx configuration, apps for njs/side_door.js, tabs page of
+    the administrators or None, message for the log). 'dns': the DNS servers
+    (read from the system when not given). 'probe': what looks at the apps to
+    find out their start page (see detect); it gets the apps and returns
+    ({address: start page}, lines for the log, what the report of the tabs page
+    says). 'pages': filled with {file: tabs page} of the other accounts."""
     if dns is None:
         dns = name_servers()
     apps = read_apps(options)
@@ -865,18 +952,20 @@ def build(options, mark="sd0", dns=None, probe=None):
             # Assistant often has no IPv6 route.
             target = f"$sd_target_{n}"
             extra += (f"            set $sd_target_{n} {app['origin']};\n"
-                      f"            rewrite ^{path}(.*)$ {app['base']}$1 break;\n")
+                      f"            rewrite \"(?s)^{path}(.*)$\" {app['base']}$1 break;\n")
             uses_dns = True
         locations += APP_LOCATION % {
             "path": path, "target": target, "host": app["host"],
             "n": n, "timeout": timeout, "rewrite": rewrite, "forwarded": forwarded + extra,
         }
+        if several:
+            locations += SLASH_LOCATION % {"id": app["id"], "n": n}
         if app["start"] and not several:
-            locations += START_LOCATION % {"start": app["start"]}
+            locations += START_LOCATION % {"start": app["start"], "n": n}
         script_apps[str(n)] = {
             "path": path, "base": app["base"], "own": app["origin"] + app["base"],
             "rewrite": app["rewrite"], "inject": app["inject"], "prefixes": prefixes,
-            "workers": app["workers"],
+            "workers": app["workers"], "users": app["users"],
         }
     if uses_dns:
         maps += f"    resolver {' '.join(dns)} ipv6=off valid=30s;\n    resolver_timeout 5s;\n"
@@ -885,7 +974,7 @@ def build(options, mark="sd0", dns=None, probe=None):
     conf = HEAD % {"port": PORT, "web": WEB, "njs": NJS, "mark": mark, "maps": maps}
     conf += SERVER % {"max_body_mb": int(options.get("max_body_mb", 100)), "generated": GENERATED}
     if several:
-        conf += SHELL_LOCATION % {"shell_dir": SHELL_DIR}
+        conf += SHELL_LOCATION % {"shell_dir": SHELL_DIR} + NO_APP_LOCATION
     conf += locations + "    }\n}\n"
     listed = ", ".join(f"{app['name']} -> {app['target']}{settings(app)}" for app in shown)
     hidden = [app["name"] for app in apps if app["hidden"]]
@@ -894,8 +983,19 @@ def build(options, mark="sd0", dns=None, probe=None):
     message = f"{len(shown)} app(s): {listed}"
     for app in shown:
         message += f"\n[side_door] {app['name']}: {in_effect(app)}"
+    for app in shown:
+        # What sharing an app gives away, said each time
+        if app["users"] and app["hide_proxy"]:
+            message += (f"\n[side_door] {app['name']}: shared with {', '.join(app['users'])} and hide_proxy on: "
+                        "if the app lets Home Assistant in without a login, they get in without one")
+        if app["users"] and app["headers"]:
+            message += (f"\n[side_door] {app['name']}: shared with {', '.join(app['users'])}: "
+                        "their requests carry the headers of this app too")
     for note in notes:
         message += f"\n[side_door] {note}"
+    if several and pages is not None:
+        for user, file in user_pages(script_apps).items():
+            pages[file] = shell_page([app for app in shown if user in app["users"]], admin=False)
     report = {"state": facts["state"], "apps": []}
     for app in shown:
         fact = facts["apps"].get(app["target"]) or {
@@ -943,6 +1043,8 @@ def effective(app):
                      origin("verify_tls")))
     names = ", ".join(name for name, _ in app["headers"])
     rows.append(("headers", names or "-", origin("headers")))
+    rows.append(("users", f"administrators and {', '.join(app['users'])}" if app["users"] else "administrators only",
+                 origin("users")))
     return rows
 
 
@@ -1054,17 +1156,27 @@ def probe_app(app, get=fetch):
                 result["hints"].append(hint(
                     "hide_proxy", f"answers differently (status {first[0]}, then {again[0]}) when the request looks relayed",
                     "if it asks for a login only through Side Door, set hide_proxy",
-                    "never set automatically: it opens the app without login to every Home Assistant administrator"))
+                    "never set automatically: it opens the app without login to whoever may open it in Side Door"))
         except Failed as error:
             result["hints"].append(hint("hide_proxy", f"hide_proxy not checked: the request that looks relayed failed ({error})"))
     return result
+
+
+# What to write in the entry of an app to follow a suggestion, ready to copy.
+# "off" is quoted: without quotes YAML reads it as false. No value of a header
+# is ever proposed
+TO_COPY = {"hide_proxy": "hide_proxy: true", "headers": 'headers: "Header-Name: value"',
+           "verify_tls": 'verify_tls: "off"'}
 
 
 def hint(setting, seen, advice="", warning=""):
     """What the detection saw, and what the user may set because of it. A
     suggestion is never applied. Said in the log as one line."""
     line = f"{seen}: {advice} ({warning})" if advice else seen
-    return {"setting": setting, "seen": seen, "advice": advice, "warning": warning, "line": line}
+    copy = TO_COPY.get(setting, "") if advice else ""
+    if copy:
+        line += f". To set it, add to the entry of this app: {copy}"
+    return {"setting": setting, "seen": seen, "advice": advice, "warning": warning, "copy": copy, "line": line}
 
 
 def leads_to(result, base, path, status, body):
@@ -1172,9 +1284,11 @@ def detect(apps, mode, get=fetch, path=DETECTED):
 def script(source, script_apps, mark="sd0", worker=""):
     """njs/side_door.js with the apps of the configuration, the mark and the
     text of web/worker.js."""
-    for marker in ("var APPS = {};", "var MARK = '';", "var WORKER = '';"):
+    for marker in ("var APPS = {};", "var USERS = {};", "var MARK = '';", "var WORKER = '';"):
         if marker not in source:
             raise ValueError(f"{NJS_SOURCE}: line '{marker}' not found")
+    source = source.replace("var USERS = {};", "var USERS = " + json.dumps(user_pages(script_apps), ensure_ascii=True)
+                            + ";", 1)
     source = source.replace("var APPS = {};", "var APPS = " + json.dumps(script_apps, ensure_ascii=True) + ";", 1)
     source = source.replace("var WORKER = '';", "var WORKER = " + json.dumps(worker, ensure_ascii=True) + ";", 1)
     return source.replace("var MARK = '';", f"var MARK = '{mark}';", 1)
@@ -1196,12 +1310,33 @@ def page_script(source, mark, worker=""):
     return source.replace(SHIM_WORKER, "var WORKER_SOURCE = " + json.dumps(worker, ensure_ascii=True) + ";", 1)
 
 
-def make_mark(options, source):
-    """Changes with the configuration and with the code of the add-on."""
+def mark_key(path=MARK_KEY):
+    """A random key of this installation, kept from one start to the next. When
+    it cannot be kept, a new one each time: the mark then changes at each start."""
+    try:
+        with open(path, "rb") as handle:
+            key = handle.read()
+        if len(key) == 32:
+            return key
+    except OSError:
+        pass
+    key = os.urandom(32)
+    try:
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as handle:
+            handle.write(key)
+    except OSError as error:
+        log(f"{path} not written ({error})")
+    return key
+
+
+def make_mark(options, source, key):
+    """Changes with the configuration and with the code of the add-on. Every
+    account can read it: made with the key, it says nothing of the
+    configuration, which holds addresses and secrets."""
     with open(__file__, "rb") as handle:
         own = handle.read()
     seed = json.dumps(options, sort_keys=True).encode() + source.encode() + own
-    return "sd" + hashlib.sha1(seed).hexdigest()[:10]
+    return "sd" + hmac.new(key, seed, hashlib.sha256).hexdigest()[:10]
 
 
 def leave(signum, frame):
@@ -1227,9 +1362,10 @@ def main():
         shim = handle.read()
     # The scripts given to the browser count too: what it kept of an app is
     # dropped when one of them changes (see web/shim.js)
-    mark = make_mark(options, source + worker + shim)
+    mark = make_mark(options, source + worker + shim, mark_key())
     mode = auto_mode(options)
-    conf, script_apps, shell, message = build(options, mark, probe=lambda apps: detect(apps, mode))
+    pages = {}
+    conf, script_apps, shell, message = build(options, mark, probe=lambda apps: detect(apps, mode), pages=pages)
     with open(CONF, "w", encoding="utf-8") as handle:
         handle.write(conf)
     with open(NJS, "w", encoding="utf-8") as handle:
@@ -1241,8 +1377,10 @@ def main():
     os.chmod(os.path.join(GENERATED, "shim.js"), 0o644)
     if shell:
         os.makedirs(SHELL_DIR, exist_ok=True)
-        with open(os.path.join(SHELL_DIR, "index.html"), "w", encoding="utf-8") as handle:
-            handle.write(shell)
+        for file, page in dict(pages, **{"index.html": shell}).items():
+            with open(os.path.join(SHELL_DIR, file), "w", encoding="utf-8") as handle:
+                handle.write(page)
+            os.chmod(os.path.join(SHELL_DIR, file), 0o644)
         os.chmod(SHELL_DIR, 0o755)
     log(message)
     if "--check" in sys.argv:

@@ -59,7 +59,9 @@ computer that runs the app, and the rules between your networks (VLANs).
 | `timeout` | `120` | Seconds to wait for an answer of the app. A WebSocket with no traffic for that long is closed. |
 
 The panel title and icon are fixed (a Home Assistant limit: they are not
-options). The panel is shown to administrators only.
+options). Administrators open every app; the other accounts only the apps
+shared with them (see *Share an app with an account that is not an
+administrator*).
 
 ## Several apps
 
@@ -93,6 +95,45 @@ Each entry can also have, only when the app needs it:
 | `verify_tls` | `auto` | The certificate of an `https://` app (see *Security*). |
 | `headers` | empty | Headers sent with every request (see below). |
 | `hidden` | off | The app is put aside (see below). |
+| `users` | empty | The accounts, besides the administrators, that may open the app (see below). |
+
+### Share an app with an account that is not an administrator
+
+By default only the administrators open the apps. To share one, write in
+`users` the **user names** of Home Assistant (the name used to log in, not the
+display name; an administrator finds it in **Settings → People → Users**),
+separated by commas. Upper and lower case do not matter.
+
+```yaml
+apps:
+  - name: Printer
+    url: http://192.168.1.20
+    users: "alice, bob"
+```
+
+- Home Assistant 's panel is **visible to every account**: Home Assistant shows
+  or hides it for all of them at once, not app by app. An account nothing is
+  shared with sees a page that says so. Each user can hide the entry from their
+  own sidebar.
+- Side Door decides on each request, from what the Home Assistant Supervisor
+  says about the account (Supervisor 2026.10.4 or later). When the Supervisor
+  says nothing, everything is refused, to administrators too.
+- The tabs page of such an account holds only its apps: no other name or
+  address, and no report. With a single entry in the configuration, the app
+  itself is shared or refused.
+- An account without a user name cannot be given an app.
+- **What is given is the whole server behind the address**, not only the page:
+  everything that address serves, other applications on the same server and
+  port included. Use `users` only for an app whose server holds nothing else
+  you want to keep from that account.
+- The app keeps its own login. With `hide_proxy` or `headers`, the accounts
+  you write get through as you do: an app that lets Home Assistant in without a
+  login lets them in without one. The Log tab says it.
+- Read *Security* below before sharing.
+- A change takes effect when Side Door restarts. What a browser already kept of
+  an app is not erased by removing the account. A change of the rights of an
+  account in Home Assistant may need a restart of the Supervisor to be seen (not
+  verified).
 
 ### Automatic detection
 
@@ -111,9 +152,10 @@ most 4 requests per app, waits 5 seconds at most, and writes what it learnt in
 - **`hide_proxy`**, **`headers`** and **`verify_tls`** are never set
   automatically; the Log tab only suggests them: when the app answers
   differently to a request that looks relayed (`hide_proxy`: it would open the
-  app without login to every Home Assistant administrator), when it answers 401
+  app without login to whoever may open it in Side Door), when it answers 401
   or 403 to a plain request (`headers`), or when its certificate does not pass
-  (`verify_tls`).
+  (`verify_tls`). A suggestion comes with the line to add to the entry of the
+  app, ready to copy; you add it yourself, if you want it.
 - The Log tab has one line for each app that was looked at, whatever the
   result (`no start page needed`, `found`, `no start page applied (reason)`,
   `written in the configuration, not replaced`, `not looked at`).
@@ -154,7 +196,7 @@ gate that lets a token in, such as a service token of Cloudflare Access:
     headers: "CF-Access-Client-Id: <id> | CF-Access-Client-Secret: <secret>"
 ```
 
-The gate then lets Side Door in on its own: everyone who can open the panel
+The gate then lets Side Door in on its own: everyone who may open that app
 goes through it without logging in there.
 
 To hide apps in one browser only, click the eye at the end of the row of
@@ -402,8 +444,8 @@ address of Home Assistant must then be one the app lets in without a login
 (in Plex: Settings → Network → *List of IP addresses and networks that are
 allowed without auth*).
 
-Everyone who can open the panel then enters the app without a login: only
-use it when that is what you want.
+Everyone who may open that app then enters it without a login: only use it
+when that is what you want.
 
 An app opened this way works without an account, and may hide what depends
 on one (in Plex, the menu of the three dots on a poster does not open). To
@@ -430,9 +472,16 @@ of your own network that you trust, never for a public website.
   other cookie of the request goes to the app, as with any web server at that
   address (for example one set by a gateway in front of Home Assistant on the
   same address). A `Cookie` written in `headers` replaces them all.
-- Every Home Assistant administrator can open the panel, and so reach the
-  app, from wherever Home Assistant is reachable. The login of the app itself
-  still applies: keep it.
+- Every Home Assistant account sees the panel; what it reaches is decided by
+  Side Door. Every administrator reaches every app, another account only the
+  apps with its name in `users` (none by default), from wherever Home Assistant
+  is reachable. The login of the app itself still applies: keep it.
+- **Sharing an app:** whoever can put a script into that app (a flaw in it, or
+  a page its users can write) runs it with the rights of whoever opens the app
+  in Side Door, **an administrator included**. Do not share an app in which the
+  accounts you give it to, or others, could do that, unless you trust them as
+  you trust an administrator. On a browser used by several accounts, what an app
+  kept in it stays there.
 - When Home Assistant is opened in plain HTTP (`http://` on the local
   network), the cookies an app reserves to HTTPS lose that mark, otherwise
   nobody could log in to it. They then travel unencrypted between the browser
@@ -446,6 +495,51 @@ of your own network that you trust, never for a public website.
   `headers`: they would otherwise go to whoever stands in the way.
 
 ## FAQ and troubleshooting
+
+**Know when an app stops answering** — Side Door creates no sensor (it has no
+access to the Home Assistant API). Home Assistant can watch the app itself, on
+the address of your local network. This does not go through Side Door.
+
+- To know that the machine is on: **Settings → Devices & services → Add
+  integration → Ping**. It does not see an app that stopped on a running
+  machine.
+- To know that the app answers, add to `configuration.yaml` (`verify_ssl:
+  false` only for a self-signed certificate):
+
+```yaml
+rest:
+  - resource: http://192.168.1.10:8000/
+    scan_interval: 60
+    timeout: 5
+    verify_ssl: true
+    binary_sensor:
+      - name: Accounting answers
+        unique_id: accounting_answers
+        device_class: connectivity
+        value_template: "{{ 'on' }}"
+```
+
+The sensor is `on` as soon as the app sends any HTTP answer, a login page or an
+error included, and `unavailable` when it sends none (it is never `off`). An
+automation can then warn you:
+
+```yaml
+alias: Accounting does not answer
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.accounting_answers
+    not_to: "on"
+    for:
+      minutes: 5
+actions:
+  - action: notify.notify
+    data:
+      message: Accounting has not answered for 5 minutes
+```
+
+**"Not shared with your account"** — the account is not an administrator and
+its user name is in no `users`. An administrator who sees it: the Supervisor
+did not say who is looking; update it (2026.10.4 or later) and restart it.
 
 **"No target yet"** — no address is set, or none is valid. The reason is in
 the **Log** tab.

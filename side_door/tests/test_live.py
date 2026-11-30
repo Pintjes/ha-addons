@@ -26,8 +26,33 @@ INGRESS = "/api/hassio_ingress/TOKEN"
 APP = INGRESS + "/app/one/"
 PUBLIC = "http://ha.test:8123"
 # What Home Assistant adds to a request it relays
-FROM_HA = {"X-Ingress-Path": INGRESS, "X-Forwarded-Proto": "http", "X-Forwarded-Host": "ha.test:8123",
-           "X-Forwarded-For": "192.168.1.50"}
+RELAY = {"X-Ingress-Path": INGRESS, "X-Forwarded-Proto": "http", "X-Forwarded-Host": "ha.test:8123",
+         "X-Forwarded-For": "192.168.1.50"}
+# An administrator, unless a test says who is looking
+FROM_HA = dict(RELAY, **{"X-Remote-User-Groups": "system-admin", "X-Remote-User-Name": "root"})
+# Another way to write a path to the app "one", which alice does not have
+AROUND = ("/app/one/echo", "/app/shared/../one/echo", "/app/shared/%2e%2e/one/echo",
+          "/app/shared/%2E%2E%2Fone/echo", "/app/shared/..%2fone/echo", "//app//one//echo", "/app/./one/echo",
+          "/app%2Fone%2Fecho", "/%61pp/one/echo", "/app/named/../one/echo", "/app/one/echo?/app/shared/",
+          "/app/one/echo%0A", "/app/one/%0A/../echo", "http://elsewhere/app/one/echo")
+
+
+def ask(path, user=None, groups="system-users", method="GET", headers=()):
+    """(status, body) of a request sent with the path as it is written."""
+    connection = http.client.HTTPConnection("127.0.0.1", 8792, timeout=10)
+    connection.putrequest(method, path)
+    sent = list(RELAY.items()) + list(headers)
+    if user is not None:
+        sent += [("X-Remote-User-Name", user.encode("utf-8")), ("X-Remote-User-Groups", groups)]
+    for name, value in sent:
+        connection.putheader(name, value)
+    if method == "POST":
+        connection.putheader("Content-Length", "0")
+    connection.endheaders()
+    answer = connection.getresponse()
+    body = answer.read()
+    connection.close()
+    return answer.status, body
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -225,6 +250,60 @@ class Live(unittest.TestCase):
         self.assertEqual(seen["x-test"], "yes")
         self.assertNotIn("if-modified-since", seen)
         self.assertNotIn("accept-encoding", seen)
+
+    def test_without_a_known_account_nothing_is_open(self):
+        for path in ("/", "/app/one/echo", "/app/shared/echo", "/app/named/echo", "/app/three/page"):
+            status, body = ask(path)
+            self.assertEqual(status, 403, path)
+            self.assertIn(b"Not shared with your account", body)
+
+    def test_another_account_reaches_what_is_shared_with_it_alone(self):
+        for name in ("alice", "Alice", "zoé"):
+            status, body = ask("/app/shared/echo", name)
+            self.assertEqual(status, 200, name)
+            self.assertNotIn(b"x-test", body)
+        # "Named" is given by a name: whether nginx can look it up depends on the
+        # machine, but it is never refused to alice
+        self.assertIn(ask("/app/named/echo", "alice")[0], (200, 502))
+        self.assertEqual(ask("/app/named/echo", "zoé")[0], 403)
+        self.assertEqual(ask("/app/shared/echo", "bob")[0], 403)
+        self.assertEqual(ask("/", "bob")[0], 403)
+        for method in ("GET", "POST", "HEAD", "OPTIONS", "DELETE"):
+            self.assertEqual(ask("/app/one/echo", "alice", method=method)[0], 403, method)
+        # A WebSocket asks the same way
+        self.assertEqual(ask("/app/one/echo", "alice",
+                             headers=[("Upgrade", "websocket"), ("Connection", "Upgrade")])[0], 403)
+
+    def test_the_tabs_page_of_an_account_says_nothing_of_the_other_apps(self):
+        status, body = ask("/", "alice")
+        self.assertEqual(status, 200)
+        self.assertEqual(re.findall(rb'data-app="([a-z]+)"', body), [b"shared", b"named"])
+        for private in (b'class="app"', b"X-Test", b"127.0.0.1", b"does-not-exist", b"auto_settings:"):
+            self.assertNotIn(private, body)
+        self.assertEqual(re.findall(rb'data-app="([a-z]+)"', ask("/", "zoé")[1]), [b"shared"])
+        # The pages of the accounts are only given at "/"
+        for path in ("/index.html", "/user-1.html", "/user-2.html"):
+            self.assertEqual(ask(path, "alice")[0], 404, path)
+
+    def test_no_other_way_to_write_a_path_gets_around(self):
+        for path in AROUND:
+            for user in (None, "alice"):
+                status, body = ask(path, user)
+                # Refused, not found, or served by the app asked for: never by
+                # "one", the only one that gets the header X-Test
+                self.assertNotIn(b"x-test", body.lower(), f"{path} {user}: {status}")
+
+    def test_the_names_of_the_apps_cannot_be_guessed(self):
+        for path in ("/app/one", "/app/one/", "/app/nothing", "/app/nothing/", "/app/two/page", "/app/"):
+            self.assertEqual(ask(path, "alice")[0], 403, path)
+        # An administrator is told what is not there, and is led to the app
+        for path in ("/app/nothing/", "/app/two/page"):
+            self.assertEqual(get(path)[0], 404, path)
+        status, headers, _ = get("/app/one?a=1")
+        self.assertEqual((status, headers.get("Location")), (301, APP + "?a=1"))
+
+    def test_an_app_cannot_send_nginx_to_another_app(self):
+        self.assertEqual(ask("/app/shared/accel", "alice"), (200, b"own answer"))
 
     def test_the_app_never_gets_the_cookie_of_home_assistant(self):
         def seen(cookie):

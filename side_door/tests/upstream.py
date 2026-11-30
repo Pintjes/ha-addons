@@ -96,6 +96,10 @@ class App(BaseHTTPRequestHandler):
             self.wfile.write(b"0\r\n\r\n")
         elif path == "/bin":
             self.answer(200, b'\x00\xff href="/x" \xe9', [("Content-Type", "application/octet-stream")])
+        elif path == "/accel":
+            # Asks nginx to answer with another of its places
+            self.answer(200, b"own answer", [("Content-Type", "text/plain"),
+                                             ("X-Accel-Redirect", "/app/one/echo")])
         elif path == "/echo":
             self.answer(200, json.dumps({name.lower(): value for name, value in self.headers.items()}).encode(),
                         [("Content-Type", "text/plain")])

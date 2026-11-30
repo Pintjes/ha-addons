@@ -12,6 +12,10 @@
 //   prefixes  texts found right before a path of the app
 //   workers   false when the service workers of the app are turned off
 var APPS = {};
+//   users     names of the accounts, besides the administrators, the app is
+//             shared with (lower case)
+// run.py also sets USERS: { "<name>": "<tabs page of that account>" }
+var USERS = {};
 // run.py also sets WORKER: the text of web/worker.js, put in front of the
 // script of a worker of an app
 var WORKER = '';
@@ -48,6 +52,46 @@ var prefixed = false;
 
 function app(r) {
     return APPS[r.variables.sd_app];
+}
+
+// Who is looking, as Home Assistant says it. The panel is open to every
+// account: what each one reaches is decided here. The Supervisor sets these
+// headers itself and drops the ones a browser would send. Without them, nobody
+// is let in.
+function administrator(r) {
+    return String(r.headersIn['X-Remote-User-Groups'] || '').split(',').some(function (group) {
+        return group.trim() === 'system-admin';
+    });
+}
+
+function userName(r) {
+    return String(r.headersIn['X-Remote-User-Name'] || '').trim().toLowerCase();
+}
+
+// js_set, before an app is relayed: "1" lets the request through. Anything
+// else, an error of this script included, refuses it.
+function allowed(r) {
+    if (administrator(r)) {
+        return '1';
+    }
+    var a = app(r);
+    var name = userName(r);
+    return a && name && a.users && a.users.indexOf(name) !== -1 ? '1' : '';
+}
+
+// js_set: the tabs page of who is looking (its file), empty when there is none
+function tabsPage(r) {
+    if (administrator(r)) {
+        return 'index.html';
+    }
+    var name = userName(r);
+    if (name && Object.prototype.hasOwnProperty.call(USERS, name)) {
+        return USERS[name];
+    }
+    if (!r.headersIn['X-Remote-User-Groups']) {
+        r.warn('side_door: refused, Home Assistant did not say the groups of the user (Supervisor 2026.10.4 or later is needed)');
+    }
+    return '';
 }
 
 // The kind of worker a script is asked for ('serviceworker', 'worker',
@@ -520,4 +564,4 @@ function body(r, data, flags) {
     }
 }
 
-export default { headers, body, appCookies };
+export default { headers, body, appCookies, allowed, tabsPage };

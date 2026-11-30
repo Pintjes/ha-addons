@@ -77,7 +77,7 @@ class Build(unittest.TestCase):
         self.assertNotIn("ignored", conf)
         self.assertNotIn("nope", conf)
         self.assertEqual(apps["2"], {"path": "/app/b-nas-co-b/", "base": "/app/", "own": "https://nas.lan/app/",
-                                     "rewrite": True, "inject": True, "prefixes": run.PREFIXES, "workers": True})
+                                     "rewrite": True, "inject": True, "prefixes": run.PREFIXES, "workers": True, "users": []})
         self.assertIn('data-app="b-nas-co-b" data-start="">&lt;b&gt;NAS &amp; co&lt;/b&gt;</button>', shell)
         self.assertEqual(shell.count("data-app="), 3)
         self.assertNotIn("%%", shell)
@@ -134,6 +134,93 @@ class Build(unittest.TestCase):
         # Every location relayed to an app carries one of the two
         self.assertEqual(conf.count("proxy_pass "), conf.lower().count("proxy_set_header cookie "))
 
+    def test_every_way_to_an_app_is_guarded(self):
+        guard = 'if ($sd_allowed != "1") {\n                return 403;\n            }\n'
+        for options in ({"apps": [A, B, {"name": "Named", "url": "https://nas.example/x/", "users": "alice"}]},
+                        {"apps": [B]}, {"target_url": A["url"]}):
+            conf = build(options, ["127.0.0.11"])[0]
+            # One guard before each relay, and one before the redirection to
+            # the start page of a single app; nothing may come before it
+            blocks = re.findall(r"\n        location ([^\n]*?) \{\n(.*?)\n        \}\n", conf, re.S)
+            relayed = [body for name, body in blocks if "proxy_pass " in body or "return 30" in body or "/app/" in name]
+            self.assertGreaterEqual(len(relayed), 1)
+            for body in relayed:
+                self.assertIn(guard, body)
+                before = body[:body.index(guard)]
+                self.assertRegex(before.strip(), r"^(# Which app of njs/side_door\.js this is\s+)?set \$sd_app \d+;"
+                                                 r"(\s+# First of all: who may reach it)?$")
+
+    def test_the_names_of_the_apps_cannot_be_guessed(self):
+        # With or without the final "/", known or unknown, the same question
+        # comes first: who is looking
+        conf = build({"apps": [dict(A, users="alice"), B]})[0]
+        for app_id_ in ("immo", "plex"):
+            self.assertIn(f"location = /app/{app_id_} {{", conf)
+            self.assertIn(f"return 301 $http_x_ingress_path/app/{app_id_}/$is_args$args;", conf)
+        self.assertIn("location /app/ {\n            set $sd_app 0;", conf)
+        self.assertNotIn("location /app/ {", build({"apps": [A]})[0])
+
+    def test_an_app_cannot_send_nginx_to_another_app(self):
+        # An internal redirection would reuse the answer "allowed" nginx keeps
+        # for the whole request
+        conf = build({"apps": [dict(A, users="alice"), B]})[0]
+        self.assertEqual(conf.count("proxy_pass "), conf.count("proxy_ignore_headers X-Accel-Redirect;"))
+
+    def test_each_account_gets_its_own_tabs_page_without_the_report(self):
+        pages = {}
+        options = {"apps": [dict(A, users="alice"), dict(B, users="alice, bob"),
+                            {"name": "Private", "url": "http://10.9.9.9", "headers": "X-Key: s3cr3t"},
+                            {"name": "Gone", "url": "http://g", "users": "carol", "hidden": True}]}
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, apps, admin, message = run.build(options, "sdtest", [], pages=pages)
+        users = run.user_pages(apps)
+        self.assertEqual(sorted(users), ["alice", "bob"])
+        self.assertEqual(sorted(pages), sorted(users.values()))
+        alice, bob = pages[users["alice"]], pages[users["bob"]]
+        self.assertEqual(re.findall(r'data-app="([a-z-]+)"', alice), ["immo", "plex"])
+        self.assertEqual(re.findall(r'data-app="([a-z-]+)"', bob), ["plex"])
+        self.assertEqual(re.findall(r'data-app="([a-z-]+)"', admin), ["immo", "plex", "private"])
+        for page in (alice, bob):
+            for private in ("Private", "10.9.9.9", "192.168.1.", "X-Key", "s3cr3t", 'class="app"', "auto_settings:"):
+                self.assertNotIn(private, page)
+            self.assertIn('class="info" hidden', page)
+        self.assertNotIn('class="info" hidden', admin)
+        self.assertIn("administrators and alice, bob", admin)
+        self.assertIn("administrators only", admin)
+        self.assertEqual(apps["3"]["users"], [])
+        self.assertIn("var USERS = {\"alice\": \"" + users["alice"],
+                      run.script((HERE.parent / "njs" / "side_door.js").read_text(encoding="utf-8"), apps))
+
+    def test_every_setting_of_an_app_has_a_name_and_a_help_in_the_form(self):
+        config = (HERE.parent / "config.yaml").read_text(encoding="utf-8")
+        schema = config[config.index("  apps:\n    - name: str\n"):config.index("  rewrite_prefixes:\n    - str")]
+        settings = re.findall(r"^      ([a-z_]+): ", schema, re.M) + ["name"]
+        words = (HERE.parent / "translations" / "en.yaml").read_text(encoding="utf-8")
+        fields = words[words.index("    fields:\n"):words.index("  rewrite_prefixes:\n")]
+        self.assertEqual(sorted(re.findall(r"^      ([a-z_]+):\n        name: .+\n        description: .+$", fields, re.M)),
+                         sorted(settings))
+
+    def test_a_suggestion_comes_with_the_line_to_copy(self):
+        for setting, line in (("hide_proxy", "hide_proxy: true"), ("verify_tls", 'verify_tls: "off"'),
+                              ("headers", 'headers: "Header-Name: value"')):
+            made = run.hint(setting, "seen", "advice", "warning")
+            self.assertEqual(made["copy"], line)
+            self.assertTrue(made["line"].endswith("To set it, add to the entry of this app: " + line))
+            page = run.report_page({"state": "apply", "apps": [
+                {"name": "A", "settings": [], "verdict": "x", "hints": [made]}]})
+            self.assertIn("<code>" + run.html.escape(line) + "</code>", page)
+        # Nothing to follow, nothing to copy
+        self.assertEqual(run.hint("hide_proxy", "not checked")["copy"], "")
+        self.assertNotIn("<code>", run.report_page({"state": "apply", "apps": [
+            {"name": "A", "settings": [], "verdict": "x", "hints": [run.hint("hide_proxy", "not checked")]}]}))
+
+    def test_sharing_says_what_it_gives_away(self):
+        message = build({"apps": [dict(A, users="alice", hide_proxy=True, headers="X-Key: s3cr3t"), B]})[3]
+        self.assertIn("shared with alice and hide_proxy on", message)
+        self.assertIn("their requests carry the headers of this app too", message)
+        self.assertNotIn("s3cr3t", message)
+        self.assertNotIn("shared with", build({"apps": [dict(A, hide_proxy=True), B]})[3])
+
     def location(self, conf, app_id):
         """The block of an app in the configuration."""
         start = conf.index(f"location /app/{app_id}/ {{")
@@ -163,7 +250,8 @@ class Build(unittest.TestCase):
         lines = {line.split("] ", 1)[1].split(": ", 1)[0]: line for line in message.split("\n")[1:]}
         self.assertEqual(lines["Immo"].split(": ", 1)[1],
                          "start - (default); rewrite on (default); inject_script on (default); "
-                         "hide_proxy off (default); service_worker auto (default); headers - (default)")
+                         "hide_proxy off (default); service_worker auto (default); headers - (default); "
+                         "users administrators only (default)")
         # An explicit "off" is a value written by the user, not the default
         self.assertIn("start web/index.html (set)", lines["Plex"])
         self.assertIn("hide_proxy off (set)", lines["Plex"])
@@ -213,7 +301,7 @@ class Build(unittest.TestCase):
         self.assertIn("    resolver 172.30.32.3 [fd00::1] ipv6=off valid=30s;", conf)
         block = self.location(conf, "r")
         self.assertIn("set $sd_target_2 https://remote.example;", block)
-        self.assertIn("rewrite ^/app/r/(.*)$ /x/$1 break;", block)
+        self.assertIn('rewrite "(?s)^/app/r/(.*)$" /x/$1 break;', block)
         self.assertIn("proxy_pass $sd_target_2;", block)
         self.assertIn("proxy_pass http://192.168.1.10:8000/;", self.location(conf, "immo"))
 
@@ -254,7 +342,24 @@ class Build(unittest.TestCase):
         self.assertIn('var APPS = {"1"', out)
         self.assertIn("var MARK = 'sdtest';", out)
         self.assertIn('var WORKER = "var a = \\"</b>\\\\n\\";";', out)
-        self.assertNotEqual(run.make_mark({"a": 1}, source), run.make_mark({"a": 2}, source))
+        key = b"k" * 32
+        self.assertNotEqual(run.make_mark({"a": 1}, source, key), run.make_mark({"a": 2}, source, key))
+        # Made with the key of the installation: the same options give another
+        # mark elsewhere, so it says nothing of them
+        self.assertEqual(run.make_mark({"a": 1}, source, key), run.make_mark({"a": 1}, source, key))
+        self.assertNotEqual(run.make_mark({"a": 1}, source, key), run.make_mark({"a": 1}, source, b"x" * 32))
+
+    def test_the_key_of_the_mark_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "mark_key")
+            key = run.mark_key(path)
+            self.assertEqual(len(key), 32)
+            self.assertEqual(run.mark_key(path), key)
+            pathlib.Path(path).write_bytes(b"short")
+            self.assertEqual(len(run.mark_key(path)), 32)
+            # Not writable: a new key, and no failure
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(len(run.mark_key(os.path.join(folder, "none", "k"))), 32)
 
     def test_script_of_the_pages_receives_the_mark(self):
         source = (HERE.parent / "web" / "shim.js").read_text(encoding="utf-8")
@@ -308,6 +413,40 @@ class Answers(unittest.TestCase):
         out = self.answer({"Content-Security-Policy": text}, **kwargs)
         tag = re.search(r'side_door_shim\.js"[^>]*?(?: nonce="([^"]*)")?></script>', out["body"])
         return out["headers"].get("Content-Security-Policy"), tag and tag.group(1), out
+
+    def who(self, headers, entry=None):
+        """(may reach the app, tabs page) for a request with these headers."""
+        out = self.answer(entry=entry, asked=headers)
+        return out["allowed"], out["tabs"]
+
+    def test_an_administrator_reaches_everything(self):
+        for groups in ("system-admin", "system-users,system-admin", "system-admin, other"):
+            self.assertEqual(self.who({"X-Remote-User-Groups": groups}), ("1", "index.html"), groups)
+
+    def test_nobody_else_reaches_an_app_that_is_not_shared(self):
+        for headers in ({}, {"X-Remote-User-Name": "alice"}, {"X-Remote-User-Id": "0123abc"},
+                        {"X-Remote-User-Groups": "system-users", "X-Remote-User-Name": "alice"},
+                        {"X-Remote-User-Groups": "system-admins,x-system-admin,SYSTEM-ADMIN,system-admin-no"},
+                        # What only an administrator has is never taken from another header
+                        {"X-Remote-User-Name": "system-admin", "X-Remote-User-Id": "system-admin",
+                         "X-Remote-User-Display-Name": "system-admin"}):
+            self.assertEqual(self.who(headers), ("", ""), headers)
+
+    def test_a_shared_app_is_reached_by_the_accounts_written_only(self):
+        entry = {"users": " Alice , zoé,, bob smith"}
+        for name in ("alice", "ALICE", " alice ", "zoé", "bob smith"):
+            allowed, tabs = self.who({"X-Remote-User-Groups": "system-users", "X-Remote-User-Name": name}, entry)
+            self.assertEqual(allowed, "1", name)
+            self.assertRegex(tabs, r"^user-\d\.html$", name)
+        for name in ("", "alic", "alice2", "alice,zoé", "bob", "smith", "constructor", "__proto__",
+                     "toString", "hasOwnProperty"):
+            self.assertEqual(self.who({"X-Remote-User-Name": name}, entry), ("", ""), name)
+        # The display name and the id are not names of accounts
+        self.assertEqual(self.who({"X-Remote-User-Display-Name": "alice", "X-Remote-User-Id": "alice"}, entry)[0], "")
+
+    def test_refused_without_the_groups_is_said_in_the_log(self):
+        self.assertIn("2026.10.4", " ".join(self.answer()["said"]))
+        self.assertEqual(self.answer(asked={"X-Remote-User-Groups": "system-users"})["said"], [])
 
     def test_an_app_never_gets_the_cookie_of_home_assistant(self):
         for sent, kept in [
@@ -920,7 +1059,7 @@ class Detect(unittest.TestCase):
         self.assertIn("<b>hide_proxy</b>: suggestion, not applied.", page)
         self.assertIn("Answers differently (status 200, then 401) when the request looks relayed. "
                       "If it asks for a login only through Side Door, set hide_proxy.", page)
-        self.assertIn("Never set automatically: it opens the app without login to every Home Assistant administrator.", page)
+        self.assertIn("Never set automatically: it opens the app without login to whoever may open it in Side Door.", page)
         self.assertIn("<b>headers</b>: suggestion, not applied.", page)
         self.assertIn("Answers 403 to a plain request.", page)
         self.assertEqual(page.count("suggestion, not applied"), 2)

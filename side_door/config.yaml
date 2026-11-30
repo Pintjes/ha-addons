@@ -1,5 +1,5 @@
 name: Side Door
-version: "2.9.1"
+version: "2.10.0"
 slug: side_door
 url: https://github.com/Pintjes/ha-addons
 description: >-
@@ -15,6 +15,9 @@ ingress: true
 ingress_port: 8792
 panel_icon: mdi:door-open
 panel_title: Side Door
+# Every account sees the panel: Side Door decides what each one reaches
+# (administrators everything, the others the apps shared with them by "users")
+panel_admin: false
 options:
   target_url: ""
   apps: []
@@ -35,6 +38,7 @@ schema:
       hide_proxy: bool?
       service_worker: list(auto|off)?
       verify_tls: list(auto|on|off)?
+      users: str?
   rewrite_prefixes:
     - str
   auto_settings: list(off|report|apply)?

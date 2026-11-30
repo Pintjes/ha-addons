@@ -26,8 +26,13 @@ const r = {
 };
 // What nginx sends to the app as "Cookie" (js_set), from the request alone
 const cookie = module.default.appCookies(r);
+// Who may reach the app, and which tabs page (js_set)
+const allowed = module.default.allowed(r);
+const tabs = module.default.tabsPage(r);
+// What these two said, apart from what the answer of the app makes the script say
+const said = warnings.splice(0);
 module.default.headers(r);
 asked.chunks.forEach((chunk, n) => {
   module.default.body(r, Buffer.from(chunk, "utf8"), { last: n === asked.chunks.length - 1 });
 });
-process.stdout.write(JSON.stringify({ headers: r.headersOut, body: Buffer.concat(sent).toString("utf8"), warnings, cookie }));
+process.stdout.write(JSON.stringify({ headers: r.headersOut, body: Buffer.concat(sent).toString("utf8"), warnings, cookie, allowed, tabs, said }));

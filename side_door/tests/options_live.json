@@ -4,7 +4,9 @@
     {"name": "One", "url": "http://127.0.0.1:8000", "headers": "X-Test: yes", "inject_script": true},
     {"name": "Two", "url": "http://127.0.0.1:8000", "hidden": true},
     {"name": "Ghost", "url": "http://does-not-exist.invalid"},
-    {"name": "Three", "url": "http://127.0.0.1:8000", "service_worker": "off"}
+    {"name": "Three", "url": "http://127.0.0.1:8000", "service_worker": "off"},
+    {"name": "Shared", "url": "http://127.0.0.1:8000", "users": "alice, zoé"},
+    {"name": "Named", "url": "http://localhost:8000", "users": "alice"}
   ],
   "rewrite_prefixes": [],
   "max_body_mb": 100,

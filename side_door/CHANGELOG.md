@@ -4,6 +4,29 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.10.0] - 2026-11-30
+
+### Changed
+
+- **The panel is now visible to every Home Assistant account** (Home Assistant
+  shows it to all or to the administrators only). What each account reaches is
+  decided by Side Door: administrators everything, as before; the others
+  nothing, unless an app is shared with them. Needs the Home Assistant
+  Supervisor 2026.10.4 or later: without it, everything is refused.
+- An app cannot make Side Door answer with another of its places
+  (`X-Accel-Redirect` is ignored).
+- The mark Side Door puts in its scripts is made with a random key of the
+  installation: it says nothing of the configuration.
+
+### Added
+
+- Setting `users` for an app: the user names, besides the administrators, that
+  may open it. Their tabs page holds only their apps, without the report. Read
+  *Security* in the documentation before sharing.
+- A name and a short help for each setting of an app in the configuration form.
+- A suggestion of the detection comes with the line to add, ready to copy.
+- Documentation: how Home Assistant can tell that an app stopped answering.
+
 ## [2.9.1] - 2026-11-30
 
 ### Fixed

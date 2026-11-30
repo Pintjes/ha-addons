@@ -58,6 +58,9 @@ The rewriting above is made for them, and the headers they check (`Host`,
   settings of their own.
 - An eye to hide apps, and a link for each app to open it from a dashboard
   button, with or without the row of tabs.
+- Administrators only by default; an app can be shared with named accounts
+  (read *Security* in the documentation first). Home Assistant then shows the
+  panel to every account.
 - A clear page when the app is off or the address is missing.
 - Optional rewrite rules and per-app settings for the stubborn cases.
 
