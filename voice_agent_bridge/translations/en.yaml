@@ -47,6 +47,9 @@ configuration:
   logbook:
     name: Logbook
     description: Write each question and answer in the Home Assistant logbook.
+  memory:
+    name: Memory
+    description: Claude remembers what you ask it to remember ("remember that…"), forgets it on request and can search earlier conversations. Saved facts are shown and deleted in the panel. When off, the memory is not used but nothing is deleted.
   history_days:
     name: History (days)
     description: How long the conversations stay in the conversation panel.

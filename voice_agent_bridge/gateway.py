@@ -20,6 +20,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import memory
 import prompts
 
 OPTIONS_FILE = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
@@ -54,6 +55,7 @@ def load_options() -> dict:
         "ha_tool_modules": "all",
         "notes_file": "",
         "logbook": True,
+        "memory": True,
         "history_days": 90,
         "log_level": "info",
     }
@@ -101,10 +103,17 @@ def start_ha_mcp() -> str | None:
     return f"http://127.0.0.1:{MCP_PORT}{secret_path}"
 
 
+def memory_enabled() -> bool:
+    return bool(OPTIONS.get("memory", True))
+
+
 def write_mcp_config(url: str | None) -> Path:
     servers = {}
     if url:
         servers["homeassistant"] = {"type": "http", "url": url}
+    if memory_enabled():
+        # Served by this gateway, on a secret path that only answers the local Claude Code
+        servers["memory"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{MEMORY_PATH}"}
     path = DATA_DIR / "mcp.json"
     path.write_text(json.dumps({"mcpServers": servers}))
     return path
@@ -254,6 +263,12 @@ class History:
 
 HISTORY = History(DATA_DIR / "history.jsonl")
 
+# Long-term memory (facts the user asked to remember) and its MCP server for Claude
+MEMORY = memory.Memory(DATA_DIR / "memory.jsonl")
+MEMORY_PATH = "/memory-" + secrets.token_urlsafe(16)
+MEMORY_SERVER = memory.MemoryServer(MEMORY, lambda: HISTORY.since(0, 100_000))
+LOCAL_IPS = {"127.0.0.1", "::1"}
+
 
 def place_from_context(ha_context: str) -> str:
     """First line of the agent prompt, e.g. 'Satellite room: Office' -> 'Office'."""
@@ -291,7 +306,9 @@ def split_messages(messages: list[dict]):
 # Claude
 # --------------------------------------------------------------------------
 
-def system_prompt() -> str:
+def system_prompt(with_memories: bool = True) -> str:
+    """The system prompt. Without the saved facts, it identifies the Claude session to resume:
+    a fact saved during a conversation must not start a new session (Claude already knows it)."""
     notes = ""
     try:
         notes = notes_path().read_text().strip()
@@ -300,8 +317,14 @@ def system_prompt() -> str:
     parts = [T["system"]]
     if OPTIONS["read_only"]:
         parts.append(T["read_only"])
+    if memory_enabled():
+        parts.append(T["memory_rules"])
     if notes:
         parts.append(T["notes_header"] + "\n\n" + notes)
+    if with_memories and memory_enabled():
+        saved = MEMORY.prompt_text(T["memory_header"])
+        if saved:
+            parts.append(saved)
     return "\n\n".join(parts)
 
 
@@ -348,7 +371,9 @@ def claude_command(prompt: str, resume: str | None, mcp_config: Path) -> list[st
         # --tools lists the built-in tools Claude Code keeps: without ToolSearch in it,
         # Claude Code turns tool search off and sends every Home Assistant tool in full.
         builtin.append("ToolSearch")
-    allowed = ["mcp__homeassistant"] + builtin
+    # Every MCP server Claude may use is listed here: this is the one place that decides what the
+    # agent can reach (Home Assistant through ha-mcp, the local memory).
+    allowed = ["mcp__homeassistant"] + (["mcp__memory"] if memory_enabled() else []) + builtin
     cmd = [
         CLAUDE_BIN, "-p", prompt,
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
@@ -383,7 +408,8 @@ def friendly_error(raw: str) -> str:
 # Tools that only read: a request that called nothing else changed nothing in the home
 # and can be tried again safely.
 READ_ONLY_TOOLS = ("ha_search", "ha_get_", "ha_list_", "ha_config_get_", "ha_config_list_",
-                   "ha_eval_template", "ToolSearch", "WebSearch", "WebFetch")
+                   "ha_eval_template", "ToolSearch", "WebSearch", "WebFetch",
+                   "mcp__memory__list_memories", "mcp__memory__search_history")
 UNFINISHED_SUBTYPES = ("error_max_turns", "error_max_budget_usd")
 
 
@@ -404,6 +430,7 @@ def redact(text: str) -> str:
         if len(value) >= 8:
             text = text.replace(value, "***")
     text = re.sub(r"/mcp-[A-Za-z0-9_-]+", "/mcp-***", text)
+    text = re.sub(r"/memory-[A-Za-z0-9_-]+", "/memory-***", text)
     return re.sub(r"sk-ant-[A-Za-z0-9_-]+", "sk-ant-***", text)
 
 
@@ -766,6 +793,18 @@ class Handler(BaseHTTPRequestHandler):
                          "/addon_configs/<app ID>/" + notes.name)
                 self._json(200, {"path": shown, "text": text})
             return
+        if path == "/api/memory":
+            if self._ingress_only():
+                self._json(200, {"enabled": memory_enabled(), "items": MEMORY.all(),
+                                 "max_items": memory.MAX_ITEMS, "max_text": memory.MAX_TEXT})
+            return
+        if path == MEMORY_PATH:
+            # The memory MCP server answers POST only (no server-sent event stream)
+            self.send_response(405)
+            self.send_header("Allow", "POST")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path == "/health":
             self._json(200, {"status": "ok"})
         elif path in ("/v1/models", "/models"):
@@ -777,8 +816,60 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"error": {"message": "Not found"}})
 
+    def _body(self, limit: int = 100_000):
+        """The JSON body of the request, or None after answering 400."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length > limit:
+                raise ValueError("too large")
+            return json.loads(self.rfile.read(length) or b"{}")
+        except (ValueError, json.JSONDecodeError):
+            self._json(400, {"error": "Invalid JSON"})
+            return None
+
+    def _memory_mcp(self):
+        """JSON-RPC requests of the local Claude Code to the memory MCP server."""
+        if self.client_address[0] not in LOCAL_IPS or not memory_enabled():
+            self._json(404, {"error": {"message": "Not found"}})
+            return
+        message = self._body(1_000_000)
+        if message is None:
+            return
+        answer = MEMORY_SERVER.handle(message)
+        if answer is None:  # notifications only
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self._json(200, answer)
+
+    def _memory_panel(self):
+        """Panel: add, delete one or delete every saved fact."""
+        if not self._ingress_only():
+            return
+        body = self._body()
+        if body is None:
+            return
+        action = body.get("action") if isinstance(body, dict) else None
+        if action == "add":
+            item, reason = MEMORY.add(str(body.get("text") or ""), "panel")
+            self._json(200 if item else 400, {"ok": bool(item), "item": item, "reason": reason})
+        elif action == "delete":
+            gone = MEMORY.forget([body.get("id")])
+            self._json(200 if gone else 404, {"ok": bool(gone)})
+        elif action == "clear":
+            self._json(200, {"ok": True, "deleted": MEMORY.clear()})
+        else:
+            self._json(400, {"error": "Unknown action"})
+
     def do_POST(self):
         path = self.path.split("?")[0].rstrip("/")
+        if path == MEMORY_PATH:
+            self._memory_mcp()
+            return
+        if path == "/api/memory":
+            self._memory_panel()
+            return
         if path == "/api/notes":
             if not self._ingress_only():
                 return
@@ -849,7 +940,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": {"message": "The last message must come from the user"}})
             return
         history = turns[:-1]
-        prompt_id = hashlib.sha256(system_prompt().encode()).hexdigest()
+        prompt_id = hashlib.sha256(system_prompt(with_memories=False).encode()).hexdigest()
         resume = SESSIONS.get(history, prompt_id) if history else None
         prompt = build_prompt(turns[-1][1], ha_context, [] if resume else history)
         log.info("Request: %s%s", turns[-1][1][:120], " (continued)" if resume else "")
@@ -931,6 +1022,11 @@ def main():
         log.warning("No Anthropic API key or Claude token configured: see the Documentation tab")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     HISTORY.load()
+    MEMORY.load()
+    if memory_enabled():
+        log.info("Memory: on, %d saved fact(s)", len(MEMORY.all()))
+    else:
+        log.info("Memory: off (saved facts are kept but not used)")
     ensure_house_notes()
     Handler.mcp_config = write_mcp_config(start_ha_mcp())
     server = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler)

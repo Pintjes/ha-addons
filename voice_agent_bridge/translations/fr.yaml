@@ -47,6 +47,9 @@ configuration:
   logbook:
     name: Journal de bord
     description: Inscrit chaque question et réponse dans le journal de bord de Home Assistant.
+  memory:
+    name: Mémoire
+    description: Claude retient ce que tu lui demandes de retenir (« retiens que… »), l'oublie à la demande et peut chercher dans les conversations passées. Les faits retenus se voient et s'effacent dans le panneau. Désactivée, la mémoire n'est plus utilisée mais rien n'est effacé.
   history_days:
     name: Historique (jours)
     description: Durée de conservation des conversations dans le panneau des conversations.

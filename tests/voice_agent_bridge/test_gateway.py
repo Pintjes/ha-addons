@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -20,6 +21,7 @@ os.environ["DATA_DIR"] = str(TMP)
 sys.path.insert(0, str(ADDON))
 
 import gateway  # noqa: E402
+import memory  # noqa: E402
 
 HA = "mcp__homeassistant__"
 
@@ -304,7 +306,178 @@ class Helpers(unittest.TestCase):
     def test_messages_exist_in_both_languages(self):
         import prompts
         for lang in ("en", "fr"):
-            self.assertTrue(prompts.TEXT[lang]["err_unfinished"])
+            for key in ("err_unfinished", "memory_rules", "memory_header"):
+                self.assertTrue(prompts.TEXT[lang][key], (lang, key))
+
+
+class LocalServer:
+    """The gateway HTTP server on a free local port."""
+
+    def __enter__(self):
+        self.server = gateway.ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def post(self, path, body):
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                raw = r.read()
+                return r.status, json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            return e.code, json.loads(raw) if raw else None
+
+
+class MemoryTests(unittest.TestCase):
+    """Long-term memory: facts saved on request, never secrets, visible and erasable."""
+
+    def setUp(self):
+        gateway.OPTIONS["memory"] = True
+        gateway.MEMORY.clear()
+
+    def tearDown(self):
+        gateway.MEMORY.clear()
+
+    def test_add_forget_and_reload(self):
+        with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            item, reason = gateway.MEMORY.add("La chaudière s'entretient en mars 2027.")
+        self.assertEqual(reason, "")
+        self.assertIn("Memory: entry", "\n".join(logs.output))
+        self.assertNotIn("chaudière", "\n".join(logs.output))  # the log never holds the fact itself
+        again = memory.Memory(gateway.MEMORY.path)
+        again.load()
+        self.assertEqual([i["text"] for i in again.items], ["La chaudière s'entretient en mars 2027."])
+        self.assertEqual(again.next_id, item["id"] + 1)
+        self.assertEqual(gateway.MEMORY.forget([item["id"], 999]), [item["id"]])
+        self.assertEqual(gateway.MEMORY.all(), [])
+
+    def test_refusals(self):
+        self.assertEqual(gateway.MEMORY.add("   ")[1], "empty")
+        self.assertEqual(gateway.MEMORY.add("x" * (memory.MAX_TEXT + 1))[1], "too_long")
+        for secret in ("Le code de l'alarme est 1234", "mot de passe wifi : abc123", "0470 12 34 56 78",
+                       "my PIN is 4321"):
+            self.assertEqual(gateway.MEMORY.add(secret)[1], "secret", secret)
+        for fine in ("Le 12/03/2027, entretien de la chaudière", "Louise a 14 ans", "Le sapin est au salon"):
+            self.assertEqual(gateway.MEMORY.add(fine)[1], "", fine)
+        self.assertEqual(gateway.MEMORY.add("louise a 14 ANS")[1], "duplicate")
+        saved = memory.MAX_ITEMS
+        memory.MAX_ITEMS = len(gateway.MEMORY.all())
+        try:
+            self.assertEqual(gateway.MEMORY.add("Un fait de plus")[1], "full")
+        finally:
+            memory.MAX_ITEMS = saved
+
+    def test_prompt_and_session(self):
+        """Saved facts reach the system prompt, but saving one does not start a new Claude session."""
+        before = gateway.system_prompt(with_memories=False)
+        gateway.MEMORY.add("Le chat s'appelle Moka")
+        self.assertIn("Le chat s'appelle Moka", gateway.system_prompt())
+        self.assertIn(gateway.T["memory_header"], gateway.system_prompt())
+        self.assertEqual(gateway.system_prompt(with_memories=False), before)
+        gateway.OPTIONS["memory"] = False
+        try:
+            self.assertNotIn("Moka", gateway.system_prompt())
+            self.assertNotIn(gateway.T["memory_rules"], gateway.system_prompt())
+        finally:
+            gateway.OPTIONS["memory"] = True
+
+    def test_command_and_mcp_config(self):
+        cmd = gateway.claude_command("p", None, Path("mcp.json"))
+        allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--permission-mode")]
+        self.assertIn("mcp__memory", allowed)
+        config = json.loads(gateway.write_mcp_config(None).read_text())
+        self.assertEqual(config["mcpServers"]["memory"]["url"],
+                         f"http://127.0.0.1:{gateway.HTTP_PORT}{gateway.MEMORY_PATH}")
+        gateway.OPTIONS["memory"] = False
+        try:
+            cmd = gateway.claude_command("p", None, Path("mcp.json"))
+            self.assertNotIn("mcp__memory", cmd)
+            self.assertNotIn("memory", json.loads(gateway.write_mcp_config(None).read_text())["mcpServers"])
+        finally:
+            gateway.OPTIONS["memory"] = True
+
+    def test_mcp_server(self):
+        """What Claude Code sends: initialize, a notification, tools/list, tools/call."""
+        p = gateway.MEMORY_PATH
+        with LocalServer() as s, self.assertLogs("voice_agent_bridge", level="INFO"):
+            code, init = s.post(p, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                    "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                               "clientInfo": {"name": "test", "version": "0"}}})
+            self.assertEqual((code, init["result"]["protocolVersion"]), (200, "2025-06-18"))
+            self.assertIn("tools", init["result"]["capabilities"])
+            self.assertEqual(s.post(p, {"jsonrpc": "2.0", "method": "notifications/initialized"}), (202, None))
+            _, tools = s.post(p, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            self.assertEqual([t["name"] for t in tools["result"]["tools"]],
+                             ["remember", "forget", "list_memories", "search_history"])
+            _, saved = s.post(p, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                  "params": {"name": "remember", "arguments": {"text": "Le chat s'appelle Moka"}}})
+            self.assertFalse(saved["result"]["isError"])
+            self.assertEqual(gateway.MEMORY.all()[0]["text"], "Le chat s'appelle Moka")
+            _, secret = s.post(p, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                                   "params": {"name": "remember", "arguments": {"text": "Le code du portail est 2468"}}})
+            self.assertTrue(secret["result"]["isError"])
+            _, listed = s.post(p, {"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                                   "params": {"name": "list_memories", "arguments": {}}})
+            self.assertIn("Moka", listed["result"]["content"][0]["text"])
+            ident = gateway.MEMORY.all()[0]["id"]
+            _, gone = s.post(p, {"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                                 "params": {"name": "forget", "arguments": {"ids": [ident]}}})
+            self.assertFalse(gone["result"]["isError"])
+            self.assertEqual(gateway.MEMORY.all(), [])
+            _, unknown = s.post(p, {"jsonrpc": "2.0", "id": 7, "method": "nope"})
+            self.assertEqual(unknown["error"]["code"], -32601)
+            with self.assertRaises(urllib.error.HTTPError) as get:
+                urllib.request.urlopen(s.base + p, timeout=5)
+            self.assertEqual(get.exception.code, 405)
+            self.assertEqual(s.post("/memory-wrong", {"jsonrpc": "2.0", "id": 8, "method": "ping"})[0], 404)
+            gateway.OPTIONS["memory"] = False
+            try:
+                self.assertEqual(s.post(p, {"jsonrpc": "2.0", "id": 9, "method": "ping"})[0], 404)
+            finally:
+                gateway.OPTIONS["memory"] = True
+
+    def test_history_search(self):
+        now = 2_000_000_000
+        items = [{"ts": now - 3 * 86400, "user": "Quelle température au salon ?", "assistant": "21 degrés"},
+                 {"ts": now - 40 * 86400, "user": "Et la chaudière ?", "assistant": "Elle est éteinte"},
+                 {"ts": now - 3600, "user": "Allume la lumière", "assistant": "C'est fait"}]
+        self.assertEqual([i["assistant"] for i in memory.search_history(items, "temperature SALON", 30, now)],
+                         ["21 degrés"])
+        self.assertEqual(memory.search_history(items, "chaudière", 30, now), [])
+        self.assertEqual(len(memory.search_history(items, "chaudière", 60, now)), 1)
+        self.assertEqual([i["assistant"] for i in memory.search_history(items, "", 30, now)],
+                         ["C'est fait", "21 degrés"])  # newest first
+
+    def test_panel(self):
+        with LocalServer() as s, self.assertLogs("voice_agent_bridge", level="INFO"):
+            self.assertEqual(s.post("/api/memory", {"action": "add", "text": "Louise aime le bleu"})[0], 200)
+            code, refused = s.post("/api/memory", {"action": "add", "text": "Code alarme 1234"})
+            self.assertEqual((code, refused["reason"]), (400, "secret"))
+            listed = json.loads(urllib.request.urlopen(s.base + "/api/memory", timeout=5).read())
+            self.assertTrue(listed["enabled"])
+            self.assertEqual([i["text"] for i in listed["items"]], ["Louise aime le bleu"])
+            self.assertEqual(s.post("/api/memory", {"action": "delete", "id": listed["items"][0]["id"]})[0], 200)
+            self.assertEqual(s.post("/api/memory", {"action": "delete", "id": 12345})[0], 404)
+            s.post("/api/memory", {"action": "add", "text": "Un"})
+            s.post("/api/memory", {"action": "add", "text": "Deux"})
+            self.assertEqual(s.post("/api/memory", {"action": "clear"}), (200, {"ok": True, "deleted": 2}))
+            self.assertEqual(s.post("/api/memory", {"action": "?"})[0], 400)
+
+    def test_memory_reads_are_retry_safe(self):
+        self.assertTrue(gateway.is_read_only_tool("mcp__memory__list_memories"))
+        self.assertTrue(gateway.is_read_only_tool("mcp__memory__search_history"))
+        self.assertFalse(gateway.is_read_only_tool("mcp__memory__remember"))
+        self.assertFalse(gateway.is_read_only_tool("mcp__memory__forget"))
+
+    def test_memory_path_redacted(self):
+        self.assertNotIn(gateway.MEMORY_PATH, gateway.one_line("url " + gateway.MEMORY_PATH, 200))
 
 
 if __name__ == "__main__":

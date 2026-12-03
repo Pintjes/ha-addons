@@ -43,6 +43,9 @@ time, cost and tokens of each request.
 
 ## Also
 
+- Memory: say *"remember that…"* and Claude keeps the fact for later conversations;
+  ask *"what did we talk about yesterday?"* and it searches the history. Every saved
+  fact is shown, and can be forgotten, in the panel.
 - Streamed answers: the satellite starts speaking right away.
 - Safety: no shell or file tools for Claude, read-only option, budget per request,
   and no unlocking, opening or disarming without your explicit "yes".

@@ -1,5 +1,5 @@
 name: Voice Agent Bridge
-version: "1.2.1"
+version: "1.3.0"
 slug: voice_agent_bridge
 url: https://github.com/Pintjes/ha-addons
 description: >-
@@ -42,6 +42,7 @@ options:
   ha_tool_modules: all
   notes_file: ""
   logbook: true
+  memory: true
   history_days: 90
   recent_context: 20
   recent_context_hours: 24
@@ -63,6 +64,7 @@ schema:
   ha_tool_modules: str
   notes_file: str?
   logbook: bool
+  memory: bool
   history_days: int(1,3650)
   recent_context: int(0,50)
   recent_context_hours: int(1,168)

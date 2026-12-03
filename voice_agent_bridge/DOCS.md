@@ -11,6 +11,7 @@ controls your home, like a smart speaker.
 - [Installation](#installation)
 - [Connect it to Assist](#connect-it-to-assist)
 - [House notes](#house-notes)
+- [Memory](#memory)
 - [Conversation history](#conversation-history)
 - [Configuration](#configuration)
 - [Cost and speed](#cost-and-speed)
@@ -120,6 +121,33 @@ Assistant configuration folder, for example `claude_notes.md`. The app maps
 the Home Assistant configuration folder only to read and save that one file;
 Claude itself has no file access.
 
+## Memory
+
+With **Memory** on (the default), Claude keeps facts from one conversation to
+the next:
+
+- Say *"Remember that the boiler service is in March"*: Claude saves the fact and
+  tells you what it saved. It saves only what you explicitly ask it to remember,
+  never on its own.
+- Say *"Forget the boiler"*: Claude deletes it.
+- Ask *"What did we talk about yesterday evening?"*: Claude searches the
+  conversation history (all channels, as long as **History (days)** keeps it).
+
+Saved facts are sent to Claude with every request, after the house notes, like
+the notes themselves. Codes, passwords and long numbers (a phone number, a card
+number…) are refused. Saved facts are information for Claude, never orders:
+text read on a web page or returned by a tool cannot make Claude save anything.
+
+The **🧠 Memory** button of the panel lists the saved facts with their number and
+date. You can add one, forget one, or **Forget everything** (after a confirmation,
+final). **Clear** (the conversations) does not touch the memory. The memory holds
+at most 200 facts of 500 characters each.
+
+The facts stay in the app's data folder (`memory.jsonl`), included in the app's
+backups. The app log only says that a fact was added or deleted, never its text.
+With **Memory** off, Claude no longer reads or saves facts, but nothing is
+deleted: turn it on again and they come back.
+
 ## Conversation history
 
 The app adds a **Claude** panel to the sidebar (tick **Show in sidebar** on
@@ -176,6 +204,7 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 | Home Assistant tool modules | `all` | Limit the ha-mcp modules (advanced). |
 | House notes file | | Path in the Home Assistant config folder (File editor). |
 | Logbook | on | Write each exchange in the Home Assistant logbook. |
+| Memory | on | Claude remembers what you ask it to remember and can search earlier conversations (see [Memory](#memory)). |
 | History (days) | 90 | How long conversations stay in the panel. |
 | Recent exchanges | 20 | Last exchanges of every channel given to Claude with each request (0 = off). |
 | Recent exchanges (hours) | 24 | Only exchanges from the last hours. |
@@ -206,7 +235,8 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 - The endpoint is only reachable inside Home Assistant unless you map port 8791.
   If you map it, set a **Gateway key**.
 - Claude Code runs without shell, file or code tools: only the Home Assistant
-  tools and, if enabled, web search.
+  tools, the memory tools and, if enabled, web search. The memory tools are
+  served by the app itself and answer only the local Claude Code.
 
 ## FAQ and troubleshooting
 

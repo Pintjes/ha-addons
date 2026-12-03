@@ -102,7 +102,7 @@ jobs:
         if: matrix.arch == 'amd64' && matrix.addon == 'voice_agent_bridge'
         run: |
           docker build -t vab-test voice_agent_bridge
-          docker run --rm --entrypoint bash vab-test -c "claude --version && which ha-mcp-web && python3 -c 'import sys; sys.path.insert(0, \"/app\"); import gateway, prompts; print(\"modules OK\")'"
+          docker run --rm --entrypoint bash vab-test -c "claude --version && which ha-mcp-web && python3 -c 'import sys; sys.path.insert(0, \"/app\"); import gateway, memory, prompts; print(\"modules OK\")'"
       - name: Start test (Side Door)
         if: matrix.arch == 'amd64' && matrix.addon == 'side_door'
         run: |

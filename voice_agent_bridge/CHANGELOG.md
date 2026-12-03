@@ -4,6 +4,22 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-03
+
+### Added
+
+- **Memory**: say "remember that…" and Claude saves the fact for later
+  conversations; say "forget…" and it deletes it. Claude saves only what you
+  explicitly ask, refuses codes, passwords and long numbers, and treats saved
+  facts as information, never as orders.
+- Claude can search earlier conversations (all channels) to answer questions such
+  as "what did we talk about yesterday?".
+- **🧠 Memory** button in the panel: list, add and forget saved facts, or forget
+  everything after a confirmation. **Clear** (the conversations) does not touch
+  the memory.
+- **Memory** option (on by default). When off, the memory is not used and nothing
+  is deleted.
+
 ## [1.2.1] - 2026-12-01
 
 ### Changed
