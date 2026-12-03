@@ -96,6 +96,12 @@ http {
         default '';
         "~^(?:W/)?\\"%(mark)s-(?<sd_etag>[^\\"]*)\\"$" "\\"$sd_etag\\"";
     }
+    # The path of Home Assistant ingress for this request: the standard header of
+    # Home Assistant 2026.12 or later, else the older one (removed in 2027.12)
+    map $http_x_forwarded_prefix $sd_prefix {
+        default $http_x_forwarded_prefix;
+        ''      $http_x_ingress_path;
+    }
     # 1 when the browser reaches Home Assistant in plain HTTP
     map $http_x_forwarded_proto $sd_plain {
         default  0;
@@ -182,6 +188,10 @@ APP_LOCATION = """\
             proxy_pass %(target)s;
             proxy_http_version 1.1;
             proxy_set_header Host %(host)s;
+            # One header only tells the app the ingress path: with both, an app that
+            # reads either would apply it twice
+            proxy_set_header X-Forwarded-Prefix "";
+            proxy_set_header X-Ingress-Path $sd_prefix;
             proxy_set_header Upgrade $http_upgrade;
             proxy_set_header Connection $connection_upgrade;
             # The target sees requests coming from its own address
@@ -215,7 +225,7 @@ SLASH_LOCATION = """\
             if ($sd_allowed != "1") {
                 return 403;
             }
-            return 301 $http_x_ingress_path/app/%(id)s/$is_args$args;
+            return 301 $sd_prefix/app/%(id)s/$is_args$args;
         }
 """
 
@@ -240,7 +250,7 @@ START_LOCATION = """\
             if ($sd_allowed != "1") {
                 return 403;
             }
-            return 302 $http_x_ingress_path/%(start)s;
+            return 302 $sd_prefix/%(start)s;
         }
 """
 
@@ -935,7 +945,7 @@ def build(options, mark="sd0", dns=None, probe=None, pages=None):
         maps += MAPS % {"n": n, "origin": app["origin"]}
         rewrite = ""
         if app["rewrite"]:
-            rewrite = redirect_rules(app["origin"], app["base"], "$http_x_ingress_path" + path)
+            rewrite = redirect_rules(app["origin"], app["base"], "$sd_prefix" + path)
         forwarded = NOT_FORWARDED if app["hide_proxy"] else FORWARDED
         extra = "".join(f'            proxy_set_header {name} "{value}";\n' for name, value in app["headers"])
         # A "Cookie" written in 'headers' replaces those of the browser, all of

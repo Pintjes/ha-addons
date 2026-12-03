@@ -251,6 +251,29 @@ class Live(unittest.TestCase):
         self.assertNotIn("if-modified-since", seen)
         self.assertNotIn("accept-encoding", seen)
 
+    def test_ingress_path_from_either_header_and_told_to_the_app_once(self):
+        # Home Assistant 2026.12 sends both headers, an older one the first only,
+        # and the first is removed in 2027.12
+        old = {name: value for name, value in FROM_HA.items() if name != "X-Ingress-Path"}
+        for label, sent in (("both", dict(FROM_HA, **{"X-Forwarded-Prefix": INGRESS})),
+                            ("only X-Ingress-Path", FROM_HA),
+                            ("only X-Forwarded-Prefix", dict(old, **{"X-Forwarded-Prefix": INGRESS}))):
+            with self.subTest(label):
+                request = urllib.request.Request(DOOR + "/app/one", headers=sent)
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    opener.open(request, timeout=10)
+                self.assertEqual(error.exception.code, 301)
+                self.assertEqual(error.exception.headers.get("Location"), APP)
+                request = urllib.request.Request(DOOR + "/app/one/page", headers=sent)
+                with opener.open(request, timeout=10) as answer:
+                    self.assertIn(f'<a href="{APP}x">', answer.read().decode("utf-8"))
+                request = urllib.request.Request(DOOR + "/app/one/echo", headers=sent)
+                with opener.open(request, timeout=10) as answer:
+                    seen = json.loads(answer.read())
+                # One header only for the app, whatever Home Assistant sent: with
+                # both, an app reading either would apply the path twice
+                self.assertEqual(seen["x-ingress-path"], INGRESS)
+                self.assertNotIn("x-forwarded-prefix", seen)
     def test_without_a_known_account_nothing_is_open(self):
         for path in ("/", "/app/one/echo", "/app/shared/echo", "/app/named/echo", "/app/three/page"):
             status, body = ask(path)

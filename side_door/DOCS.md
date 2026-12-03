@@ -281,7 +281,10 @@ Behind the ingress, the app is not at `/` but under a path such as
 - drops the fingerprint check of scripts (Subresource Integrity): a rewritten
   script no longer has the fingerprint the app expects.
 
-The original `X-Ingress-Path` header is passed on to the app.
+Side Door takes the ingress path from the `X-Forwarded-Prefix` header that Home Assistant
+2026.12 and later sends, or else from `X-Ingress-Path` (deprecated, removed in
+Home Assistant 2027.12). The app is told the path in `X-Ingress-Path` only, never
+in both headers: an app that reads either one would apply the path twice.
 
 A rewritten answer is relayed line by line, as it comes: a stream of data
 reaches the browser without waiting for its end. An answer the app says is in

@@ -59,7 +59,7 @@ class Build(unittest.TestCase):
         conf, apps, shell, _, _ = build({"target_url": A["url"], "rewrite_prefixes": ['data-url="', "pri$x", ""]})
         self.assertIsNone(shell)
         for line in ["location / {", "proxy_pass http://192.168.1.10:8000/;", "set $sd_app 1;",
-                     "proxy_redirect / $http_x_ingress_path/;", "proxy_cookie_path / $http_x_ingress_path/;",
+                     "proxy_redirect / $sd_prefix/;", "proxy_cookie_path / $sd_prefix/;",
                      "js_header_filter sd.headers;", "js_body_filter sd.body buffer_type=buffer;"]:
             self.assertIn(line, conf)
         self.assertNotIn("%(", conf)
@@ -72,7 +72,7 @@ class Build(unittest.TestCase):
             dict(A, url="http://10.0.0.5"), {"name": "x", "url": "nope"}]})
         for line in ["location = / {", "location /app/immo/ {", "location /app/b-nas-co-b/ {",
                      "location /app/immo-2/ {", "proxy_pass https://nas.lan/app/;",
-                     "proxy_redirect /app/ $http_x_ingress_path/app/b-nas-co-b/;", "set $sd_app 3;"]:
+                     "proxy_redirect /app/ $sd_prefix/app/b-nas-co-b/;", "set $sd_app 3;"]:
             self.assertIn(line, conf)
         self.assertNotIn("ignored", conf)
         self.assertNotIn("nope", conf)
@@ -103,7 +103,7 @@ class Build(unittest.TestCase):
         self.assertIn('data-app="bad" data-start="">', shell)
         self.assertIn("start page", said)
         conf = build({"apps": [B]})[0]
-        self.assertIn("return 302 $http_x_ingress_path/web/index.html;", conf)
+        self.assertIn("return 302 $sd_prefix/web/index.html;", conf)
 
     def test_headers_reach_nginx_but_not_the_log(self):
         conf, _, _, _, said = build({"apps": [A, {"name": "Gate", "url": "https://g.example", "headers":
@@ -116,6 +116,15 @@ class Build(unittest.TestCase):
         self.assertNotIn("s3cr3t", said)
         self.assertIn("sends the headers CF-Access-Client-Id, CF-Access-Client-Secret", said)
 
+    def test_ingress_path_is_read_from_either_header_and_told_to_the_app_once(self):
+        conf = build({"apps": [A]})[0]
+        self.assertIn("map $http_x_forwarded_prefix $sd_prefix {", conf)
+        self.assertIn("default $http_x_forwarded_prefix;", conf)
+        self.assertIn("''      $http_x_ingress_path;", conf)
+        self.assertIn('proxy_set_header X-Forwarded-Prefix "";', conf)
+        self.assertIn("proxy_set_header X-Ingress-Path $sd_prefix;", conf)
+        # Nothing else reads the older header
+        self.assertEqual(conf.count("$http_x_ingress_path"), 1)
     def test_hide_proxy(self):
         self.assertIn("proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;", build({"apps": [A]})[0])
         conf = build({"apps": [dict(A, hide_proxy=True)]})[0]
@@ -156,7 +165,7 @@ class Build(unittest.TestCase):
         conf = build({"apps": [dict(A, users="alice"), B]})[0]
         for app_id_ in ("immo", "plex"):
             self.assertIn(f"location = /app/{app_id_} {{", conf)
-            self.assertIn(f"return 301 $http_x_ingress_path/app/{app_id_}/$is_args$args;", conf)
+            self.assertIn(f"return 301 $sd_prefix/app/{app_id_}/$is_args$args;", conf)
         self.assertIn("location /app/ {\n            set $sd_app 0;", conf)
         self.assertNotIn("location /app/ {", build({"apps": [A]})[0])
 
@@ -401,7 +410,7 @@ class Answers(unittest.TestCase):
                uri=None, **variables):
         source = (HERE.parent / "njs" / "side_door.js").read_text(encoding="utf-8")
         apps = build({"apps": [dict(A, **(entry or {}))]})[1]
-        known = {"sd_app": "1", "http_x_ingress_path": INGRESS, "sd_public": "https://ha.test", "sd_plain": "0"}
+        known = {"sd_app": "1", "sd_prefix": INGRESS, "sd_public": "https://ha.test", "sd_plain": "0"}
         return node("njs_harness.mjs", json.dumps({
             "source": run.script(source, apps, "sdtest", "/* WORKER SCRIPT */"), "status": status,
             "asked": asked or {}, "variables": dict(known, **variables), "uri": uri,
@@ -625,7 +634,7 @@ class Answers(unittest.TestCase):
         out = node("njs_harness.mjs", json.dumps({
             "source": run.script(source, apps, "sdtest", "/* W */"), "status": 200,
             "asked": {"Sec-Fetch-Dest": "worker"}, "headers": dict(self.JS), "chunks": ["x"],
-            "variables": {"sd_app": "2", "http_x_ingress_path": INGRESS, "sd_public": "", "sd_plain": "0"}}))
+            "variables": {"sd_app": "2", "sd_prefix": INGRESS, "sd_public": "", "sd_plain": "0"}}))
         self.assertIn('"base":"' + INGRESS + '/app/plex/","part":"side_door/plex/"', out["body"])
 
     def test_service_workers_turned_off(self):
@@ -862,7 +871,7 @@ class Detect(unittest.TestCase):
     def test_a_root_that_leads_to_a_page_gives_the_start_page(self):
         site = self.site({"/": to("/web/index.html"), "/web/index.html": PAGE})
         conf, _, message = self.build({"apps": [{"name": "P", "url": site.url}]})
-        self.assertIn("return 302 $http_x_ingress_path/web/index.html;", conf)
+        self.assertIn("return 302 $sd_prefix/web/index.html;", conf)
         self.assertIn("start web/index.html (detected)", message)
         self.assertIn("P: start page web/index.html found (the address redirects there) and applied", message)
 
@@ -886,7 +895,7 @@ class Detect(unittest.TestCase):
             with self.subTest(label):
                 site = self.site(routes)
                 conf, _, message = self.build({"apps": [{"name": "P", "url": site.url}]})
-                self.assertNotIn("return 302 $http_x_ingress_path/", conf)
+                self.assertNotIn("return 302 $sd_prefix/", conf)
                 self.assertIn("start - (default)", message)
                 self.assertIn(why, message)
 
@@ -897,13 +906,13 @@ class Detect(unittest.TestCase):
         self.build({"apps": [entry]})
         site.close()
         conf, _, message = self.build({"apps": [entry]})
-        self.assertIn("return 302 $http_x_ingress_path/web/index.html;", conf)
+        self.assertIn("return 302 $sd_prefix/web/index.html;", conf)
         self.assertIn("not looked at", message)
         self.assertIn("kept as last time: web/index.html", message)
 
     def test_an_app_that_never_answered_gets_nothing(self):
         conf, _, message = self.build({"apps": [{"name": "P", "url": "http://127.0.0.1:9"}]})
-        self.assertNotIn("return 302 $http_x_ingress_path/", conf)
+        self.assertNotIn("return 302 $sd_prefix/", conf)
         self.assertIn("P: not looked at", message)
 
     def test_a_server_error_learns_nothing(self):
@@ -916,7 +925,7 @@ class Detect(unittest.TestCase):
     def test_a_start_page_written_by_hand_is_never_replaced(self):
         site = self.site({"/": to("/other"), "/other": PAGE})
         conf, _, message = self.build({"apps": [{"name": "P", "url": site.url, "start": "mine.html"}]})
-        self.assertIn("return 302 $http_x_ingress_path/mine.html;", conf)
+        self.assertIn("return 302 $sd_prefix/mine.html;", conf)
         self.assertNotIn("/other", conf)
         self.assertIn("start mine.html (set)", message)
 
@@ -936,13 +945,13 @@ class Detect(unittest.TestCase):
         options = {"apps": [{"name": "P", "url": site.url}]}
         os.remove(self.file)
         conf, _, message = self.build(options)
-        self.assertNotIn("return 302 $http_x_ingress_path/", conf)
+        self.assertNotIn("return 302 $sd_prefix/", conf)
         self.assertIn("detection: first start, nothing is applied", message)
         self.assertIn("start page web/index.html found, not applied (first start of the detection", message)
         self.assertIn("start - (default)", message)
         # What was found is kept: the next start applies it
         conf, _, message = self.build(options)
-        self.assertIn("return 302 $http_x_ingress_path/web/index.html;", conf)
+        self.assertIn("return 302 $sd_prefix/web/index.html;", conf)
         self.assertNotIn("first start", message)
 
     def test_a_start_in_report_mode_is_not_a_first_start_for_the_next_apply(self):
@@ -950,12 +959,12 @@ class Detect(unittest.TestCase):
         os.remove(self.file)
         self.build({"apps": [{"name": "P", "url": site.url}]}, "report")
         conf, _, _ = self.build({"apps": [{"name": "P", "url": site.url}]})
-        self.assertIn("return 302 $http_x_ingress_path/web/index.html;", conf)
+        self.assertIn("return 302 $sd_prefix/web/index.html;", conf)
 
     def test_report_mode_only_tells(self):
         site = self.site({"/": to("/web/index.html"), "/web/index.html": PAGE})
         conf, _, message = self.build({"apps": [{"name": "P", "url": site.url}]}, "report")
-        self.assertNotIn("return 302 $http_x_ingress_path/", conf)
+        self.assertNotIn("return 302 $sd_prefix/", conf)
         self.assertIn("found, not applied (auto_settings: report)", message)
 
     def test_off_mode_sends_no_request(self):

@@ -117,7 +117,7 @@ function workerKind(r) {
 function inFront(r, a, ingress) {
     var settings = {
         base: ingress, part: partOf(a.path), own: a.own,
-        shim: (r.variables.http_x_ingress_path || '') + '/side_door_shim.js', mark: MARK
+        shim: (r.variables.sd_prefix || '') + '/side_door_shim.js', mark: MARK
     };
     return 'self.__sd_worker=' + JSON.stringify(settings).replace(/</g, '\\u003c') + ';\n' + WORKER + '\n';
 }
@@ -163,7 +163,7 @@ function replaceAll(text, from, to) {
 
 // The texts of an answer, with the addresses of the app moved
 function rewrite(r, a, type, text) {
-    var ingress = (r.variables.http_x_ingress_path || '') + a.path;
+    var ingress = (r.variables.sd_prefix || '') + a.path;
     if (a.rewrite) {
         // A path of the app right after a known text. Upper and lower case
         // are told apart: 'src="/' must not catch 'imgSrc="/' in a script.
@@ -202,7 +202,7 @@ function rewrite(r, a, type, text) {
         if (type === 'html') {
             // data-own: the address of the app itself, so that the script can
             // put it back in what the app sends (see web/shim.js)
-            var tag = '<script src="' + (r.variables.http_x_ingress_path || '') + '/side_door_shim.js" data-base="'
+            var tag = '<script src="' + (r.variables.sd_prefix || '') + '/side_door_shim.js" data-base="'
                 + ingress + '" data-own="' + a.own.replace(/["<>&]/g, '') + '"'
                 + (a.workers === false ? ' data-sw="off"' : '')
                 + (nonce ? ' nonce="' + nonce + '"' : '') + '></script>';
@@ -361,7 +361,7 @@ function admitScript(r, policy) {
     var home = r.variables.sd_public || '';
     var added = '';
     if (!guarded && /^https?:\/\/[A-Za-z0-9.:\[\]_-]+$/.test(home)) {
-        added = home + (r.variables.http_x_ingress_path || '') + '/side_door_shim.js';
+        added = home + (r.variables.sd_prefix || '') + '/side_door_shim.js';
     } else if (guarded || words.indexOf("'unsafe-inline'") === -1) {
         nonce = nonce || newNonce();
         added = nonce ? "'nonce-" + nonce + "'" : '';
@@ -428,7 +428,7 @@ function workerScope(r, a) {
         return;
     }
     var value = String(allowed).trim();
-    var ingress = (r.variables.http_x_ingress_path || '') + a.path;
+    var ingress = (r.variables.sd_prefix || '') + a.path;
     var rest = null;
     if (value.indexOf(ingress) === 0) {
         rest = value.slice(ingress.length);
@@ -515,7 +515,7 @@ function body(r, data, flags) {
     // The first import of a module worker: Side Door alone, in place of the
     // script of the app asked a second time
     if (kind === 'js' && a.inject && WORKER && r.variables.arg_side_door_as === 'boot') {
-        r.sendBuffer(prefixed ? '' : inFront(r, a, (r.variables.http_x_ingress_path || '') + a.path), flags);
+        r.sendBuffer(prefixed ? '' : inFront(r, a, (r.variables.sd_prefix || '') + a.path), flags);
         prefixed = true;
         return;
     }
