@@ -22,11 +22,11 @@ COPY LICENSE /LICENSE
 WORKDIR /app
 
 LABEL \
-    io.hass.name="Voice Agent Bridge" \
+    io.hass.name="Domaestro" \
     io.hass.description="Talk to Claude through Assist and your voice satellites" \
     io.hass.type="addon" \
     io.hass.arch="amd64|aarch64" \
-    org.opencontainers.image.title="Voice Agent Bridge" \
+    org.opencontainers.image.title="Domaestro" \
     org.opencontainers.image.authors="Pintjes" \
     org.opencontainers.image.source="https://github.com/Pintjes/ha-addons" \
     org.opencontainers.image.licenses="LicenseRef-Proprietary"

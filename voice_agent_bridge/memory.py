@@ -1,5 +1,5 @@
 # © 2026 Pintjes. All rights reserved. See LICENSE.
-"""Long-term memory of Voice Agent Bridge.
+"""Long-term memory of Domaestro.
 
 Facts the user asked Claude to remember, a search in the conversation history,
 and the small MCP server (JSON-RPC over HTTP, standard library only) that gives

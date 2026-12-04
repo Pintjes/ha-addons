@@ -1,10 +1,11 @@
-"""Voice Agent Bridge.
+"""Domaestro.
 
 OpenAI-compatible endpoint (/v1/models, /v1/chat/completions) that answers
 Home Assistant Assist requests with Claude Code (`claude -p`), connected to
 Home Assistant through a local ha-mcp server.
 """
 
+import functools
 import hashlib
 import json
 import logging
@@ -56,6 +57,9 @@ def load_options() -> dict:
         "notes_file": "",
         "logbook": True,
         "memory": True,
+        "spontaneous_speech": False,
+        "spontaneous_quiet_hours": "22:00-07:00",
+        "spontaneous_max_per_hour": 1,
         "history_days": 90,
         "log_level": "info",
     }
@@ -346,6 +350,9 @@ def recent_exchanges() -> str:
         when = datetime.fromtimestamp(i["ts"]).astimezone().strftime("%d/%m %H:%M")
         who = T["recent_local"] if i.get("source") == "local" else "Claude"
         where = f" · {i['place']}" if i.get("place") else ""
+        if i.get("source") == "hal":  # Claude spoke first, after an event
+            lines.append(f"{when} · {T['recent_event']}: {_clip(i.get('user'))} → Claude: {_clip(i.get('assistant'))}")
+            continue
         lines.append(f"{when}{where} · {T['recent_user']}: {_clip(i.get('user'))} → {who}: {_clip(i.get('assistant'))}")
     return (T["recent_header"] + "\n" + "\n".join(lines)) if lines else ""
 
@@ -365,15 +372,21 @@ def build_prompt(text: str, ha_context: str, history: list[tuple[str, str]]) -> 
     return "\n\n".join(lines)
 
 
-def claude_command(prompt: str, resume: str | None, mcp_config: Path) -> list[str]:
+def claude_command(prompt: str, resume: str | None, mcp_config: Path,
+                   read_only: bool = False) -> list[str]:
     builtin = ["WebSearch", "WebFetch"] if OPTIONS["web_search"] else []
     if OPTIONS.get("tool_search", True):
         # --tools lists the built-in tools Claude Code keeps: without ToolSearch in it,
         # Claude Code turns tool search off and sends every Home Assistant tool in full.
         builtin.append("ToolSearch")
-    # Every MCP server Claude may use is listed here: this is the one place that decides what the
-    # agent can reach (Home Assistant through ha-mcp, the local memory).
-    allowed = ["mcp__homeassistant"] + (["mcp__memory"] if memory_enabled() else []) + builtin
+    # --allowedTools decides what the agent can reach; any other tool call is refused
+    # (--permission-mode dontAsk). The Home Assistant tools come from outward(), the one gate of
+    # every write to the outside. read_only: only tools that read (Speak first).
+    memory_tools = []
+    if memory_enabled():
+        memory_tools = (["mcp__memory__list_memories", "mcp__memory__search_history"] if read_only
+                        else ["mcp__memory"])
+    allowed = outward("agent", "read" if read_only else "write") + memory_tools + builtin
     cmd = [
         CLAUDE_BIN, "-p", prompt,
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
@@ -411,6 +424,23 @@ READ_ONLY_TOOLS = ("ha_search", "ha_get_", "ha_list_", "ha_config_get_", "ha_con
                    "ha_eval_template", "ToolSearch", "WebSearch", "WebFetch",
                    "mcp__memory__list_memories", "mcp__memory__search_history")
 UNFINISHED_SUBTYPES = ("error_max_turns", "error_max_budget_usd")
+
+# The ha-mcp tools that only read, by exact name (Speak first runs with these only). A tool
+# missing here is refused, never allowed: a new ha-mcp version can only make the list shorter.
+# Checked against ha-mcp 9.2.0 (readOnlyHint true). Left out although they only read: images
+# (camera, dashboard screenshot, dashboard with screenshot), files and YAML of the
+# configuration folder, and the ha-mcp bug report.
+HA_TOOL_PREFIX = "mcp__homeassistant__"
+READ_ONLY_HA_TOOLS = (
+    "ha_search", "ha_get_state", "ha_get_entity", "ha_get_device", "ha_get_history", "ha_get_logs",
+    "ha_get_overview", "ha_get_zone", "ha_get_todo", "ha_get_integration", "ha_get_system_health",
+    "ha_get_automation_traces", "ha_get_operation_status", "ha_get_entity_exposure",
+    "ha_get_app", "ha_get_hacs_info", "ha_list_services", "ha_list_floors_areas",
+    "ha_config_get_automation", "ha_config_get_script", "ha_config_get_scene",
+    "ha_config_get_calendar_events", "ha_config_get_category", "ha_config_get_label",
+    "ha_config_list_helpers", "ha_config_list_groups", "ha_config_list_dashboard_resources",
+    "ha_eval_template",
+)
 
 
 def short_tool_name(name: str) -> str:
@@ -580,8 +610,8 @@ def failure_message(run: Run) -> str:
     return friendly_error(run.raw_error())
 
 
-def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text) -> Run:
-    cmd = claude_command(prompt, resume, mcp_config)
+def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_only: bool = False) -> Run:
+    cmd = claude_command(prompt, resume, mcp_config, read_only=read_only)
     log.debug("Running: %s", " ".join(cmd[:3]) + " ...")
     workdir = DATA_DIR / "workspace"
     workdir.mkdir(exist_ok=True)
@@ -633,13 +663,18 @@ class Costs:
 COSTS = Costs()
 
 
-def run_claude(prompt: str, resume: str | None, mcp_config: Path, on_text, runner=None):
+def run_claude(prompt: str, resume: str | None, mcp_config: Path, on_text, runner=None,
+               status: dict | None = None, read_only: bool = False):
     """Run Claude, call on_text(delta) for streamed text. Return (text, session_id).
 
     A failed run is tried once more only when it streamed nothing and called no tool that
     can change the home (see Run.can_retry), so a device is never commanded twice.
+    With status, status["failed"] tells whether the text is an error message.
+    read_only gives Claude only the tools that read (no change possible in the home).
     """
     runner = runner or run_once
+    if read_only:
+        runner = functools.partial(runner, read_only=True)
 
     def attempt() -> Run:
         one = runner(prompt, resume, mcp_config, on_text)
@@ -657,6 +692,8 @@ def run_claude(prompt: str, resume: str | None, mcp_config: Path, on_text, runne
             if run.failed:
                 log.error("Claude error again: %s", run.describe())
     streamed, session_id, result = run.streamed, run.session_id, run.result
+    if status is not None:
+        status["failed"] = run.failed
 
     if run.failed:
         message = failure_message(run)
@@ -696,24 +733,225 @@ def claude_env() -> dict:
     return env
 
 
-def write_logbook(question: str, answer: str):
-    """Record the exchange in the Home Assistant logbook (best effort)."""
+def outward(kind: str, target: str, body: dict | None = None, timeout: float = 10):
+    """The one place every write to the outside goes through. A future check (license) goes
+    here and nowhere else.
+
+    - kind "agent": the Home Assistant tools Claude gets for one request, read by
+      claude_command(). Claude's actions reach Home Assistant only through these ha-mcp tools.
+      target "write": every tool; target "read": only the tools that read.
+    - kind "ha": a write of the app itself to the Home Assistant API (logbook, satellites, the
+      Speak first sensor). target is the API path, body the JSON. Returns None when it
+      worked, else the error.
+    """
+    if kind == "agent":
+        if target == "read":
+            return [HA_TOOL_PREFIX + name for name in READ_ONLY_HA_TOOLS]
+        return ["mcp__homeassistant"]
+    if kind != "ha":
+        raise ValueError(f"unknown kind of write: {kind}")
     token = os.environ.get("SUPERVISOR_TOKEN")
-    if not token or not OPTIONS.get("logbook", True):
-        return
-    body = json.dumps({
-        "name": "Claude",
-        "message": f"« {question.strip()} » → « {answer.strip()} »",
-        "domain": "conversation",
-    }).encode()
+    if not token:
+        return "no Home Assistant access"
     req = urllib.request.Request(
-        "http://supervisor/core/api/services/logbook/log", data=body, method="POST",
+        "http://supervisor/core/api/" + target, data=json.dumps(body or {}).encode(), method="POST",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
     )
     try:
-        urllib.request.urlopen(req, timeout=10).close()
+        urllib.request.urlopen(req, timeout=timeout).close()
+        return None
     except OSError as exc:
-        log.debug("Logbook entry failed: %s", exc)
+        return str(exc) or exc.__class__.__name__
+
+
+def ha_get(path: str, timeout: float = 10):
+    """GET from the Home Assistant API (JSON), or None."""
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return None
+    req = urllib.request.Request("http://supervisor/core/api/" + path,
+                                 headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read())
+    except (OSError, ValueError) as exc:
+        log.debug("Home Assistant API %s failed: %s", path, exc)
+        return None
+
+
+def write_logbook(question: str, answer: str):
+    """Record the exchange in the Home Assistant logbook (best effort)."""
+    if not OPTIONS.get("logbook", True):
+        return
+    error = outward("ha", "services/logbook/log", {
+        "name": "Claude",
+        "message": f"« {question.strip()} » → « {answer.strip()} »",
+        "domain": "conversation",
+    })
+    if error:
+        log.debug("Logbook entry failed: %s", error)
+
+
+# --------------------------------------------------------------------------
+# Speak first: an automation asks Claude to speak through a satellite
+# --------------------------------------------------------------------------
+#
+# The automation calls conversation.process on this app's agent with a text that starts with
+# the marker, e.g. "[HAL] The garage door has been open for 20 minutes" or
+# "[HAL satellite=assist_satellite.kitchen] ...". With the option off nothing happens: no call
+# to Claude, nothing said.
+
+HAL_MARKER = re.compile(r"^\s*\[HAL(?P<args>(?:\s[^\]]*)?)\]\s*(?P<event>.*)$", re.S | re.I)
+SATELLITE_ID = re.compile(r"^assist_satellite\.[a-z0-9_]+$")
+HAL_SENSOR = "binary_sensor.voice_agent_bridge_hal"
+QUIET_HOURS = re.compile(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$")
+
+
+def spontaneous_enabled() -> bool:
+    return bool(OPTIONS.get("spontaneous_speech", False))
+
+
+def parse_hal(text: str):
+    """(event, satellites) when the text starts with the [HAL] marker, else None."""
+    m = HAL_MARKER.match(text or "")
+    if not m:
+        return None
+    satellites = []
+    for part in m.group("args").split():
+        key, _, value = part.partition("=")
+        if key.lower() in ("satellite", "satellites"):
+            for sat in value.split(","):
+                sat = sat.strip().lower()
+                if SATELLITE_ID.match(sat):
+                    satellites.append(sat)
+                elif sat:
+                    log.warning("Speak first: %r is not a satellite entity id: ignored", sat[:80])
+    return m.group("event").strip(), satellites
+
+
+def in_quiet_hours(now: datetime) -> bool:
+    spec = str(OPTIONS.get("spontaneous_quiet_hours") or "").strip()
+    if not spec:
+        return False
+    m = QUIET_HOURS.match(spec)
+    if not m or int(m[1]) > 23 or int(m[3]) > 23 or int(m[2]) > 59 or int(m[4]) > 59:
+        log.warning("Speak first: quiet hours %r not understood (expected 22:00-07:00): ignored", spec)
+        return False
+    start, end = int(m[1]) * 60 + int(m[2]), int(m[3]) * 60 + int(m[4])
+    minute = now.hour * 60 + now.minute
+    if start == end:
+        return False
+    return start <= minute < end if start < end else (minute >= start or minute < end)
+
+
+class SpeakLimit:
+    """At most N spontaneous speeches per hour (option, 0 = no limit). Kept in memory."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._times: list[float] = []
+
+    def take(self, now: float) -> bool:
+        limit = int(OPTIONS.get("spontaneous_max_per_hour", 1) or 0)
+        with self._lock:
+            self._times = [t for t in self._times if now - t < 3600]
+            if limit and len(self._times) >= limit:
+                return False
+            self._times.append(now)
+            return True
+
+    def give_back(self, when: float):
+        with self._lock:
+            if when in self._times:
+                self._times.remove(when)
+
+
+SPEAK_LIMIT = SpeakLimit()
+
+
+def find_satellites() -> list[str]:
+    states = ha_get("states") or []
+    return sorted(s["entity_id"] for s in states
+                  if isinstance(s, dict) and str(s.get("entity_id", "")).startswith("assist_satellite."))
+
+
+def publish_hal_state():
+    """Show the Speak first option in Home Assistant as a read-only binary sensor."""
+    error = outward("ha", "states/" + HAL_SENSOR, {
+        "state": "on" if spontaneous_enabled() else "off",
+        "attributes": {"friendly_name": T["hal_sensor"], "icon": "mdi:account-voice"},
+    })
+    if error:
+        log.debug("Could not publish %s: %s", HAL_SENSOR, error)
+
+
+def keep_hal_state(interval: float = 600):
+    # Home Assistant forgets a state written through the API when it restarts: write it again
+    while True:
+        publish_hal_state()
+        time.sleep(interval)
+
+
+def speak_on(satellite: str, text: str, event: str) -> str | None:
+    """Say the text on a satellite: listen for an answer after a question, else just announce."""
+    if text.rstrip().endswith("?"):
+        return outward("ha", "services/assist_satellite/start_conversation", {
+            "entity_id": satellite, "start_message": text,
+            "extra_system_prompt": T["hal_context"].format(said=text, event=event),
+        }, timeout=120)
+    return outward("ha", "services/assist_satellite/announce",
+                   {"entity_id": satellite, "message": text}, timeout=120)
+
+
+def speak_everywhere(satellites: list[str], text: str, event: str, taken_at: float):
+    spoken = 0
+    for sat in satellites:
+        error = speak_on(sat, text, event)
+        if error:
+            log.warning("Speak first: could not speak on %s: %s", sat, error)
+        else:
+            spoken += 1
+    if not spoken:
+        SPEAK_LIMIT.give_back(taken_at)  # nothing was said: it does not count
+
+
+def handle_hal(event: str, satellites: list[str], ha_context: str, mcp_config: Path,
+               speak=None) -> str:
+    """A [HAL] request from an automation. Return the text answered to the automation."""
+    if not spontaneous_enabled():
+        log.info("Speak first is off: ignored (%s)", _clip(event, 80))
+        return T["hal_off"]
+    if not event:
+        return T["hal_skipped"].format(reason=T["hal_reason_empty"])
+    now = time.time()
+    if in_quiet_hours(datetime.now()):
+        log.info("Speak first: quiet hours, nothing said (%s)", _clip(event, 80))
+        return T["hal_skipped"].format(reason=T["hal_reason_quiet"])
+    if not satellites:
+        found = find_satellites()
+        if len(found) != 1:
+            log.warning("Speak first: %d satellites found, name one with [HAL satellite=...]", len(found))
+            return T["hal_skipped"].format(reason=T["hal_reason_satellite"])
+        satellites = found
+    if not SPEAK_LIMIT.take(now):
+        log.info("Speak first: limit per hour reached, nothing said (%s)", _clip(event, 80))
+        return T["hal_skipped"].format(reason=T["hal_reason_limit"])
+    log.info("Speak first: %s", _clip(event, 120))
+    status: dict = {}
+    text, _session = run_claude(build_prompt(T["hal_request"].format(event=event), ha_context, []),
+                                None, mcp_config, lambda piece: None, status=status, read_only=True)
+    text = " ".join(text.split())[:600]
+    if status.get("failed") or not text:
+        SPEAK_LIMIT.give_back(now)
+        log.warning("Speak first: Claude gave no sentence, nothing said")
+        return T["hal_skipped"].format(reason=T["hal_reason_failed"])
+    log.info("Speak first, said on %s: %s", ", ".join(satellites), text[:300])
+    HISTORY.add("hal-" + secrets.token_hex(6), "hal", "", event, text)
+    threading.Thread(target=write_logbook, args=("[HAL] " + event, text), daemon=True).start()
+    # The satellite call can last until the end of the spoken exchange: do not keep the automation waiting
+    threading.Thread(target=speak or speak_everywhere, args=(satellites, text, event, now),
+                     daemon=True).start()
+    return text
 
 
 # --------------------------------------------------------------------------
@@ -815,6 +1053,37 @@ class Handler(BaseHTTPRequestHandler):
                 ]})
         else:
             self._json(404, {"error": {"message": "Not found"}})
+
+    def _send_text(self, body: dict, text: str):
+        """Answer a chat completion with a ready text (streamed or not, as asked)."""
+        cid = "chatcmpl-" + secrets.token_hex(12)
+        created, model = int(time.time()), body.get("model") or "claude"
+        if not body.get("stream"):
+            self._json(200, {
+                "id": cid, "object": "chat.completion", "created": created, "model": model,
+                "choices": [{"index": 0, "finish_reason": "stop",
+                             "message": {"role": "assistant", "content": text}}],
+            })
+            return
+
+        def chunk(delta: dict, finish=None) -> bytes:
+            payload = {"id": cid, "object": "chat.completion.chunk", "created": created, "model": model,
+                       "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+            return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode()
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        try:
+            self.wfile.write(chunk({"role": "assistant", "content": text}))
+            self.wfile.write(chunk({}, "stop"))
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+        except OSError:
+            pass
+        self.close_connection = True
 
     def _body(self, limit: int = 100_000):
         """The JSON body of the request, or None after answering 400."""
@@ -939,6 +1208,15 @@ class Handler(BaseHTTPRequestHandler):
         if not turns or turns[-1][0] != "user":
             self._json(400, {"error": {"message": "The last message must come from the user"}})
             return
+        hal = parse_hal(turns[-1][1])
+        if hal is not None:
+            try:
+                text = handle_hal(hal[0], hal[1], ha_context, self.mcp_config)
+            except Exception:  # noqa: BLE001 - always answer the automation
+                log.exception("Speak first failure")
+                text = T["hal_skipped"].format(reason=T["hal_reason_failed"])
+            self._send_text(body, text)
+            return
         history = turns[:-1]
         prompt_id = hashlib.sha256(system_prompt(with_memories=False).encode()).hexdigest()
         resume = SESSIONS.get(history, prompt_id) if history else None
@@ -1027,10 +1305,12 @@ def main():
         log.info("Memory: on, %d saved fact(s)", len(MEMORY.all()))
     else:
         log.info("Memory: off (saved facts are kept but not used)")
+    log.info("Speak first: %s", "on" if spontaneous_enabled() else "off")
+    threading.Thread(target=keep_hal_state, daemon=True).start()
     ensure_house_notes()
     Handler.mcp_config = write_mcp_config(start_ha_mcp())
     server = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler)
-    log.info("Voice Agent Bridge listening on port %s (model %s)", HTTP_PORT, OPTIONS["model"])
+    log.info("Domaestro listening on port %s (model %s)", HTTP_PORT, OPTIONS["model"])
     server.serve_forever()
 
 

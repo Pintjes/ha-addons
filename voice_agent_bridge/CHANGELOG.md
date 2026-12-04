@@ -4,6 +4,33 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-04
+
+### Changed
+
+- **The app is now called Domaestro** (formerly Voice Agent Bridge): name in the
+  app list, panel, logo and documentation. Its ID (`voice_agent_bridge`) does not
+  change: settings, instructions, memory and history are kept, nothing to do.
+- The **House notes** button of the panel is now **✏️ Instructions** (in French
+  « Consignes »), next to **Memory**: the instructions are what Claude follows,
+  the memory is what it was asked to remember. The option is now
+  **Instructions file**, and Claude receives them as "House instructions".
+  Same file, same place: nothing to move. The current conversation starts
+  again once after the update.
+
+### Added
+
+- **Speak first** option (in French « HAL parle en premier »), off by default.
+  When on, an automation can make Claude speak on a satellite: it calls
+  `conversation.process` on the app's agent with a text that starts with
+  `[HAL]`, Claude turns the event into one or two spoken sentences and the app
+  says them on the satellite (it listens for the answer after a question). While
+  it speaks first, Claude only gets the tools that read: it cannot change
+  anything, and your answer starts a normal request. When off, these requests
+  are ignored: no call to Claude, nothing said. Quiet hours (22:00-07:00) and at
+  most one speech per hour by default, both options.
+  `binary_sensor.voice_agent_bridge_hal` shows whether the option is on.
+
 ## [1.3.0] - 2026-12-03
 
 ### Added

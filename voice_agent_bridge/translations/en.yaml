@@ -1,7 +1,7 @@
 configuration:
   language:
     name: Language
-    description: Language of the spoken answers, error messages and the house notes template.
+    description: Language of the spoken answers, error messages and the instructions template.
   anthropic_api_key:
     name: Anthropic API key
     description: Recommended. Key from the Claude Console, billed per use (with haiku, usually less than one cent per question). Used first when a Claude token is set too.
@@ -42,7 +42,7 @@ configuration:
     name: Home Assistant tool modules
     description: all, or a comma-separated list of ha-mcp modules (advanced).
   notes_file:
-    name: House notes file
+    name: Instructions file
     description: Optional. Path in the Home Assistant config folder (for example claude_notes.md), editable with the File editor. Empty uses CLAUDE.md in the app config folder.
   logbook:
     name: Logbook
@@ -50,6 +50,15 @@ configuration:
   memory:
     name: Memory
     description: Claude remembers what you ask it to remember ("remember that…"), forgets it on request and can search earlier conversations. Saved facts are shown and deleted in the panel. When off, the memory is not used but nothing is deleted.
+  spontaneous_speech:
+    name: Speak first (proactive)
+    description: "Off by default. When on, an automation can make Claude speak on a satellite: conversation.process with the app's agent and a text that starts with [HAL] (see the Documentation tab). When off, these requests are ignored: no call to Claude, nothing said. The state shows in binary_sensor.voice_agent_bridge_hal."
+  spontaneous_quiet_hours:
+    name: Speak first – quiet hours
+    description: Time range without spontaneous speech, for example 22:00-07:00. Empty = none.
+  spontaneous_max_per_hour:
+    name: Speak first – maximum per hour
+    description: Maximum number of spontaneous speeches per hour. 0 = no limit.
   history_days:
     name: History (days)
     description: How long the conversations stay in the conversation panel.

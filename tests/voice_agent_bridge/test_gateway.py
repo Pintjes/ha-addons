@@ -13,6 +13,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 ADDON = Path(sys.argv.pop(1) if len(sys.argv) > 1 else "voice_agent_bridge").resolve()
 TMP = Path(tempfile.mkdtemp())
@@ -478,6 +479,233 @@ class MemoryTests(unittest.TestCase):
 
     def test_memory_path_redacted(self):
         self.assertNotIn(gateway.MEMORY_PATH, gateway.one_line("url " + gateway.MEMORY_PATH, 200))
+
+
+class SpeakFirstTests(unittest.TestCase):
+    """Speak first ([HAL] marker): off = nothing at all; on = one sentence, guarded."""
+
+    SAT = "assist_satellite.office"
+
+    def setUp(self):
+        self.saved = dict(gateway.OPTIONS)
+        gateway.OPTIONS.update({"spontaneous_speech": True, "spontaneous_quiet_hours": "",
+                                "spontaneous_max_per_hour": 1, "logbook": False})
+        gateway.SPEAK_LIMIT = gateway.SpeakLimit()
+        self.claude_calls = []
+        self.posts = []
+        self.spoken = []
+        self.answer = ("La porte du garage est ouverte depuis 20 minutes. Je la ferme ?", False)
+        self.patches = [
+            mock.patch.object(gateway, "run_claude", self.fake_claude),
+            mock.patch.object(gateway, "outward", self.fake_outward),
+            mock.patch.object(gateway, "ha_get", lambda path, timeout=10: [
+                {"entity_id": self.SAT}, {"entity_id": "light.office"}]),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        gateway.OPTIONS.clear()
+        gateway.OPTIONS.update(self.saved)
+        gateway.SPEAK_LIMIT = gateway.SpeakLimit()
+
+    def fake_claude(self, prompt, resume, mcp_config, on_text, runner=None, status=None, read_only=False):
+        self.assertTrue(read_only)  # Claude only reads when it speaks first
+        self.claude_calls.append(prompt)
+        text, failed = self.answer
+        if status is not None:
+            status["failed"] = failed
+        return text, "s-hal"
+
+    def fake_outward(self, kind, target, body=None, timeout=10):
+        self.assertEqual(kind, "ha")
+        self.posts.append((target, body))
+        return None
+
+    def hal(self, event="La porte du garage est ouverte depuis 20 minutes", satellites=None):
+        done = threading.Event()
+
+        def speak(sats, text, ev, taken_at):
+            self.spoken.append((sats, text, ev))
+            done.set()
+
+        text = gateway.handle_hal(event, satellites or [], "", Path("mcp.json"), speak=speak)
+        return text, done
+
+    def test_parse_marker(self):
+        self.assertEqual(gateway.parse_hal("[HAL] La porte est ouverte"), ("La porte est ouverte", []))
+        self.assertEqual(gateway.parse_hal("  [hal satellite=assist_satellite.office,assist_satellite.kitchen] x"),
+                         ("x", ["assist_satellite.office", "assist_satellite.kitchen"]))
+        with self.assertLogs("voice_agent_bridge", level="WARNING"):
+            self.assertEqual(gateway.parse_hal("[HAL satellite=light.office] x"), ("x", []))
+        self.assertIsNone(gateway.parse_hal("Allume la lumière"))
+        self.assertIsNone(gateway.parse_hal("[HALO] x"))
+        self.assertIsNone(gateway.parse_hal("Dis [HAL] x"))
+
+    def test_off_does_nothing(self):
+        gateway.OPTIONS["spontaneous_speech"] = False
+        text, _ = self.hal()
+        self.assertEqual(text, gateway.T["hal_off"])
+        self.assertEqual(self.claude_calls, [])
+        self.assertEqual(self.spoken, [])
+
+    def test_on_speaks_once_then_limit(self):
+        text, done = self.hal()
+        self.assertTrue(done.wait(2))
+        self.assertEqual(text, self.answer[0])
+        self.assertEqual(len(self.claude_calls), 1)
+        self.assertIn("La porte du garage", self.claude_calls[0])
+        self.assertEqual(self.spoken[0][0], [self.SAT])  # the only satellite found
+        item = gateway.HISTORY.items[-1]
+        self.assertEqual((item["source"], item["assistant"]), ("hal", self.answer[0]))
+        self.assertIn(gateway.T["recent_event"], gateway.recent_exchanges())
+        text, _ = self.hal()  # limit: 1 per hour
+        self.assertEqual(text, gateway.T["hal_skipped"].format(reason=gateway.T["hal_reason_limit"]))
+        self.assertEqual(len(self.claude_calls), 1)
+
+    def test_failed_answer_not_said_and_not_counted(self):
+        self.answer = ("Désolé, Claude n'a pas pu répondre.", True)
+        text, _ = self.hal()
+        self.assertEqual(text, gateway.T["hal_skipped"].format(reason=gateway.T["hal_reason_failed"]))
+        self.assertEqual(self.spoken, [])
+        self.answer = ("La machine à laver a fini.", False)
+        text, done = self.hal()
+        self.assertTrue(done.wait(2))
+        self.assertEqual(text, "La machine à laver a fini.")
+
+    def test_quiet_hours(self):
+        from datetime import datetime
+        gateway.OPTIONS["spontaneous_quiet_hours"] = "22:00-07:00"
+        self.assertTrue(gateway.in_quiet_hours(datetime(2026, 12, 4, 23, 30)))
+        self.assertTrue(gateway.in_quiet_hours(datetime(2026, 12, 4, 6, 59)))
+        self.assertFalse(gateway.in_quiet_hours(datetime(2026, 12, 4, 7, 0)))
+        self.assertFalse(gateway.in_quiet_hours(datetime(2026, 12, 4, 12, 0)))
+        gateway.OPTIONS["spontaneous_quiet_hours"] = "08:00-12:00"
+        self.assertTrue(gateway.in_quiet_hours(datetime(2026, 12, 4, 9, 0)))
+        gateway.OPTIONS["spontaneous_quiet_hours"] = "soon"
+        with self.assertLogs("voice_agent_bridge", level="WARNING"):
+            self.assertFalse(gateway.in_quiet_hours(datetime(2026, 12, 4, 23, 0)))
+
+    def test_quiet_hours_block_before_claude(self):
+        gateway.OPTIONS["spontaneous_quiet_hours"] = "00:00-23:59"
+        text, _ = self.hal()
+        self.assertEqual(text, gateway.T["hal_skipped"].format(reason=gateway.T["hal_reason_quiet"]))
+        self.assertEqual(self.claude_calls, [])
+
+    def test_several_satellites_need_a_name(self):
+        with mock.patch.object(gateway, "ha_get", lambda path, timeout=10: [
+                {"entity_id": self.SAT}, {"entity_id": "assist_satellite.kitchen"}]):
+            with self.assertLogs("voice_agent_bridge", level="WARNING"):
+                text, _ = self.hal()
+            self.assertEqual(text, gateway.T["hal_skipped"].format(reason=gateway.T["hal_reason_satellite"]))
+            self.assertEqual(self.claude_calls, [])
+            text, done = self.hal(satellites=["assist_satellite.kitchen"])
+            self.assertTrue(done.wait(2))
+            self.assertEqual(self.spoken[0][0], ["assist_satellite.kitchen"])
+
+    def test_question_listens_statement_announces(self):
+        gateway.speak_on(self.SAT, "La porte est ouverte. Je la ferme ?", "porte")
+        gateway.speak_on(self.SAT, "La machine a fini.", "machine")
+        (p1, b1), (p2, b2) = self.posts
+        self.assertEqual(p1, "services/assist_satellite/start_conversation")
+        self.assertEqual(b1["start_message"], "La porte est ouverte. Je la ferme ?")
+        self.assertIn("porte", b1["extra_system_prompt"])
+        self.assertEqual((p2, b2), ("services/assist_satellite/announce",
+                                    {"entity_id": self.SAT, "message": "La machine a fini."}))
+
+    def test_state_sensor(self):
+        gateway.publish_hal_state()
+        gateway.OPTIONS["spontaneous_speech"] = False
+        gateway.publish_hal_state()
+        self.assertEqual([(p, b["state"]) for p, b in self.posts],
+                         [("states/binary_sensor.voice_agent_bridge_hal", "on"),
+                          ("states/binary_sensor.voice_agent_bridge_hal", "off")])
+
+    def test_http_marker_with_option_off(self):
+        gateway.OPTIONS["spontaneous_speech"] = False
+        with LocalServer() as srv:
+            code, body = srv.post("/v1/chat/completions",
+                                  {"model": "claude", "messages": [{"role": "user", "content": "[HAL] test"}]})
+        self.assertEqual(code, 200)
+        self.assertEqual(body["choices"][0]["message"]["content"], gateway.T["hal_off"])
+        self.assertEqual(self.claude_calls, [])
+
+    def test_messages_exist_in_both_languages(self):
+        import prompts
+        keys = [k for k in prompts.TEXT["en"] if k.startswith("hal_")] + ["recent_event"]
+        for lang in ("en", "fr"):
+            for key in keys:
+                self.assertTrue(prompts.TEXT[lang].get(key), (lang, key))
+        self.assertIn("{event}", prompts.TEXT["fr"]["hal_request"])
+
+
+class OutwardTests(unittest.TestCase):
+    """One gate for every write to the outside; Speak first runs Claude with reading tools only."""
+
+    def setUp(self):
+        self.saved = dict(gateway.OPTIONS)
+        gateway.OPTIONS.update({"memory": True, "web_search": True, "tool_search": True})
+
+    def tearDown(self):
+        gateway.OPTIONS.clear()
+        gateway.OPTIONS.update(self.saved)
+
+    @staticmethod
+    def allowed(cmd):
+        i = cmd.index("--allowedTools") + 1
+        out = []
+        while i < len(cmd) and not cmd[i].startswith("--"):
+            out.append(cmd[i])
+            i += 1
+        return out
+
+    def test_normal_request_gets_every_tool(self):
+        allowed = self.allowed(gateway.claude_command("p", None, Path("mcp.json")))
+        self.assertIn("mcp__homeassistant", allowed)
+        self.assertIn("mcp__memory", allowed)
+
+    def test_read_only_request_gets_reading_tools_only(self):
+        allowed = self.allowed(gateway.claude_command("p", None, Path("mcp.json"), read_only=True))
+        self.assertNotIn("mcp__homeassistant", allowed)
+        self.assertNotIn("mcp__memory", allowed)
+        self.assertIn(HA + "ha_get_state", allowed)
+        self.assertIn(HA + "ha_search", allowed)
+        for tool in ("ha_call_service", "ha_bulk_control", "ha_config_set_automation", "ha_remove_entity",
+                     "ha_restart", "ha_manage_backup", "ha_set_entity", "ha_get_camera_image"):
+            self.assertNotIn(HA + tool, allowed)
+        self.assertEqual([t for t in allowed if t.startswith("mcp__memory")],
+                         ["mcp__memory__list_memories", "mcp__memory__search_history"])
+        for tool in allowed:
+            if tool.startswith(HA):
+                self.assertTrue(gateway.is_read_only_tool(tool), tool)
+
+    def test_read_only_reaches_the_runner(self):
+        seen = []
+
+        def runner(prompt, resume, mcp_config, on_text, read_only=False):
+            seen.append(read_only)
+            run = gateway.Run()
+            for ev in SUCCESS:
+                run.feed(ev, on_text, {})
+            run.returncode, run.stderr = 0, ""
+            return run
+
+        gateway.run_claude("p", None, Path("mcp.json"), lambda _: None, runner=runner, read_only=True)
+        gateway.run_claude("p", None, Path("mcp.json"), lambda _: None, runner=runner)
+        self.assertEqual(seen, [True, False])
+
+    def test_one_place_writes_to_home_assistant(self):
+        source = (ADDON / "gateway.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count('method="POST"'), 1)  # inside outward() only
+        self.assertEqual(source.count('"mcp__homeassistant"'), 1)  # every HA tool comes from outward()
+        self.assertEqual(source.count("urllib.request.urlopen(req"), 2)  # outward() write, ha_get() read
+        with self.assertRaises(ValueError):
+            gateway.outward("mqtt", "x")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SUPERVISOR_TOKEN", None)
+            self.assertEqual(gateway.outward("ha", "services/logbook/log", {}), "no Home Assistant access")
 
 
 if __name__ == "__main__":

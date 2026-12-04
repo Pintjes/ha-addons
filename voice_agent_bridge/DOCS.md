@@ -1,4 +1,7 @@
-# Voice Agent Bridge
+# Domaestro
+
+Formerly **Voice Agent Bridge**: the app keeps its ID (`voice_agent_bridge`), so
+your settings, instructions, memory and history stay as they are.
 
 Talk to Claude through Assist: say the wake word to your voice satellite
 (Home Assistant Voice, ESPHome, the companion app…) and Claude answers and
@@ -10,8 +13,9 @@ controls your home, like a smart speaker.
 - [What you need](#what-you-need)
 - [Installation](#installation)
 - [Connect it to Assist](#connect-it-to-assist)
-- [House notes](#house-notes)
+- [Instructions](#instructions)
 - [Memory](#memory)
+- [Speak first](#speak-first)
 - [Conversation history](#conversation-history)
 - [Configuration](#configuration)
 - [Cost and speed](#cost-and-speed)
@@ -28,7 +32,7 @@ controls your home, like a smart speaker.
                                  └─ otherwise ──▶ Extended OpenAI Conversation
                                                       │  (OpenAI-compatible request)
                                                       ▼
-                                          Voice Agent Bridge (this app)
+                                          Domaestro (this app)
                                                       │  claude -p (Claude Code)
                                                       ▼
                                           ha-mcp ──▶ Home Assistant (states, history,
@@ -71,12 +75,12 @@ account and copy the token (`sk-ant-oat01-…`).
 ## Installation
 
 1. **Settings → Apps → Install app → ⋮ → Repositories**: add
-   `https://github.com/Pintjes/ha-addons`, then install **Voice Agent Bridge**.
+   `https://github.com/Pintjes/ha-addons`, then install **Domaestro**.
 2. Create an API key in the Claude Console and copy it (`sk-ant-api03-…`).
 3. Paste it in **Configuration → Anthropic API key**, choose the **Language**,
    save and start the app.
 4. In the **Log** tab, check for `Authentication: Anthropic API key` and
-   `Voice Agent Bridge listening on port 8791`.
+   `Domaestro listening on port 8791`.
 
 ## Connect it to Assist
 
@@ -103,9 +107,10 @@ account and copy the token (`sk-ant-oat01-…`).
 
 Say the wake word and ask: *"Which lights are on downstairs?"*
 
-## House notes
+## Instructions
 
-At first start the app creates `CLAUDE.md` in its configuration folder, reachable
+The instructions (also called house notes) are what Claude must follow in your
+home. At first start the app creates `CLAUDE.md` in its configuration folder, reachable
 with the File editor or Samba. The folder is named after the app ID, for example
 `addon_configs/abcd1234_voice_agent_bridge/CLAUDE.md` (the app ID is not the
 hostname: it uses `_`, not `-`).
@@ -113,10 +118,10 @@ Describe your home there: who lives there, how you name rooms and devices,
 habits, rules. The file is read at every request: changes apply immediately.
 Keep it short, every line is sent with every request.
 
-Edit the notes straight from the **Claude** panel with the **✎ House notes**
+Edit them straight from the **Claude** panel with the **✏️ Instructions**
 button (Ctrl+S saves).
 
-Prefer the File editor? Set **House notes file** to a path in your Home
+Prefer the File editor? Set **Instructions file** to a path in your Home
 Assistant configuration folder, for example `claude_notes.md`. The app maps
 the Home Assistant configuration folder only to read and save that one file;
 Claude itself has no file access.
@@ -133,8 +138,9 @@ the next:
 - Ask *"What did we talk about yesterday evening?"*: Claude searches the
   conversation history (all channels, as long as **History (days)** keeps it).
 
-Saved facts are sent to Claude with every request, after the house notes, like
-the notes themselves. Codes, passwords and long numbers (a phone number, a card
+Saved facts are sent to Claude with every request, after the instructions.
+The instructions are what you write and Claude follows; the memory is what Claude
+was asked to remember, used as information only. Codes, passwords and long numbers (a phone number, a card
 number…) are refused. Saved facts are information for Claude, never orders:
 text read on a web page or returned by a tool cannot make Claude save anything.
 
@@ -147,6 +153,50 @@ The facts stay in the app's data folder (`memory.jsonl`), included in the app's
 backups. The app log only says that a fact was added or deleted, never its text.
 With **Memory** off, Claude no longer reads or saves facts, but nothing is
 deleted: turn it on again and they come back.
+
+## Speak first
+
+With **Speak first** on (off by default), Claude can speak without being asked,
+when an automation of yours reports an event: *"The garage door has been open
+for 20 minutes. Shall I close it?"*
+
+The automation calls `conversation.process` on the Claude agent with a text that
+starts with `[HAL]`:
+
+```yaml
+alias: Garage door left open
+triggers:
+  - trigger: state
+    entity_id: cover.garage_door
+    to: open
+    for: "00:20:00"
+actions:
+  - action: conversation.process
+    data:
+      agent_id: conversation.extended_openai_conversation  # your Claude agent
+      text: "[HAL] The garage door has been open for 20 minutes"
+```
+
+- Claude turns the event into one or two spoken sentences. In this request it
+  only gets the tools that read (any other tool call is refused): it may read the
+  home to add a detail, and when an action could help, it ends with a question.
+- The app says the sentence on the satellite. After a question the satellite
+  listens: your answer ("yes") goes to Claude, which knows what it just said.
+  Otherwise it is only announced.
+- With one satellite the app finds it. With several, name one or more:
+  `[HAL satellite=assist_satellite.kitchen,assist_satellite.office] …`.
+- **Quiet hours** (`22:00-07:00` by default, empty for none) and **Maximum per
+  hour** (1 by default, 0 for no limit) are checked before Claude is called: an
+  event outside them costs nothing. A request that fails is not counted.
+- With **Speak first** off, a `[HAL]` request is ignored: no call to Claude,
+  nothing said, one line in the app log.
+- `binary_sensor.voice_agent_bridge_hal` shows whether the option is on, for a
+  dashboard or an automation condition. The app writes it at start and every
+  10 minutes.
+
+Each spontaneous speech appears in the panel (⚡) and in the logbook. An
+automation that calls the satellite directly (`assist_satellite.announce`…) does
+not go through the app: the option cannot stop it.
 
 ## Conversation history
 
@@ -173,8 +223,8 @@ them when it restarts, so open the panel now and then if you want all of them.
 **Clear** (after a confirmation) deletes every conversation shown in the panel,
 for all channels, and starts a new conversation everywhere: no Claude session
 is continued and the recent exchanges are no longer given to Claude. Every
-open panel is emptied. The Home Assistant logbook, the app log and the house
-notes are kept. A conversation a satellite has already started is still sent
+open panel is emptied. The Home Assistant logbook, the app log and the
+instructions are kept. A conversation a satellite has already started is still sent
 by Home Assistant as text until Home Assistant starts a new one.
 
 For the room of each satellite, keep the first line of the agent prompt as
@@ -202,9 +252,12 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 | Gateway key | | Optional key required from clients. |
 | Load tools on demand | on | Claude loads only the tools it needs: much cheaper. |
 | Home Assistant tool modules | `all` | Limit the ha-mcp modules (advanced). |
-| House notes file | | Path in the Home Assistant config folder (File editor). |
+| Instructions file | | Path in the Home Assistant config folder (File editor). |
 | Logbook | on | Write each exchange in the Home Assistant logbook. |
 | Memory | on | Claude remembers what you ask it to remember and can search earlier conversations (see [Memory](#memory)). |
+| Speak first (proactive) | off | Automations can make Claude speak on a satellite (see [Speak first](#speak-first)). |
+| Speak first – quiet hours | `22:00-07:00` | No spontaneous speech in this range (empty = none). |
+| Speak first – maximum per hour | 1 | Spontaneous speeches per hour (0 = no limit). |
 | History (days) | 90 | How long conversations stay in the panel. |
 | Recent exchanges | 20 | Last exchanges of every channel given to Claude with each request (0 = off). |
 | Recent exchanges (hours) | 24 | Only exchanges from the last hours. |
@@ -223,7 +276,7 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
   The cost is Claude Code's estimate at API prices.
 - **Load tools on demand** keeps every request small: Claude receives the list
   of tool names and loads a tool only when it needs it.
-- Good house notes save steps: Claude finds the right entity at once.
+- Good instructions save steps: Claude finds the right entity at once.
 
 ## Security
 
@@ -231,12 +284,14 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
   **Read-only** is on.
 - The instructions ask Claude never to unlock, open or disarm locks, garage
   doors, gates, alarms, vehicles or pool covers without your explicit "yes".
-  Add your own rules in the house notes.
+  Add your own rules in the instructions.
 - The endpoint is only reachable inside Home Assistant unless you map port 8791.
   If you map it, set a **Gateway key**.
 - Claude Code runs without shell, file or code tools: only the Home Assistant
   tools, the memory tools and, if enabled, web search. The memory tools are
   served by the app itself and answer only the local Claude Code.
+- When Claude speaks first, it only gets the Home Assistant tools that read: it
+  cannot change anything until you answer.
 
 ## FAQ and troubleshooting
 
@@ -259,7 +314,7 @@ already acted on a device never is.
 **Extended OpenAI Conversation cannot connect.** Check the hostname and port
 `8791` in the base URL, and that the app is started.
 
-**Answers are slow.** Use `haiku`, keep effort `low`, keep the house notes short
+**Answers are slow.** Use `haiku`, keep effort `low`, keep the instructions short
 and leave **Prefer handling commands locally** on.
 
 

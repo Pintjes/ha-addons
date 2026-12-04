@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo.png" alt="Voice Agent Bridge" width="300">
+  <img src="logo.png" alt="Domaestro" width="300">
 </p>
 
 <p align="center">
@@ -11,13 +11,14 @@
   <a href="https://github.com/Pintjes/ha-addons/blob/main/voice_agent_bridge/LICENSE"><img src="https://img.shields.io/badge/license-proprietary-lightgrey" alt="License: proprietary"></a>
 </p>
 
-> **Beta.** Voice Agent Bridge has been tested on one installation only. It relies
+> **Beta.** Domaestro has been tested on one installation only. It relies
 > on the Claude Code agent: a change on Anthropic's side can break it without
 > notice.
 
-**Voice Agent Bridge lets you talk to Claude from any Assist voice satellite**
+**Domaestro lets you talk to Claude from any Assist voice satellite**
 (Home Assistant Voice, ESPHome, the companion app): say the wake word, Claude
-answers out loud and runs your home.
+answers out loud and runs your home. Formerly **Voice Agent Bridge**: same app,
+same settings.
 
 ## Why this app
 
@@ -38,7 +39,7 @@ intents first and do not reach Claude.
 A **Claude** panel in the sidebar shows every conversation, whatever the source
 (a satellite and its room, the panel, Assist in the app), Claude on the left, you
 on the right. Type or tap the microphone to talk from there, and edit the
-**house notes** that tell Claude your rooms, words and rules. The log shows the
+**instructions** that tell Claude your rooms, words and rules. The log shows the
 time, cost and tokens of each request.
 
 ## Also
@@ -46,6 +47,8 @@ time, cost and tokens of each request.
 - Memory: say *"remember that…"* and Claude keeps the fact for later conversations;
   ask *"what did we talk about yesterday?"* and it searches the history. Every saved
   fact is shown, and can be forgotten, in the panel.
+- Speak first (off by default): your automations can make Claude speak on a
+  satellite when something happens, with quiet hours and a limit per hour.
 - Streamed answers: the satellite starts speaking right away.
 - Safety: no shell or file tools for Claude, read-only option, budget per request,
   and no unlocking, opening or disarming without your explicit "yes".
@@ -66,5 +69,5 @@ Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addon
 
 Claude Code, downloaded when the image is built, is Anthropic software under
 Anthropic's terms. The agent's answers and actions come with no guarantee: do not
-use it for safety, alarm or access control. Voice Agent Bridge is not affiliated
+use it for safety, alarm or access control. Domaestro is not affiliated
 with or endorsed by Anthropic; Claude is a trademark of Anthropic, PBC.

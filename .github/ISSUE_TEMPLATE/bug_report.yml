@@ -12,7 +12,7 @@ body:
       options:
         - Mesh Guardian
         - Thread Anchor
-        - Voice Agent Bridge
+        - Domaestro (formerly Voice Agent Bridge)
         - Side Door
         - USB/IP Link
     validations:
