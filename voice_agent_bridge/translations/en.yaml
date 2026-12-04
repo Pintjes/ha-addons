@@ -51,13 +51,13 @@ configuration:
     name: Memory
     description: Claude remembers what you ask it to remember ("remember that…"), forgets it on request and can search earlier conversations. Saved facts are shown and deleted in the panel. When off, the memory is not used but nothing is deleted.
   spontaneous_speech:
-    name: Speak first (proactive)
-    description: "Off by default. When on, an automation can make Claude speak on a satellite: conversation.process with the app's agent and a text that starts with [HAL] (see the Documentation tab). When off, these requests are ignored: no call to Claude, nothing said. The state shows in binary_sensor.voice_agent_bridge_hal."
+    name: Domaestro speaks first
+    description: "Off by default. When on, an automation can make Claude speak on a satellite: conversation.process with the app's agent and a text that starts with [Domaestro] (the older [HAL] still works; see the Documentation tab). When off, these requests are ignored: no call to Claude, nothing said. The state shows in binary_sensor.voice_agent_bridge_hal."
   spontaneous_quiet_hours:
-    name: Speak first – quiet hours
+    name: Domaestro speaks first – quiet hours
     description: Time range without spontaneous speech, for example 22:00-07:00. Empty = none.
   spontaneous_max_per_hour:
-    name: Speak first – maximum per hour
+    name: Domaestro speaks first – maximum per hour
     description: Maximum number of spontaneous speeches per hour. 0 = no limit.
   history_days:
     name: History (days)

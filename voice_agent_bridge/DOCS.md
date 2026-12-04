@@ -15,7 +15,7 @@ controls your home, like a smart speaker.
 - [Connect it to Assist](#connect-it-to-assist)
 - [Instructions](#instructions)
 - [Memory](#memory)
-- [Speak first](#speak-first)
+- [Domaestro speaks first](#domaestro-speaks-first)
 - [Conversation history](#conversation-history)
 - [Configuration](#configuration)
 - [Cost and speed](#cost-and-speed)
@@ -154,14 +154,14 @@ backups. The app log only says that a fact was added or deleted, never its text.
 With **Memory** off, Claude no longer reads or saves facts, but nothing is
 deleted: turn it on again and they come back.
 
-## Speak first
+## Domaestro speaks first
 
-With **Speak first** on (off by default), Claude can speak without being asked,
+With **Domaestro speaks first** on (off by default), Claude can speak without being asked,
 when an automation of yours reports an event: *"The garage door has been open
 for 20 minutes. Shall I close it?"*
 
 The automation calls `conversation.process` on the Claude agent with a text that
-starts with `[HAL]`:
+starts with `[Domaestro]` (the older `[HAL]` still works):
 
 ```yaml
 alias: Garage door left open
@@ -174,7 +174,7 @@ actions:
   - action: conversation.process
     data:
       agent_id: conversation.extended_openai_conversation  # your Claude agent
-      text: "[HAL] The garage door has been open for 20 minutes"
+      text: "[Domaestro] The garage door has been open for 20 minutes"
 ```
 
 - Claude turns the event into one or two spoken sentences. In this request it
@@ -184,13 +184,14 @@ actions:
   listens: your answer ("yes") goes to Claude, which knows what it just said.
   Otherwise it is only announced.
 - With one satellite the app finds it. With several, name one or more:
-  `[HAL satellite=assist_satellite.kitchen,assist_satellite.office] …`.
+  `[Domaestro satellite=assist_satellite.kitchen,assist_satellite.office] …`.
 - **Quiet hours** (`22:00-07:00` by default, empty for none) and **Maximum per
   hour** (1 by default, 0 for no limit) are checked before Claude is called: an
   event outside them costs nothing. A request that fails is not counted.
-- With **Speak first** off, a `[HAL]` request is ignored: no call to Claude,
+- With **Domaestro speaks first** off, such a request is ignored: no call to Claude,
   nothing said, one line in the app log.
-- `binary_sensor.voice_agent_bridge_hal` shows whether the option is on, for a
+- `binary_sensor.voice_agent_bridge_hal` (its id keeps the old name, so your
+  automations keep working) shows whether the option is on, for a
   dashboard or an automation condition. The app writes it at start and every
   10 minutes.
 
@@ -255,9 +256,9 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 | Instructions file | | Path in the Home Assistant config folder (File editor). |
 | Logbook | on | Write each exchange in the Home Assistant logbook. |
 | Memory | on | Claude remembers what you ask it to remember and can search earlier conversations (see [Memory](#memory)). |
-| Speak first (proactive) | off | Automations can make Claude speak on a satellite (see [Speak first](#speak-first)). |
-| Speak first – quiet hours | `22:00-07:00` | No spontaneous speech in this range (empty = none). |
-| Speak first – maximum per hour | 1 | Spontaneous speeches per hour (0 = no limit). |
+| Domaestro speaks first | off | Automations can make Claude speak on a satellite (see [Domaestro speaks first](#domaestro-speaks-first)). |
+| Domaestro speaks first – quiet hours | `22:00-07:00` | No spontaneous speech in this range (empty = none). |
+| Domaestro speaks first – maximum per hour | 1 | Spontaneous speeches per hour (0 = no limit). |
 | History (days) | 90 | How long conversations stay in the panel. |
 | Recent exchanges | 20 | Last exchanges of every channel given to Claude with each request (0 = off). |
 | Recent exchanges (hours) | 24 | Only exchanges from the last hours. |
@@ -291,7 +292,9 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
   tools, the memory tools and, if enabled, web search. The memory tools are
   served by the app itself and answer only the local Claude Code.
 - When Claude speaks first, it only gets the Home Assistant tools that read: it
-  cannot change anything until you answer.
+  cannot change anything until you answer. It also reaches the Home Assistant
+  tools through their read-only address, where they refuse any change too: two
+  locks, kept by two different programs.
 
 ## FAQ and troubleshooting
 

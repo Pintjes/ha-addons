@@ -51,13 +51,13 @@ configuration:
     name: Mémoire
     description: Claude retient ce que tu lui demandes de retenir (« retiens que… »), l'oublie à la demande et peut chercher dans les conversations passées. Les faits retenus se voient et s'effacent dans le panneau. Désactivée, la mémoire n'est plus utilisée mais rien n'est effacé.
   spontaneous_speech:
-    name: HAL parle en premier
-    description: "Désactivé par défaut. Activé, une automatisation peut faire parler Claude sur un satellite : conversation.process avec l'agent de l'app et un texte qui commence par [HAL] (voir l'onglet Documentation). Désactivé, ces demandes sont ignorées : aucun appel à Claude, rien n'est dit. L'état se voit dans binary_sensor.voice_agent_bridge_hal."
+    name: Domaestro parle en premier
+    description: "Désactivé par défaut. Activé, une automatisation peut faire parler Claude sur un satellite : conversation.process avec l'agent de l'app et un texte qui commence par [Domaestro] (l'ancien [HAL] marche toujours ; voir l'onglet Documentation). Désactivé, ces demandes sont ignorées : aucun appel à Claude, rien n'est dit. L'état se voit dans binary_sensor.voice_agent_bridge_hal."
   spontaneous_quiet_hours:
-    name: HAL parle en premier – heures calmes
+    name: Domaestro parle en premier – heures calmes
     description: Plage sans prise de parole spontanée, par exemple 22:00-07:00. Vide = aucune.
   spontaneous_max_per_hour:
-    name: HAL parle en premier – maximum par heure
+    name: Domaestro parle en premier – maximum par heure
     description: Nombre maximum de prises de parole spontanées par heure. 0 = pas de limite.
   history_days:
     name: Historique (jours)

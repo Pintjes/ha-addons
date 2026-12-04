@@ -4,6 +4,25 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-04
+
+### Security
+
+- **Domaestro speaks first: a second lock.** When Claude speaks first, it now
+  reaches the Home Assistant tools through ha-mcp's read-only address, where
+  ha-mcp itself refuses any change. The closed list of reading tools stays: two
+  locks, kept by two different programs. Normal requests are unchanged.
+
+### Changed
+
+- **"HAL" and "Speak first" are now "Domaestro speaks first"** (in French
+  « Domaestro parle en premier »): option names, panel, documentation and the
+  messages of the app.
+- The marker is now `[Domaestro]`. **`[HAL]` still works**, so existing
+  automations need no change. The logbook shows `[Domaestro]`.
+- `binary_sensor.voice_agent_bridge_hal` keeps its id; only its displayed name
+  changes, to "Domaestro speaks first".
+
 ## [1.4.0] - 2026-12-04
 
 ### Changed

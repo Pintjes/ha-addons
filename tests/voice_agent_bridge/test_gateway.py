@@ -536,6 +536,11 @@ class SpeakFirstTests(unittest.TestCase):
 
     def test_parse_marker(self):
         self.assertEqual(gateway.parse_hal("[HAL] La porte est ouverte"), ("La porte est ouverte", []))
+        self.assertEqual(gateway.parse_hal("[Domaestro] La porte est ouverte"), ("La porte est ouverte", []))
+        self.assertEqual(gateway.parse_hal("[domaestro satellite=assist_satellite.office] x"),
+                         ("x", ["assist_satellite.office"]))
+        self.assertIsNone(gateway.parse_hal("[Domaestros] x"))
+        self.assertEqual(gateway.HAL_SENSOR, "binary_sensor.voice_agent_bridge_hal")  # kept for automations
         self.assertEqual(gateway.parse_hal("  [hal satellite=assist_satellite.office,assist_satellite.kitchen] x"),
                          ("x", ["assist_satellite.office", "assist_satellite.kitchen"]))
         with self.assertLogs("voice_agent_bridge", level="WARNING"):
@@ -695,6 +700,36 @@ class OutwardTests(unittest.TestCase):
         gateway.run_claude("p", None, Path("mcp.json"), lambda _: None, runner=runner, read_only=True)
         gateway.run_claude("p", None, Path("mcp.json"), lambda _: None, runner=runner)
         self.assertEqual(seen, [True, False])
+
+    @staticmethod
+    def config_of(cmd):
+        return Path(cmd[cmd.index("--mcp-config") + 1])
+
+    def test_read_only_request_uses_the_readonly_address(self):
+        url = "http://127.0.0.1:9583/mcp-secret"
+        path = gateway.write_mcp_config(url)
+        normal = json.loads(path.read_text())["mcpServers"]
+        self.assertEqual(normal["homeassistant"]["url"], url)
+        # A normal request keeps the normal address
+        self.assertEqual(self.config_of(gateway.claude_command("p", None, path)), path)
+        # Speak first: the same server and secret path, plus /readonly; nothing else changes
+        cmd = gateway.claude_command("p", None, path, read_only=True)
+        read_path = self.config_of(cmd)
+        self.assertNotEqual(read_path, path)
+        read = json.loads(read_path.read_text())["mcpServers"]
+        self.assertEqual(read["homeassistant"], {"type": "http", "url": url + "/readonly"})
+        self.assertEqual(read["memory"], normal["memory"])
+        self.assertEqual(json.loads(gateway.write_mcp_config(url + "/").read_text())["mcpServers"]
+                         ["homeassistant"]["url"], url + "/")
+        self.assertEqual(json.loads(read_path.read_text())["mcpServers"]["homeassistant"]["url"],
+                         url + "/readonly")
+        # The closed list of tools stays, on top of the /readonly address
+        self.assertNotIn("mcp__homeassistant", self.allowed(cmd))
+
+    def test_no_home_assistant_no_readonly_server(self):
+        path = gateway.write_mcp_config(None)
+        read = json.loads(path.with_name(gateway.READ_MCP_CONFIG).read_text())["mcpServers"]
+        self.assertNotIn("homeassistant", read)
 
     def test_one_place_writes_to_home_assistant(self):
         source = (ADDON / "gateway.py").read_text(encoding="utf-8")

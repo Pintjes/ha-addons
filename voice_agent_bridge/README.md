@@ -47,8 +47,8 @@ time, cost and tokens of each request.
 - Memory: say *"remember that…"* and Claude keeps the fact for later conversations;
   ask *"what did we talk about yesterday?"* and it searches the history. Every saved
   fact is shown, and can be forgotten, in the panel.
-- Speak first (off by default): your automations can make Claude speak on a
-  satellite when something happens, with quiet hours and a limit per hour.
+- Domaestro speaks first (off by default): your automations can make Claude speak
+  on a satellite when something happens, with quiet hours and a limit per hour.
 - Streamed answers: the satellite starts speaking right away.
 - Safety: no shell or file tools for Claude, read-only option, budget per request,
   and no unlocking, opening or disarming without your explicit "yes".

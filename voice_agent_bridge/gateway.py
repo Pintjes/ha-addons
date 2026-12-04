@@ -111,6 +111,9 @@ def memory_enabled() -> bool:
     return bool(OPTIONS.get("memory", True))
 
 
+READ_MCP_CONFIG = "mcp-read.json"
+
+
 def write_mcp_config(url: str | None) -> Path:
     servers = {}
     if url:
@@ -120,6 +123,12 @@ def write_mcp_config(url: str | None) -> Path:
         servers["memory"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{MEMORY_PATH}"}
     path = DATA_DIR / "mcp.json"
     path.write_text(json.dumps({"mcpServers": servers}))
+    # Speak first gets the same ha-mcp server through its /readonly address, where ha-mcp itself
+    # refuses every write: a second lock, kept by ha-mcp, besides the closed list of tools.
+    read_servers = dict(servers)
+    if url:
+        read_servers["homeassistant"] = {"type": "http", "url": url.rstrip("/") + "/readonly"}
+    path.with_name(READ_MCP_CONFIG).write_text(json.dumps({"mcpServers": read_servers}))
     return path
 
 
@@ -387,6 +396,8 @@ def claude_command(prompt: str, resume: str | None, mcp_config: Path,
         memory_tools = (["mcp__memory__list_memories", "mcp__memory__search_history"] if read_only
                         else ["mcp__memory"])
     allowed = outward("agent", "read" if read_only else "write") + memory_tools + builtin
+    if read_only:
+        mcp_config = mcp_config.with_name(READ_MCP_CONFIG)  # ha-mcp's /readonly address
     cmd = [
         CLAUDE_BIN, "-p", prompt,
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
@@ -739,7 +750,8 @@ def outward(kind: str, target: str, body: dict | None = None, timeout: float = 1
 
     - kind "agent": the Home Assistant tools Claude gets for one request, read by
       claude_command(). Claude's actions reach Home Assistant only through these ha-mcp tools.
-      target "write": every tool; target "read": only the tools that read.
+      target "write": every tool; target "read": only the tools that read, and claude_command()
+      then reaches ha-mcp through its /readonly address, where ha-mcp refuses writes too.
     - kind "ha": a write of the app itself to the Home Assistant API (logbook, satellites, the
       Speak first sensor). target is the API path, body the JSON. Returns None when it
       worked, else the error.
@@ -797,13 +809,15 @@ def write_logbook(question: str, answer: str):
 # --------------------------------------------------------------------------
 #
 # The automation calls conversation.process on this app's agent with a text that starts with
-# the marker, e.g. "[HAL] The garage door has been open for 20 minutes" or
-# "[HAL satellite=assist_satellite.kitchen] ...". With the option off nothing happens: no call
-# to Claude, nothing said.
+# the marker, e.g. "[Domaestro] The garage door has been open for 20 minutes" or
+# "[Domaestro satellite=assist_satellite.kitchen] ...". The older marker [HAL] still works, so
+# existing automations keep working. With the option off nothing happens: no call to Claude,
+# nothing said.
 
-HAL_MARKER = re.compile(r"^\s*\[HAL(?P<args>(?:\s[^\]]*)?)\]\s*(?P<event>.*)$", re.S | re.I)
+HAL_MARKER = re.compile(r"^\s*\[(?:Domaestro|HAL)(?P<args>(?:\s[^\]]*)?)\]\s*(?P<event>.*)$",
+                        re.S | re.I)
 SATELLITE_ID = re.compile(r"^assist_satellite\.[a-z0-9_]+$")
-HAL_SENSOR = "binary_sensor.voice_agent_bridge_hal"
+HAL_SENSOR = "binary_sensor.voice_agent_bridge_hal"  # entity id kept: automations may use it
 QUIET_HOURS = re.compile(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$")
 
 
@@ -812,7 +826,7 @@ def spontaneous_enabled() -> bool:
 
 
 def parse_hal(text: str):
-    """(event, satellites) when the text starts with the [HAL] marker, else None."""
+    """(event, satellites) when the text starts with the [Domaestro] (or [HAL]) marker, else None."""
     m = HAL_MARKER.match(text or "")
     if not m:
         return None
@@ -825,7 +839,7 @@ def parse_hal(text: str):
                 if SATELLITE_ID.match(sat):
                     satellites.append(sat)
                 elif sat:
-                    log.warning("Speak first: %r is not a satellite entity id: ignored", sat[:80])
+                    log.warning("Speaks first: %r is not a satellite entity id: ignored", sat[:80])
     return m.group("event").strip(), satellites
 
 
@@ -835,7 +849,7 @@ def in_quiet_hours(now: datetime) -> bool:
         return False
     m = QUIET_HOURS.match(spec)
     if not m or int(m[1]) > 23 or int(m[3]) > 23 or int(m[2]) > 59 or int(m[4]) > 59:
-        log.warning("Speak first: quiet hours %r not understood (expected 22:00-07:00): ignored", spec)
+        log.warning("Speaks first: quiet hours %r not understood (expected 22:00-07:00): ignored", spec)
         return False
     start, end = int(m[1]) * 60 + int(m[2]), int(m[3]) * 60 + int(m[4])
     minute = now.hour * 60 + now.minute
@@ -908,7 +922,7 @@ def speak_everywhere(satellites: list[str], text: str, event: str, taken_at: flo
     for sat in satellites:
         error = speak_on(sat, text, event)
         if error:
-            log.warning("Speak first: could not speak on %s: %s", sat, error)
+            log.warning("Speaks first: could not speak on %s: %s", sat, error)
         else:
             spoken += 1
     if not spoken:
@@ -917,37 +931,37 @@ def speak_everywhere(satellites: list[str], text: str, event: str, taken_at: flo
 
 def handle_hal(event: str, satellites: list[str], ha_context: str, mcp_config: Path,
                speak=None) -> str:
-    """A [HAL] request from an automation. Return the text answered to the automation."""
+    """A [Domaestro] request from an automation. Return the text answered to the automation."""
     if not spontaneous_enabled():
-        log.info("Speak first is off: ignored (%s)", _clip(event, 80))
+        log.info("Speaks first is off: ignored (%s)", _clip(event, 80))
         return T["hal_off"]
     if not event:
         return T["hal_skipped"].format(reason=T["hal_reason_empty"])
     now = time.time()
     if in_quiet_hours(datetime.now()):
-        log.info("Speak first: quiet hours, nothing said (%s)", _clip(event, 80))
+        log.info("Speaks first: quiet hours, nothing said (%s)", _clip(event, 80))
         return T["hal_skipped"].format(reason=T["hal_reason_quiet"])
     if not satellites:
         found = find_satellites()
         if len(found) != 1:
-            log.warning("Speak first: %d satellites found, name one with [HAL satellite=...]", len(found))
+            log.warning("Speaks first: %d satellites found, name one with [Domaestro satellite=...]", len(found))
             return T["hal_skipped"].format(reason=T["hal_reason_satellite"])
         satellites = found
     if not SPEAK_LIMIT.take(now):
-        log.info("Speak first: limit per hour reached, nothing said (%s)", _clip(event, 80))
+        log.info("Speaks first: limit per hour reached, nothing said (%s)", _clip(event, 80))
         return T["hal_skipped"].format(reason=T["hal_reason_limit"])
-    log.info("Speak first: %s", _clip(event, 120))
+    log.info("Speaks first: %s", _clip(event, 120))
     status: dict = {}
     text, _session = run_claude(build_prompt(T["hal_request"].format(event=event), ha_context, []),
                                 None, mcp_config, lambda piece: None, status=status, read_only=True)
     text = " ".join(text.split())[:600]
     if status.get("failed") or not text:
         SPEAK_LIMIT.give_back(now)
-        log.warning("Speak first: Claude gave no sentence, nothing said")
+        log.warning("Speaks first: Claude gave no sentence, nothing said")
         return T["hal_skipped"].format(reason=T["hal_reason_failed"])
-    log.info("Speak first, said on %s: %s", ", ".join(satellites), text[:300])
+    log.info("Speaks first, said on %s: %s", ", ".join(satellites), text[:300])
     HISTORY.add("hal-" + secrets.token_hex(6), "hal", "", event, text)
-    threading.Thread(target=write_logbook, args=("[HAL] " + event, text), daemon=True).start()
+    threading.Thread(target=write_logbook, args=("[Domaestro] " + event, text), daemon=True).start()
     # The satellite call can last until the end of the spoken exchange: do not keep the automation waiting
     threading.Thread(target=speak or speak_everywhere, args=(satellites, text, event, now),
                      daemon=True).start()
@@ -1213,7 +1227,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 text = handle_hal(hal[0], hal[1], ha_context, self.mcp_config)
             except Exception:  # noqa: BLE001 - always answer the automation
-                log.exception("Speak first failure")
+                log.exception("Speaks first failure")
                 text = T["hal_skipped"].format(reason=T["hal_reason_failed"])
             self._send_text(body, text)
             return
@@ -1305,7 +1319,7 @@ def main():
         log.info("Memory: on, %d saved fact(s)", len(MEMORY.all()))
     else:
         log.info("Memory: off (saved facts are kept but not used)")
-    log.info("Speak first: %s", "on" if spontaneous_enabled() else "off")
+    log.info("Speaks first: %s", "on" if spontaneous_enabled() else "off")
     threading.Thread(target=keep_hal_state, daemon=True).start()
     ensure_house_notes()
     Handler.mcp_config = write_mcp_config(start_ha_mcp())
