@@ -272,6 +272,10 @@ FR = {
     "Home Assistant Matter fabric detected: {fabric}": "Fabric Matter de Home Assistant détectée : {fabric}",
     'Matter fabric not found: every node followed': 'Fabric Matter introuvable : toutes les nodes suivies',
     "Cannot write the event log: {err}": "Écriture du journal des événements impossible : {err}",
+    "Border router {name}: announcement {old} replaced by {new} (same device, shared address {addr})":
+        "Border router {name} : annonce {old} remplacée par {new} (même appareil, adresse commune {addr})",
+    "Border router {name}: announcement {new} is not the one of {old}, shown on its own again":
+        "Border router {name} : l'annonce {new} n'est pas celle de {old}, de nouveau affichée à part",
     "Border router renamed: \"{before}\" → \"{after}\"": "Border router renommé : « {before} » → « {after} »",
     "Border router {name} appeared ({role})": "Border router {name} apparu ({role})",
     "role": "rôle",

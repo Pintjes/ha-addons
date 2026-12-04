@@ -2,6 +2,7 @@
 cannot be imported here: zeroconf and paho are missing). Made-up values only (documentation
 address ranges)."""
 import ast
+import ipaddress
 import logging
 import sys
 
@@ -9,17 +10,21 @@ src = open(sys.argv[1] + "/watcher.py", encoding="utf-8").read()
 tree = ast.parse(src)
 cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and any(
     isinstance(m, ast.FunctionDef) and m.name == "_br_twin" for m in n.body))
-want = ("_br_addrs", "_br_twin", "_br_replaced", "_br_take_over", "_br_fold_stale")
+want = ("_br_addrs", "_br_iids", "_br_distinct", "_br_twin", "_br_replaced", "_br_merged", "_br_take_over",
+        "_br_fold_stale")
 body = [m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name in want]
 assert len(body) == len(want), [m.name for m in body]
 mod = ast.Module(body=[ast.ClassDef(name="W", bases=[], keywords=[], body=body, decorator_list=[])], type_ignores=[])
-ns = {"LOG": logging.getLogger("x")}
+ns = {"LOG": logging.getLogger("x"), "ipaddress": ipaddress, "t": lambda text, **kw: text.format(**kw)}
 exec(compile(ast.fix_missing_locations(mod), "watcher_extract", "exec"), ns)
 
 
 class W(ns["W"]):
     def __init__(self):
-        self.br, self.br_names, self.cleared, self.saves = {}, {}, [], 0
+        self.br, self.br_names, self.cleared, self.saves, self.events = {}, {}, [], 0, []
+
+    def emit(self, kind, text, **data):
+        self.events.append((kind, text, data))
 
     def _save_br_names(self):
         self.saves += 1
@@ -69,4 +74,73 @@ assert w.br["new"]["label"] == "Router A" and not w._br_fold_stale()
 w = W()
 w.br = {"a": dict(ROUTER_A), "b2": dict(ROUTER_A)}
 assert not w._br_fold_stale() and len(w.br) == 2
+
+# --- three distinct speakers (same network, same vendor and model): an address in common is not enough
+# Hardware-based (EUI-64) interface ids tell the network cards apart; the IPv4 address of speaker A
+# (192.0.2.30) was given to speaker B later, A keeps it in memory.
+def speaker(inst, iid, ipv4, **kw):
+    return dict({"instance": inst, "ext_pan": "abcd", "vendor": "Vendor", "model": "Speaker", "online": True,
+                 "addrs": [ipv4, f"2001:db8:1::{iid}", "fe80::1"]}, **kw)
+
+
+A = speaker("Speaker #AAAA", "b623:a2ff:fe2f:4d34", "192.0.2.30", label="Speaker A")
+B = speaker("Speaker #BBBB", "b623:a2ff:fe2f:5a64", "192.0.2.30")          # same IPv4 as A, another card
+C = speaker("Speaker #CCCC", "b623:a2ff:fe2f:7b10", "192.0.2.31", label="Speaker C")
+w = W()
+w.br = {"a": dict(A), "c": dict(C)}
+w.br_names = {"a": {"name": "Speaker A", "detached": []}, "c": {"name": "Speaker C", "detached": []}}
+assert w._br_distinct(A, B) and not w._br_distinct(A, dict(A, instance="Speaker #A2"))
+assert w._br_twin("b", B) is None                       # before: "a" (taken for the same device)
+assert w._br_twin("b", dict(B, vendor="Other")) is None and w._br_twin("b", dict(B, model="Hub")) is None
+# a restart of A under a new key (same card, same IPv4, other instance name): still the same device
+assert w._br_twin("a2", dict(A, instance="Speaker #A2")) == "a"
+w._br_take_over("a", "a2", dict(A, instance="Speaker #A2"))
+kind, text, data = w.events[-1]
+assert kind == "br_merged" and "Speaker #AAAA" in text and "Speaker #A2" in text and "192.0.2.30" in text
+assert data["shared"] == ["192.0.2.30", "2001:db8:1::b623:a2ff:fe2f:4d34"]
+
+# keys merged by mistake by an earlier version: B is listed in "replaces" of the entry of A and was
+# ignored; its announcement shows it is not A, so it is a border router of its own again, said once
+w = W()
+w.br = {"a": dict(A, online=True), "c": dict(C)}
+w.br_names = {"a": {"name": "Speaker A", "detached": [], "replaces": ["b", "old"]}, "c": {"name": "Speaker C", "detached": []}}
+assert not w._br_replaced("b", B) and w.br_names["a"]["replaces"] == ["old"]
+assert w.events[-1][0] == "br_split" and "Speaker #BBBB" in w.events[-1][1] and w.saves == 1
+assert w._br_twin("b", B) is None                       # so it is added as a new entry, not taken over again
+# the old announcement of A itself, still replaced: ignored
+assert w._br_replaced("old", dict(A, instance="Speaker #OLD"))
+# without the announcement (no way to tell): as before
+assert w._br_replaced("old") and not w._br_replaced("zzz", B)
+
+# an IPv4 address alone, taken over by another device (random interface ids, no hardware-based one): not the same
+E1 = {"instance": "E1", "ext_pan": "abcd", "online": True, "addrs": ["192.0.2.50", "2001:db8:1::1:2:3:4"]}
+E2 = {"instance": "E2", "ext_pan": "abcd", "addrs": ["192.0.2.50", "2001:db8:1::5:6:7:8"]}
+w = W()
+w.br = {"e1": dict(E1)}
+assert w._br_distinct(E1, E2) and w._br_twin("e2", E2) is None
+# the same card on another prefix (hardware-based id in common) is the same device; so is a shared IPv6 address
+assert not w._br_distinct(dict(A, addrs=["192.0.2.60", "2001:db8:9::b623:a2ff:fe2f:4d34"]), A)
+assert not w._br_distinct(E1, dict(E2, addrs=["192.0.2.61", "2001:db8:1::1:2:3:4"]))
+# an announcement with the IPv4 address only (nothing to contradict it) is still taken for the same device
+assert w._br_twin("e3", {"instance": "E3", "ext_pan": "abcd", "addrs": ["192.0.2.50"]}) == "e1"
+
+# an address shared by several entries online tells nothing (IPv4 only here)
+D1 = {"instance": "D1", "ext_pan": "abcd", "online": True, "addrs": ["192.0.2.40"]}
+D2 = {"instance": "D2", "ext_pan": "abcd", "online": True, "addrs": ["192.0.2.40"]}
+new = {"instance": "D3", "ext_pan": "abcd", "addrs": ["192.0.2.40"]}
+w = W()
+w.br = {"d1": dict(D1), "d2": dict(D2)}
+assert w._br_twin("d3", new) is None
+w.br["d2"]["online"] = False                            # only one online: that one
+assert w._br_twin("d3", new) == "d1"
+w.br["d1"]["online"] = False                            # two offline ones sharing it: nothing is guessed
+assert w._br_twin("d3", new) is None
+
+# an offline entry is not folded into an online one that is another device; a real duplicate is, and it is said
+w = W()
+w.br = {"a": dict(A, online=False), "b": dict(B)}
+w.br_names = {"a": {"name": "Speaker A", "detached": []}}
+assert not w._br_fold_stale() and set(w.br) == {"a", "b"} and not w.events
+w.br = {"a": dict(A, online=False), "a2": dict(A, instance="Speaker #A2")}
+assert w._br_fold_stale() and set(w.br) == {"a2"} and w.events[-1][0] == "br_merged"
 print("OK")

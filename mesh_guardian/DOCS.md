@@ -172,7 +172,7 @@ Every event is written to the app log, published on the MQTT topic
 | Event | Meaning |
 |---|---|
 | `startup`, `addon_stop` | monitoring ready (with the version and the state of the automatic recovery), app stopping (with the signal received) |
-| `br_appeared`, `br_back`, `br_offline`, `br_change`, `br_renamed`, `br_removed` | border router life (role, partition, prefix…); a role change is reported once it held 60s |
+| `br_appeared`, `br_back`, `br_offline`, `br_change`, `br_renamed`, `br_removed`, `br_merged`, `br_split` | border router life (role, partition, prefix…); a role change is reported once it held 60s |
 | `br_detach` | a border router left the network and came back within 30s (alone in its own partition): reported as a short detach of that border router, counted in its `detached_24h` and as a partition split for storms |
 | `leader_change`, `partition_change`, `omr_change`, `node_prefix_change` | network-wide changes — the usual cause of lost nodes; leader and partitions once the new state held 30s |
 | `matter_offline`, `matter_back`, `matter_appeared` | Matter node missing from / back in mDNS (not reported for a battery node still available in Home Assistant) |

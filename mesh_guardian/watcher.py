@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.40.21"
+VERSION = "2.40.22"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -146,7 +146,7 @@ STYLE = {  # event kind -> (icon, color)
     "stale_prefix": ("🧭", "yellow"), "usb_link_lost": ("🔌", "red"), "usb_link_back": ("🔌", "green"),
     "omr_fixed_lost": ("🧭", "yellow"), "omr_fixed_back": ("🧭", "green"),
     "leader": ("👑", "cyan"), "partition": ("🧩", "cyan"), "omr": ("🧭", "cyan"), "prefix": ("🧭", "cyan"),
-    "br_change": ("🔁", "cyan"), "br_detach": ("🔁", "yellow"), "renamed": ("🏷️ ", "cyan"),
+    "br_merged": ("🔀", "cyan"), "br_split": ("🔀", "cyan"), "br_change": ("🔁", "cyan"), "br_detach": ("🔁", "yellow"), "renamed": ("🏷️ ", "cyan"),
     "radio_survey": ("📡", "blue"), "statistics": ("📊", "blue"), "startup": ("🚀", "blue"),
     "auto_recovery": ("🔧", "blue"), "name": ("🏷️ ", "blue"),
     "parent_change": ("🔀", "cyan"), "advice": ("💡", "yellow"),
@@ -816,12 +816,12 @@ class Watch:
             # border agent id and another instance name, while its old announcement stays on
             # the network until it expires: same addresses, same network, so the same device.
             # The new announcement takes the entry over; the old one is then ignored.
-            if self._br_replaced(key):
+            if self._br_replaced(key, new):
                 return
             if key not in self.br:
                 twin = self._br_twin(key, new)
                 if twin:
-                    self._br_take_over(twin, key)
+                    self._br_take_over(twin, key, new)
             old = self.br.get(key)
             now = time.time()
             if old is None:
@@ -899,24 +899,78 @@ class Watch:
         """Addresses that tell a device (link-local ones are the same on every network)."""
         return {a for a in b.get("addrs") or [] if not str(a).lower().startswith("fe80")}
 
+    def _br_iids(self, b):
+        """Interface ids built from a hardware address (EUI-64: "ff:fe" in the middle) of the global
+        IPv6 addresses of a border router: they belong to one network card, whatever IPv4 address it
+        is given."""
+        out = set()
+        for a in self._br_addrs(b):
+            if ":" not in str(a):
+                continue
+            try:
+                iid = ipaddress.IPv6Address(str(a)).packed[8:]
+            except ValueError:
+                continue
+            if iid[3:5] == b"\xff\xfe":
+                out.add(iid)
+        return out
+
+    def _br_distinct(self, a, b):
+        """True when two announcements cannot be one device: another vendor or model, or global IPv6
+        addresses on both sides with no proof of one device: no address in common and no hardware-based
+        interface id in common. An IPv4 address alone proves nothing (a router may give it to another
+        device while the old entry keeps it in memory)."""
+        for field in ("vendor", "model"):
+            if a.get(field) and b.get(field) and a[field] != b[field]:
+                return True
+        v6a = {x for x in self._br_addrs(a) if ":" in str(x)}
+        v6b = {x for x in self._br_addrs(b) if ":" in str(x)}
+        return bool(v6a and v6b and not v6a & v6b and not self._br_iids(a) & self._br_iids(b))
+
     def _br_twin(self, key, new):
-        """Key of the entry that is the same device as this announcement (lock held)."""
+        """Key of the entry that is the same device as this announcement (lock held): same Thread
+        network, an address in common (not link-local), nothing that tells two devices apart, and
+        only one such entry online (an address shared by several tells nothing)."""
         addrs = self._br_addrs(new)
         if not addrs:
             return None
-        for other, b in self.br.items():
-            if other != key and b.get("ext_pan") == new.get("ext_pan") and self._br_addrs(b) & addrs:
-                return other
-        return None
+        found = [other for other, b in self.br.items()
+                 if other != key and b.get("ext_pan") == new.get("ext_pan") and self._br_addrs(b) & addrs
+                 and not self._br_distinct(b, new)]
+        live = [other for other in found if self.br[other].get("online")]
+        pool = live or found
+        return pool[0] if len(pool) == 1 else None
 
-    def _br_replaced(self, key):
+    def _br_replaced(self, key, new=None):
         """True for the key of an old announcement whose device announces itself under another
-        key, as long as that one is online (lock held)."""
-        return any(key in (saved.get("replaces") or []) and (self.br.get(k) or {}).get("online")
-                   for k, saved in self.br_names.items())
+        key, as long as that one is online (lock held). An announcement that cannot be that device
+        (see _br_distinct) is not ignored: an earlier version merged it by mistake, it leaves
+        "replaces" and is a border router of its own again."""
+        for k, saved in self.br_names.items():
+            if key not in (saved.get("replaces") or []) or not (self.br.get(k) or {}).get("online"):
+                continue
+            if new is not None and self._br_distinct(self.br[k], new):
+                saved["replaces"] = [r for r in saved["replaces"] if r != key]
+                self._save_br_names()
+                self.emit("br_split", t("Border router {name}: announcement {new} is not the one of {old}, shown on its own again",
+                                        name=self.br_label(self.br[k]), new=new.get("instance") or key[:8],
+                                        old=self.br[k].get("instance") or k[:8]),
+                          br=self.br_label(self.br[k]), new=new.get("instance"), old=self.br[k].get("instance"))
+                continue
+            return True
+        return False
 
-    def _br_take_over(self, old_key, key):
-        """The entry of old_key goes on under key: its name and its history follow (lock held)."""
+    def _br_merged(self, old, new, shared):
+        """Says (journal and event) that two announcements were taken for one border router."""
+        self.emit("br_merged", t("Border router {name}: announcement {old} replaced by {new} (same device, shared address {addr})",
+                                 name=self.br_label(new), old=old.get("instance") or "?", new=new.get("instance") or "?",
+                                 addr=", ".join(sorted(shared)[:2])),
+                  br=self.br_label(new), old=old.get("instance"), new=new.get("instance"), shared=sorted(shared))
+
+    def _br_take_over(self, old_key, key, new=None):
+        """The entry of old_key goes on under key: its name and its history follow (lock held).
+        new: the announcement of key, to tell what was shared."""
+        old = dict(self.br[old_key])
         self.br[key] = self.br.pop(old_key)
         saved = self.br_names.pop(old_key, None) or {"name": None, "detached": []}
         gone = self.br_names.pop(key, None) or {}
@@ -925,6 +979,9 @@ class Watch:
         self._save_br_names()
         self._clear_br_entity(old_key)
         LOG.debug("border router %s announces itself anew: %s -> %s", self.br_label(self.br[key]), old_key[:8], key[:8])
+        if new is not None:
+            self._br_merged(old, dict(self.br[key], **{k: v for k, v in new.items() if k in ("instance", "addrs")}),
+                            self._br_addrs(old) & self._br_addrs(new))
 
     def _br_fold_stale(self):
         """An entry that went offline while another one, online, has its addresses on the same
@@ -944,6 +1001,7 @@ class Watch:
                 self.br[twin]["label"] = gone["name"]
             kept["detached"] = sorted(set(kept.get("detached") or []) | set(gone.get("detached") or []))
             kept["replaces"] = sorted((set(kept.get("replaces") or []) | set(gone.get("replaces") or []) | {key}) - {twin})[-6:]
+            self._br_merged(b, self.br[twin], self._br_addrs(b) & self._br_addrs(self.br[twin]))
             self._drop_br(key)
             done = True
         return done

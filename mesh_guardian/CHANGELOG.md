@@ -4,6 +4,14 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.22] - 2026-12-04
+
+### Fixed
+
+- **Two border routers are no longer taken for one because they share an address.** The app merged two announcements as one device as soon as they were on the same Thread network and had one address in common, the IPv4 address included. If a router gave that address to another device while the old entry kept it in memory, the second device could take the first one's card, and the old announcement was then ignored for as long as the new one was online: a border router could vanish from the list without a trace. Two announcements are now merged only if nothing tells the devices apart: same vendor and model, and, when both carry global IPv6 addresses, an address or a hardware-based interface id (one network card) in common. An IPv4 address alone no longer proves it, and neither does an address shared by several border routers at once.
+- **Border routers merged this way by an earlier version come back by themselves.** When the announcement of an ignored key shows it is not the device that replaced it, it is shown on its own again, with a line in the journal. Nothing to do: it happens at the next announcement, or at the start of the app.
+- **Every merge is now said.** The journal and the event `br_merged` give the two announcements and the address they share (`br_split` when a merge is undone).
+
 ## [2.40.21] - 2026-11-30
 
 ### Changed
