@@ -16,6 +16,7 @@ controls your home, like a smart speaker.
 - [Instructions](#instructions)
 - [Memory](#memory)
 - [Domaestro speaks first](#domaestro-speaks-first)
+- [Configuration files](#configuration-files)
 - [Conversation history](#conversation-history)
 - [Configuration](#configuration)
 - [Cost and speed](#cost-and-speed)
@@ -123,8 +124,9 @@ button (Ctrl+S saves).
 
 Prefer the File editor? Set **Instructions file** to a path in your Home
 Assistant configuration folder, for example `claude_notes.md`. The app maps
-the Home Assistant configuration folder only to read and save that one file;
-Claude itself has no file access.
+the Home Assistant configuration folder to read and save that one file. Claude
+itself cannot open files there, except the read-only configuration files of
+[Configuration files](#configuration-files) when you turn that option on.
 
 ## Memory
 
@@ -202,6 +204,43 @@ Each spontaneous speech appears in the panel (⚡) and in the logbook. An
 automation that calls the satellite directly (`assist_satellite.announce`…) does
 not go through the app: the option cannot stop it.
 
+## Configuration files
+
+With **Read configuration files** on (off by default), Claude can read your
+Home Assistant YAML files to diagnose a problem: *"Why does my garage
+automation not run?"*, *"Which template sensor gives the outside
+temperature?"*.
+
+- **Read only.** The app gives Claude two tools of its own, one that lists the
+  files and one that reads a file. Neither can write, rename or delete.
+- **A closed list.** `configuration.yaml`, `automations.yaml`, `scripts.yaml`,
+  `scenes.yaml`, `customize.yaml`, `groups.yaml`, `ui-lovelace.yaml`, the YAML
+  files under `packages/`, `blueprints/` and `esphome/`, and the files that
+  `configuration.yaml` includes (`!include`, `!include_dir_…`). Nothing else.
+- **Never read:** `secrets.yaml` (anywhere), `ip_bans.yaml`,
+  `known_devices.yaml`, hidden folders such as `.storage` or `.cloud`, files
+  outside the configuration folder, files over 1 MB.
+- **Never when Domaestro speaks first**: those requests do not get the tools.
+- **Values that look secret are masked** before they leave the app: keys such
+  as `password`, `api_key`, `token`, `key`, `psk`, keys ending in `_password`,
+  `_key`, `_psk`, `_token`, `_secret`, and long random-looking values. In
+  ESPHome files this covers the Wi-Fi and fallback access point passwords, the
+  API encryption key and the OTA password.
+- **Secrets in URLs are masked too**, wherever the URL is: the id after
+  `/hook/`, `/webhook/` or `/api/webhook/`, long random-looking path segments,
+  the value of query parameters such as `token`, `key`, `api_key`, `apikey`,
+  `access_token`, `secret`, `password`, `sig`, `signature`, `auth`, and a
+  `user:password@` in the address. A URL without a secret stays readable.
+  `!secret` references stay visible:
+  they only name the secret.
+- **The masking is not a guarantee.** A secret written under an unusual key, or
+  in a comment (outside a URL), can get through. Keep every secret in `secrets.yaml` and write
+  `!secret name` in your files: `secrets.yaml` is never read.
+- What Claude reads is sent to Anthropic, like the rest of the request. Each
+  read is written to the app log (file and lines, never the content).
+- Claude reads at most 400 lines per call and asks for the next part when it
+  needs it.
+
 ## Conversation history
 
 The app adds a **Claude** panel to the sidebar (tick **Show in sidebar** on
@@ -260,6 +299,7 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 | Instructions file | | Path in the Home Assistant config folder (File editor). |
 | Logbook | on | Write each exchange in the Home Assistant logbook. |
 | Memory | on | Claude remembers what you ask it to remember and can search earlier conversations (see [Memory](#memory)). |
+| Read configuration files | off | Claude can read a closed list of YAML files, read only, secrets masked (see [Configuration files](#configuration-files)). |
 | Domaestro speaks first | off | Automations can make Claude speak on a satellite (see [Domaestro speaks first](#domaestro-speaks-first)). |
 | Domaestro speaks first – quiet hours | `22:00-07:00` | No spontaneous speech in this range (empty = none). |
 | Domaestro speaks first – maximum per hour | 1 | Spontaneous speeches per hour (0 = no limit). |
@@ -292,9 +332,11 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
   Add your own rules in the instructions.
 - The endpoint is only reachable inside Home Assistant unless you map port 8791.
   If you map it, set a **Gateway key**.
-- Claude Code runs without shell, file or code tools: only the Home Assistant
-  tools, the memory tools and, if enabled, web search. The memory tools are
-  served by the app itself and answer only the local Claude Code.
+- Claude Code's own shell, file and code tools stay off: Claude only gets the
+  Home Assistant tools, the memory tools, if enabled the configuration file
+  tools (read only, closed list, `secrets.yaml` never), and if enabled web
+  search. The memory and configuration file tools are served by the app itself
+  and answer only the local Claude Code.
 - When Claude speaks first, it only gets the Home Assistant tools that read: it
   cannot change anything until you answer. It also reaches the Home Assistant
   tools through their read-only address, where they refuse any change too: two

@@ -4,6 +4,29 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-05
+
+### Added
+
+- **Read configuration files** option (in French « Lire les fichiers de
+  configuration »), off by default. When on, Claude can read your Home Assistant
+  YAML files to diagnose a problem, with two tools of the app itself: one lists
+  the files, one reads a file, 400 lines at a time. Read only: nothing is ever
+  written.
+  - A closed list: `configuration.yaml`, automations, scripts, scenes,
+    customize, groups, `ui-lovelace.yaml`, the YAML files under `packages/`,
+    `blueprints/` and `esphome/`, and the files `configuration.yaml` includes.
+  - Never read: `secrets.yaml`, `ip_bans.yaml`, `known_devices.yaml`, hidden
+    folders such as `.storage`, files outside the configuration folder, files
+    over 1 MB. Never when Domaestro speaks first.
+  - Values that look secret are masked (passwords, keys, tokens, ESPHome Wi-Fi,
+    API and OTA secrets, long random-looking values), and so are secrets in URLs
+    (webhook ids, tokens in the path or the query, `user:password@`); `!secret`
+    references stay. The masking is not a guarantee, comments in particular:
+    keep secrets in `secrets.yaml`.
+  - What Claude reads is sent to Anthropic. The app log names each file read,
+    never its content.
+
 ## [1.4.2] - 2026-12-05
 
 ### Fixed

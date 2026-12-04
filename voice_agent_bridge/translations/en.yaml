@@ -50,6 +50,9 @@ configuration:
   memory:
     name: Memory
     description: Claude remembers what you ask it to remember ("remember that…"), forgets it on request and can search earlier conversations. Saved facts are shown and deleted in the panel. When off, the memory is not used but nothing is deleted.
+  config_file_access:
+    name: Read configuration files
+    description: "Off by default. When on, Claude can read a closed list of YAML files (configuration.yaml, automations, scripts, scenes, packages, blueprints, esphome, files included from configuration.yaml) to diagnose a problem. Read only: it never writes. secrets.yaml and hidden folders such as .storage are never read, and never when Domaestro speaks first. What Claude reads is sent to Anthropic. Values that look secret are masked, but this is not a guarantee: keep your secrets in secrets.yaml with !secret."
   spontaneous_speech:
     name: Domaestro speaks first
     description: "Off by default. When on, an automation can make Claude speak on a satellite: conversation.process with the app's agent and a text that starts with [Domaestro] (the older [HAL] still works; see the Documentation tab). When off, these requests are ignored: no call to Claude, nothing said. The state shows in binary_sensor.voice_agent_bridge_hal."

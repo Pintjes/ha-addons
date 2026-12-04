@@ -50,6 +50,9 @@ configuration:
   memory:
     name: Mémoire
     description: Claude retient ce que tu lui demandes de retenir (« retiens que… »), l'oublie à la demande et peut chercher dans les conversations passées. Les faits retenus se voient et s'effacent dans le panneau. Désactivée, la mémoire n'est plus utilisée mais rien n'est effacé.
+  config_file_access:
+    name: Lire les fichiers de configuration
+    description: "Désactivé par défaut. Activé, Claude peut lire une liste fermée de fichiers YAML (configuration.yaml, automatisations, scripts, scènes, packages, blueprints, esphome, fichiers inclus par configuration.yaml) pour diagnostiquer un problème. Lecture seule : rien n'est jamais écrit. secrets.yaml et les dossiers cachés comme .storage ne sont jamais lus, et jamais quand Domaestro parle en premier. Ce que Claude lit est envoyé à Anthropic. Les valeurs qui ressemblent à des secrets sont masquées, mais ce n'est pas une garantie : garde tes secrets dans secrets.yaml avec !secret."
   spontaneous_speech:
     name: Domaestro parle en premier
     description: "Désactivé par défaut. Activé, une automatisation peut faire parler Claude sur un satellite : conversation.process avec l'agent de l'app et un texte qui commence par [Domaestro] (l'ancien [HAL] marche toujours ; voir l'onglet Documentation). Désactivé, ces demandes sont ignorées : aucun appel à Claude, rien n'est dit. L'état se voit dans binary_sensor.voice_agent_bridge_hal."

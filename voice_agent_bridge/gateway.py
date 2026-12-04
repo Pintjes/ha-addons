@@ -21,6 +21,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import config_files
 import memory
 import prompts
 
@@ -57,6 +58,7 @@ def load_options() -> dict:
         "notes_file": "",
         "logbook": True,
         "memory": True,
+        "config_file_access": False,
         "spontaneous_speech": False,
         "spontaneous_quiet_hours": "22:00-07:00",
         "spontaneous_max_per_hour": 1,
@@ -121,11 +123,15 @@ def write_mcp_config(url: str | None) -> Path:
     if memory_enabled():
         # Served by this gateway, on a secret path that only answers the local Claude Code
         servers["memory"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{MEMORY_PATH}"}
+    if config_access_enabled():
+        # Same: served by this gateway, reads a closed list of configuration files, never writes
+        servers["config"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{CONFIG_PATH}"}
     path = DATA_DIR / "mcp.json"
     path.write_text(json.dumps({"mcpServers": servers}))
     # Speak first gets the same ha-mcp server through its /readonly address, where ha-mcp itself
     # refuses every write: a second lock, kept by ha-mcp, besides the closed list of tools.
-    read_servers = dict(servers)
+    # It never gets the configuration files.
+    read_servers = {name: server for name, server in servers.items() if name != "config"}
     if url:
         read_servers["homeassistant"] = {"type": "http", "url": url.rstrip("/") + "/readonly"}
     path.with_name(READ_MCP_CONFIG).write_text(json.dumps({"mcpServers": read_servers}))
@@ -280,6 +286,14 @@ HISTORY = History(DATA_DIR / "history.jsonl")
 MEMORY = memory.Memory(DATA_DIR / "memory.jsonl")
 MEMORY_PATH = "/memory-" + secrets.token_urlsafe(16)
 MEMORY_SERVER = memory.MemoryServer(MEMORY, lambda: HISTORY.since(0, 100_000))
+CONFIG_PATH = "/config-" + secrets.token_urlsafe(16)
+CONFIG_SERVER = config_files.ConfigServer(config_files.ConfigFiles(HA_CONFIG_DIR))
+
+
+def config_access_enabled() -> bool:
+    """Option config_file_access: Claude may read a closed list of configuration files (never in
+    a read-only request, i.e. when Domaestro speaks first)."""
+    return bool(OPTIONS.get("config_file_access", False))
 LOCAL_IPS = {"127.0.0.1", "::1"}
 
 
@@ -348,6 +362,8 @@ def system_prompt(with_memories: bool = True) -> str:
         parts.append(T["read_only"])
     if memory_enabled():
         parts.append(T["memory_rules"])
+    if config_access_enabled():
+        parts.append(T["config_rules"])
     if notes:
         parts.append(T["notes_header"] + "\n\n" + notes)
     if with_memories and memory_enabled():
@@ -410,7 +426,8 @@ def claude_command(prompt: str, resume: str | None, mcp_config: Path,
     if memory_enabled():
         memory_tools = (["mcp__memory__list_memories", "mcp__memory__search_history"] if read_only
                         else ["mcp__memory"])
-    allowed = outward("agent", "read" if read_only else "write") + memory_tools + builtin
+    config_tools = ["mcp__config"] if config_access_enabled() and not read_only else []
+    allowed = outward("agent", "read" if read_only else "write") + memory_tools + config_tools + builtin
     if read_only:
         mcp_config = mcp_config.with_name(READ_MCP_CONFIG)  # ha-mcp's /readonly address
     cmd = [
@@ -448,7 +465,8 @@ def friendly_error(raw: str) -> str:
 # and can be tried again safely.
 READ_ONLY_TOOLS = ("ha_search", "ha_get_", "ha_list_", "ha_config_get_", "ha_config_list_",
                    "ha_eval_template", "ToolSearch", "WebSearch", "WebFetch",
-                   "mcp__memory__list_memories", "mcp__memory__search_history")
+                   "mcp__memory__list_memories", "mcp__memory__search_history",
+                   "mcp__config__list_config_files", "mcp__config__read_config_file")
 UNFINISHED_SUBTYPES = ("error_max_turns", "error_max_budget_usd")
 
 # The ha-mcp tools that only read, by exact name (Speak first runs with these only). A tool
@@ -487,6 +505,7 @@ def redact(text: str) -> str:
             text = text.replace(value, "***")
     text = re.sub(r"/mcp-[A-Za-z0-9_-]+", "/mcp-***", text)
     text = re.sub(r"/memory-[A-Za-z0-9_-]+", "/memory-***", text)
+    text = re.sub(r"/config-[A-Za-z0-9_-]+", "/config-***", text)
     return re.sub(r"sk-ant-[A-Za-z0-9_-]+", "sk-ant-***", text)
 
 
@@ -1138,10 +1157,35 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": "Invalid JSON"})
             return None
 
+    def _post_not_found(self):
+        """404 to a POST, after reading its body: a socket closed with unread data may be reset
+        before the client reads the answer."""
+        try:
+            self.rfile.read(min(int(self.headers.get("Content-Length", "0")), 1_000_000))
+        except (ValueError, OSError):
+            pass
+        self._json(404, {"error": {"message": "Not found"}})
+
+    def _config_mcp(self):
+        """JSON-RPC requests of the local Claude Code to the configuration files MCP server."""
+        if self.client_address[0] not in LOCAL_IPS or not config_access_enabled():
+            self._post_not_found()
+            return
+        message = self._body(1_000_000)
+        if message is None:
+            return
+        answer = CONFIG_SERVER.handle(message)
+        if answer is None:  # notifications only
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self._json(200, answer)
+
     def _memory_mcp(self):
         """JSON-RPC requests of the local Claude Code to the memory MCP server."""
         if self.client_address[0] not in LOCAL_IPS or not memory_enabled():
-            self._json(404, {"error": {"message": "Not found"}})
+            self._post_not_found()
             return
         message = self._body(1_000_000)
         if message is None:
@@ -1177,6 +1221,9 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0].rstrip("/")
         if path == MEMORY_PATH:
             self._memory_mcp()
+            return
+        if path == CONFIG_PATH:
+            self._config_mcp()
             return
         if path == "/api/memory":
             self._memory_panel()
@@ -1236,7 +1283,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True, "added": bool(added)})
             return
         if path not in ("/v1/chat/completions", "/chat/completions"):
-            self._json(404, {"error": {"message": "Not found"}})
+            self._post_not_found()
             return
         if not self._authorized():
             return
@@ -1350,6 +1397,7 @@ def main():
     else:
         log.info("Memory: off (saved facts are kept but not used)")
     log.info("Speaks first: %s", "on" if spontaneous_enabled() else "off")
+    log.info("Configuration files: %s", "readable (closed list, read only)" if config_access_enabled() else "off")
     threading.Thread(target=keep_hal_state, daemon=True).start()
     ensure_house_notes()
     Handler.mcp_config = write_mcp_config(start_ha_mcp())

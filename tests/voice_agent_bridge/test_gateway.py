@@ -24,6 +24,7 @@ sys.path.insert(0, str(ADDON))
 
 import gateway  # noqa: E402
 import memory  # noqa: E402
+import config_files  # noqa: E402
 
 HA = "mcp__homeassistant__"
 
@@ -799,6 +800,289 @@ class OutwardTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("SUPERVISOR_TOKEN", None)
             self.assertEqual(gateway.outward("ha", "services/logbook/log", {}), "no Home Assistant access")
+
+
+ESPHOME_EXAMPLE = """esphome:
+  name: garage-sensor
+esp32:
+  board: esp32dev
+wifi:
+  ssid: !secret wifi_ssid
+  password: "SuperSecretWifi1"
+  ap:
+    ssid: "Garage Fallback"
+    password: "FallbackPass99"
+api:
+  encryption:
+    key: "dGhpc2lzYW5lbmNyeXB0aW9ua2V5MTIzNDU2Nzg5MA=="
+ota:
+  - platform: esphome
+    password: "OtaPass123"
+mqtt:
+  broker: 192.0.2.10
+  client_key: "my-client-key-value"
+  wifi_psk: hunter2
+binary_sensor:
+  - platform: gpio
+    pin: GPIO4
+    name: Garage door
+    id: garage_door_contact
+"""
+
+
+class ConfigFileTests(unittest.TestCase):
+    """Option config_file_access: a closed list of YAML files, read only, secrets masked."""
+
+    def setUp(self):
+        self.saved = dict(gateway.OPTIONS)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        files = {
+            "configuration.yaml": "homeassistant:\n  name: Home\nsensor: !include sensors.yaml\n"
+                                  "template: !include_dir_merge_list templates/\n"
+                                  "light: !include ../outside.yaml\n",
+            "automations.yaml": "- id: '1700000000000'\n  alias: Test\n",
+            "sensors.yaml": "- platform: template\n",
+            "templates/outdoor.yaml": "- sensor:\n    - name: Outdoor\n",
+            "packages/heating.yaml": "climate: {}\n",
+            "blueprints/automation/motion.yaml": "blueprint:\n  name: Motion\n",
+            "esphome/garage.yaml": ESPHOME_EXAMPLE,
+            "esphome/secrets.yaml": "wifi_password: plain\n",
+            "esphome/.esphome/build.yaml": "x: 1\n",
+            "secrets.yaml": "api: plain\n",
+            "SECRETS.YAML": "api: plain\n",
+            "ip_bans.yaml": "x: 1\n",
+            "known_devices.yaml": "x: 1\n",
+            ".storage/core.config_entries": "{}\n",
+            ".storage/auth.yaml": "x: 1\n",
+            "notes.txt": "hello\n",
+            "packages/readme.md": "hello\n",
+            "other.yaml": "not listed\n",
+        }
+        for name, text in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self.files = config_files.ConfigFiles(self.root)
+
+    def tearDown(self):
+        gateway.OPTIONS.clear()
+        gateway.OPTIONS.update(self.saved)
+        self.tmp.cleanup()
+
+    def read(self, path, *args):
+        with self.assertLogs("voice_agent_bridge", level="INFO"):
+            return self.files.read(path, *args)
+
+    def test_closed_list(self):
+        self.assertEqual(self.files.allowed_files(), [
+            "automations.yaml", "blueprints/automation/motion.yaml", "configuration.yaml",
+            "esphome/garage.yaml", "packages/heating.yaml", "sensors.yaml", "templates/outdoor.yaml"])
+
+    def test_refusals(self):
+        for path in ("secrets.yaml", "SECRETS.YAML", "esphome/secrets.yaml", ".storage/auth.yaml",
+                     ".storage/core.config_entries", "esphome/.esphome/build.yaml", "../outside.yaml",
+                     "packages/../secrets.yaml", "ip_bans.yaml", "known_devices.yaml", "notes.txt",
+                     "packages/readme.md", "other.yaml", "/etc/passwd", "C:/Windows/win.ini", "", "missing.yaml"):
+            text, is_error = self.files.read(path)
+            self.assertTrue(is_error, path)
+            self.assertNotIn("plain", text, path)
+
+    def test_absolute_config_prefix_and_large_file(self):
+        text, is_error = self.read("/config/configuration.yaml")
+        self.assertFalse(is_error)
+        self.assertIn("configuration.yaml, lines 1-5 of 5", text)
+        (self.root / "packages" / "big.yaml").write_text("a: 1\n" * 250_000)
+        text, is_error = self.files.read("packages/big.yaml")
+        self.assertTrue(is_error)
+        self.assertIn("1 MB", text)
+
+    def test_link_out_of_the_folder_is_refused(self):
+        outside = Path(self.tmp.name + "-outside.yaml")
+        outside.write_text("password: leaked\n")
+        try:
+            try:
+                (self.root / "packages" / "link.yaml").symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symbolic links not allowed here")
+            self.assertNotIn("packages/link.yaml", self.files.allowed_files())
+            text, is_error = self.files.read("packages/link.yaml")
+            self.assertTrue(is_error)
+            self.assertNotIn("leaked", text)
+        finally:
+            outside.unlink()
+
+    def test_masking(self):
+        masked = config_files.mask(
+            "password: hunter2\n"
+            "api_key: abc\n"
+            "  - token: 'xyz'\n"
+            "\"client_secret\": s3cr3t\n"
+            "db_password: pw\n"
+            "wifi_password: !secret wifi_password\n"
+            "cert: |\n  -----BEGIN-----\n  AAAA\nnext: 1\n"
+            "private_key: |\n  -----BEGIN KEY-----\n  BBBB\n  -----END KEY-----\nafter: ok\n"
+            "url: https://example.org/hook/aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z\n"
+            "webhook: aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5\n"
+            "id: aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5\n"
+            "device_id: 0123456789abcdef0123456789abcdef\n"
+            "pin: GPIO4\n"
+            "when: 2026-12-05 10:00:00\n"
+            "temperature: 21.5\n")
+        for secret in ("hunter2", "api_key: abc", "xyz", "s3cr3t", "pw\n", "BBBB", "BEGIN KEY", "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5\nid"):
+            self.assertNotIn(secret, masked, secret)
+        for kept in ("wifi_password: !secret wifi_password", "-----BEGIN-----", "next: 1", "after: ok",
+                     "id: aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5", "device_id: 0123456789abcdef0123456789abcdef",
+                     "pin: GPIO4", "when: 2026-12-05 10:00:00", "temperature: 21.5",
+                     "url: https://example.org/hook/"):
+            self.assertIn(kept, masked, kept)
+        self.assertIn('  - token: "[MASKED]"', masked)
+        self.assertIn("url: https://example.org/hook/[MASKED]", masked)
+
+    def test_url_masking(self):
+        cases = {
+            # webhook ids after /hook/, /webhook/, /api/webhook/
+            "url: https://example.org/hook/garage-door-opened":
+                "url: https://example.org/hook/[MASKED]",
+            "- http://homeassistant.local:8123/api/webhook/my_secret_webhook?x=1":
+                "- http://homeassistant.local:8123/api/webhook/[MASKED]?x=1",
+            "notify: https://hooks.example.com/webhooks/12345/abcdef":
+                "notify: https://hooks.example.com/webhooks/[MASKED]/abcdef",
+            # any long random-looking segment
+            "resource: https://example.com/services/T01ABCDEF2/B0123GHIJK45/xY9zW8vU7tS6rQ5pO4nM":
+                "resource: https://example.com/services/T01ABCDEF2/B0123GHIJK45/[MASKED]",
+            "id_url: https://example.com/d/0f8fad5b-d9cb-469f-a165-70867728950e/view":
+                "id_url: https://example.com/d/[MASKED]/view",
+            # sensitive query parameters, whatever their case; the others stay
+            "camera: rtsp://192.0.2.5:554/live?channel=1&Token=abc123&subtype=0":
+                "camera: rtsp://192.0.2.5:554/live?channel=1&Token=[MASKED]&subtype=0",
+            "feed: https://example.com/cal.ics?api_key=K1&apikey=K2&key=K3&access_token=K4&secret=K5":
+                "feed: https://example.com/cal.ics?api_key=[MASKED]&apikey=[MASKED]&key=[MASKED]"
+                "&access_token=[MASKED]&secret=[MASKED]",
+            "blob: https://example.blob.core.windows.net/c/f.mp3?sv=2020&sig=Zz%2Fq&signature=s&auth=a&password=p":
+                "blob: https://example.blob.core.windows.net/c/f.mp3?sv=2020&sig=[MASKED]&signature=[MASKED]"
+                "&auth=[MASKED]&password=[MASKED]",
+            "redirect: https://example.com/cb#access_token=K6&state=ok":
+                "redirect: https://example.com/cb#access_token=[MASKED]&state=ok",
+            # user:password@
+            "db_url: mysql://homeassistant:Pa55word@192.0.2.20:3306/ha?charset=utf8mb4":
+                "db_url: mysql://[MASKED]@192.0.2.20:3306/ha?charset=utf8mb4",
+            "stream: 'rtsp://admin:hunter2@192.0.2.6/stream1'":
+                "stream: 'rtsp://[MASKED]@192.0.2.6/stream1'",
+            # a URL in a list item or a comment is checked too
+            "  - https://example.org/webhook/abc  # https://x.example/?token=T9":
+                "  - https://example.org/webhook/[MASKED]  # https://x.example/?token=[MASKED]",
+        }
+        for line, expected in cases.items():
+            self.assertEqual(config_files.mask(line), expected, line)
+        # URLs without a secret stay readable
+        for line in ("url: https://www.home-assistant.io/integrations/template/",
+                     "base: http://192.0.2.10:8123/api/states/sensor.outdoor_temperature",
+                     "image: https://example.com/esphome-firmware-2026/garage-sensor.bin",
+                     "link: https://github.com/esphome/esphome/releases/tag/2026.11.0?tab=readme#notes",
+                     "mqtt: mqtt://user@192.0.2.30:1883",
+                     "empty: https://example.com/search?q=&token=",
+                     "text: see https://example.com/page."):
+            self.assertEqual(config_files.mask(line), line, line)
+
+    def test_esphome_example(self):
+        text, is_error = self.read("esphome/garage.yaml")
+        self.assertFalse(is_error)
+        for secret in ("SuperSecretWifi1", "FallbackPass99", "dGhpc2lzYW5lbmNyeXB0aW9ua2V5", "OtaPass123",
+                       "my-client-key-value", "hunter2"):
+            self.assertNotIn(secret, text, secret)
+        self.assertEqual(text.count("[MASKED]"), 6)
+        for kept in ("ssid: !secret wifi_ssid", 'ssid: "Garage Fallback"', "pin: GPIO4", "id: garage_door_contact",
+                     "name: garage-sensor", "board: esp32dev"):
+            self.assertIn(kept, text, kept)
+
+    def test_paging(self):
+        (self.root / "packages" / "long.yaml").write_text("".join(f"line{i}: {i}\n" for i in range(1, 1001)))
+        text, _ = self.read("packages/long.yaml")
+        self.assertIn("lines 1-400 of 1000 (more: start_line=401)", text)
+        self.assertIn("line400: 400", text)
+        self.assertNotIn("line401:", text)
+        text, _ = self.read("packages/long.yaml", 901, 50)
+        self.assertIn("lines 901-950 of 1000 (more: start_line=951)", text)
+        text, _ = self.read("packages/long.yaml", 951, 9999)
+        self.assertIn("lines 951-1000 of 1000 (values", text)
+        self.assertNotIn("more:", text)
+
+    def test_log_names_the_file_never_the_content(self):
+        with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            self.files.read("esphome/garage.yaml")
+        self.assertIn("Config file read: esphome/garage.yaml (lines 1-", "\n".join(logs.output))
+        self.assertNotIn("garage-sensor", "\n".join(logs.output))
+
+    def test_no_write_function(self):
+        source = (ADDON / "config_files.py").read_text(encoding="utf-8")
+        for word in ("write_text", "write_bytes", ".write(", ".unlink(", ".rename(", ".rmdir(", ".mkdir(",
+                     "open(", "shutil", "os.remove", ".touch(", ".chmod("):
+            self.assertNotIn(word, source, word)
+
+    def test_option_off(self):
+        gateway.OPTIONS.update({"config_file_access": False})
+        cmd = gateway.claude_command("p", None, Path("mcp.json"))
+        self.assertNotIn("mcp__config", cmd)
+        self.assertNotIn("config", json.loads(gateway.write_mcp_config(None).read_text())["mcpServers"])
+        self.assertNotIn(gateway.T["config_rules"], gateway.system_prompt())
+        with LocalServer() as s:
+            self.assertEqual(s.post(gateway.CONFIG_PATH, {"jsonrpc": "2.0", "id": 1, "method": "ping"})[0], 404)
+
+    def test_option_on(self):
+        gateway.OPTIONS.update({"config_file_access": True})
+        path = gateway.write_mcp_config("http://127.0.0.1:9583/mcp-secret")
+        normal = json.loads(path.read_text())["mcpServers"]
+        self.assertEqual(normal["config"]["url"], f"http://127.0.0.1:{gateway.HTTP_PORT}{gateway.CONFIG_PATH}")
+        self.assertIn(gateway.T["config_rules"], gateway.system_prompt())
+        self.assertIn("mcp__config", OutwardTests.allowed(gateway.claude_command("p", None, path)))
+        # Domaestro speaks first: neither the server nor the tools
+        cmd = gateway.claude_command("p", None, path, read_only=True)
+        read = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text())["mcpServers"]
+        self.assertNotIn("config", read)
+        self.assertFalse([t for t in OutwardTests.allowed(cmd) if t.startswith("mcp__config")])
+
+    def test_mcp_server(self):
+        gateway.OPTIONS.update({"config_file_access": True})
+        p = gateway.CONFIG_PATH
+        with mock.patch.object(gateway.CONFIG_SERVER, "files", self.files), LocalServer() as s, \
+                self.assertLogs("voice_agent_bridge", level="INFO"):
+            code, init = s.post(p, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                    "params": {"protocolVersion": "2025-06-18"}})
+            self.assertEqual((code, init["result"]["serverInfo"]["name"]), (200, "domaestro-config-files"))
+            self.assertEqual(s.post(p, {"jsonrpc": "2.0", "method": "notifications/initialized"}), (202, None))
+            _, tools = s.post(p, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            self.assertEqual([t["name"] for t in tools["result"]["tools"]], ["list_config_files", "read_config_file"])
+            self.assertTrue(all(t["annotations"]["readOnlyHint"] for t in tools["result"]["tools"]))
+            _, listed = s.post(p, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                   "params": {"name": "list_config_files", "arguments": {}}})
+            self.assertIn("esphome/garage.yaml", listed["result"]["content"][0]["text"])
+            self.assertNotIn("secrets.yaml", listed["result"]["content"][0]["text"])
+            _, read = s.post(p, {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                                 "params": {"name": "read_config_file", "arguments": {"path": "esphome/garage.yaml"}}})
+            self.assertFalse(read["result"]["isError"])
+            self.assertNotIn("OtaPass123", read["result"]["content"][0]["text"])
+            _, refused = s.post(p, {"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                                    "params": {"name": "read_config_file", "arguments": {"path": "secrets.yaml"}}})
+            self.assertTrue(refused["result"]["isError"])
+            _, bad = s.post(p, {"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                                "params": {"name": "read_config_file",
+                                           "arguments": {"path": "configuration.yaml", "start_line": "x"}}})
+            self.assertTrue(bad["result"]["isError"])
+            _, unknown = s.post(p, {"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                                    "params": {"name": "write_config_file", "arguments": {}}})
+            self.assertTrue(unknown["result"]["isError"])
+            self.assertEqual(s.post("/config-wrong", {"jsonrpc": "2.0", "id": 8, "method": "ping"})[0], 404)
+
+    def test_reads_are_retry_safe_and_path_redacted(self):
+        self.assertTrue(gateway.is_read_only_tool("mcp__config__list_config_files"))
+        self.assertTrue(gateway.is_read_only_tool("mcp__config__read_config_file"))
+        self.assertNotIn(gateway.CONFIG_PATH, gateway.one_line("url " + gateway.CONFIG_PATH, 200))
+
+    def test_texts_in_both_languages(self):
+        import prompts
+        for lang in ("en", "fr"):
+            self.assertIn("[MASKED]", prompts.TEXT[lang]["config_rules"])
 
 
 if __name__ == "__main__":
