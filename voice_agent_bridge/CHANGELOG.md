@@ -4,6 +4,20 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.4.2] - 2026-12-05
+
+### Fixed
+
+- **Times are said in local time.** Home Assistant tools often give times in UTC
+  (for example the next sunset, `15:42:04+00:00`), and Claude could say them as
+  if they were local (15:42 instead of 16:42 in Brussels). Each request now
+  gives the UTC offset of the home (`UTC+01:00`) and Claude is told to convert
+  UTC times before saying them.
+- **Domaestro speaks first: the limit per hour survives a restart.** Changing an
+  option restarts the app, which reset the count: the app now takes back the
+  speeches of the last hour from its history at start. **Clear** in the panel
+  deletes that history and sets the count back to zero.
+
 ## [1.4.1] - 2026-12-04
 
 ### Security

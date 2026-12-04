@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -230,6 +231,11 @@ class Clear(unittest.TestCase):
         gateway.HISTORY.add("c1", "assist", "", "Allume la TV", "C'est fait.")
         gateway.SESSIONS.put([("user", "Allume la TV"), ("assistant", "C'est fait.")], "s-old", "p")
         self.assertIn("Allume la TV", gateway.recent_exchanges())
+        gateway.OPTIONS["spontaneous_max_per_hour"] = 1
+        now = time.time()
+        gateway.SPEAK_LIMIT.clear()
+        self.assertTrue(gateway.SPEAK_LIMIT.take(now))
+        self.assertFalse(gateway.SPEAK_LIMIT.take(now))  # limit reached before Clear
         before = gateway.HISTORY.next_id
         server = gateway.ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -248,6 +254,9 @@ class Clear(unittest.TestCase):
         self.assertEqual(gateway.recent_exchanges(), "")
         self.assertIsNone(gateway.SESSIONS.get([("user", "Allume la TV"), ("assistant", "C'est fait.")], "p"))
         self.assertEqual(gateway.HISTORY.path.read_text(), "")
+        # Clear deletes the history the hourly limit of Domaestro speaks first comes from: it starts again
+        self.assertTrue(gateway.SPEAK_LIMIT.take(now))
+        gateway.SPEAK_LIMIT.clear()
         new = gateway.HISTORY.add("c2", "assist", "", "Bonjour", "Bonjour !")
         self.assertGreaterEqual(new["id"], before)  # ids keep growing for the open panels
 
@@ -570,6 +579,26 @@ class SpeakFirstTests(unittest.TestCase):
         self.assertEqual(text, gateway.T["hal_skipped"].format(reason=gateway.T["hal_reason_limit"]))
         self.assertEqual(len(self.claude_calls), 1)
 
+    def test_limit_survives_a_restart(self):
+        text, done = self.hal()
+        self.assertTrue(done.wait(2))
+        # Restart (changing an option restarts the app): the limit is taken back from the history
+        gateway.SPEAK_LIMIT = gateway.SpeakLimit()
+        gateway.SPEAK_LIMIT.restore(gateway.HISTORY.since(0, 100_000), time.time())
+        text, _ = self.hal()
+        self.assertEqual(text, gateway.T["hal_skipped"].format(reason=gateway.T["hal_reason_limit"]))
+        self.assertEqual(len(self.claude_calls), 1)
+
+    def test_restore_counts_the_last_hour_only(self):
+        now = time.time()
+        limit = gateway.SpeakLimit()
+        limit.restore([{"source": "hal", "ts": now - 3700}, {"source": "assist", "ts": now - 60},
+                       {"source": "hal", "ts": now + 600}], now)
+        self.assertTrue(limit.take(now))  # an old speech, a normal request and a future time do not count
+        self.assertFalse(limit.take(now))
+        limit.restore([{"source": "hal", "ts": now - 60}], now)
+        self.assertFalse(limit.take(now))
+
     def test_failed_answer_not_said_and_not_counted(self):
         self.answer = ("Désolé, Claude n'a pas pu répondre.", True)
         text, _ = self.hal()
@@ -644,6 +673,35 @@ class SpeakFirstTests(unittest.TestCase):
             for key in keys:
                 self.assertTrue(prompts.TEXT[lang].get(key), (lang, key))
         self.assertIn("{event}", prompts.TEXT["fr"]["hal_request"])
+
+
+class TimeTests(unittest.TestCase):
+    """Times read in UTC from the tools must be said in local time (15:42 UTC is 16:42 in Brussels)."""
+
+    def test_header_gives_the_utc_offset(self):
+        from datetime import datetime, timedelta, timezone
+        winter = datetime(2026, 12, 4, 10, 8, tzinfo=timezone(timedelta(hours=1), "CET"))
+        self.assertEqual(gateway.local_now_header(winter), "[2026-12-04 10:08 CET, UTC+01:00]")
+        summer = datetime(2026, 7, 1, 9, 5, tzinfo=timezone(timedelta(hours=2), "CEST"))
+        self.assertEqual(gateway.local_now_header(summer), "[2026-07-01 09:05 CEST, UTC+02:00]")
+        west = datetime(2026, 1, 1, 0, 0, tzinfo=timezone(timedelta(hours=-5, minutes=-30)))
+        self.assertTrue(gateway.local_now_header(west).endswith("UTC-05:30]"))
+        self.assertRegex(gateway.build_prompt("x", "", []).splitlines()[0], r"UTC[+-]\d\d:\d\d\]$")
+
+    def test_rule_in_the_system_prompt(self):
+        import prompts
+        with mock.patch.dict(os.environ, {"TZ": "Europe/Brussels"}):
+            prompt = gateway.system_prompt()
+            self.assertIn(gateway.T["time_rule"].format(tz="Europe/Brussels"), prompt)
+            saved = gateway.OPTIONS["read_only"]
+            gateway.OPTIONS["read_only"] = True
+            try:
+                self.assertIn("Europe/Brussels", gateway.system_prompt())
+            finally:
+                gateway.OPTIONS["read_only"] = saved
+        for lang in ("en", "fr"):
+            self.assertIn("{tz}", prompts.TEXT[lang]["time_rule"])
+            self.assertIn("UTC", prompts.TEXT[lang]["time_rule"])
 
 
 class OutwardTests(unittest.TestCase):

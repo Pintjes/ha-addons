@@ -19,6 +19,9 @@ ha_search, read states with ha_get_state, act with ha_call_service (or the dedic
 - Never unlock, open or disarm a lock, garage door, gate, alarm, vehicle or pool cover without an \
 explicit confirmation from the user in this conversation. Ask, then wait for "yes".
 - Do not change automations, scripts, dashboards or the configuration unless the user explicitly asks.""",
+        "time_rule": "Times: each request starts with the home's local date and time. Home Assistant tools "
+                     "often give times in UTC (ending in +00:00 or Z). Always convert them to the home's local "
+                     "time ({tz}) before saying or using them; never say a UTC time as if it were local.",
         "read_only": "Read-only mode is on: you may read states and history but you must not change anything. "
                      "If asked to act, say that the assistant is in read-only mode.",
         "memory_rules": """Memory:
@@ -94,6 +97,10 @@ ha_search, lis les états avec ha_get_state, agis avec ha_call_service (ou les o
 un véhicule ou un volet de piscine sans confirmation explicite de l'utilisateur dans cette conversation. \
 Demande, puis attends le « oui ».
 - Ne modifie pas les automatisations, scripts, tableaux de bord ou la configuration sauf demande explicite.""",
+        "time_rule": "Heures : chaque demande commence par la date et l'heure locales de la maison. Les outils "
+                     "de Home Assistant donnent souvent les heures en UTC (terminées par +00:00 ou Z). "
+                     "Convertis-les toujours en heure locale de la maison ({tz}) avant de les dire ou de t'en "
+                     "servir ; ne dis jamais une heure UTC comme si c'était l'heure locale.",
         "read_only": "Le mode lecture seule est actif : tu peux lire les états et l'historique mais tu ne dois "
                      "rien modifier. Si on te demande d'agir, dis que l'assistant est en lecture seule.",
         "memory_rules": """Mémoire :

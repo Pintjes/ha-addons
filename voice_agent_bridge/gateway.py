@@ -319,6 +319,22 @@ def split_messages(messages: list[dict]):
 # Claude
 # --------------------------------------------------------------------------
 
+def home_time_zone() -> str:
+    """The home's time zone, e.g. Europe/Brussels (TZ of the container), else its abbreviation."""
+    return os.environ.get("TZ") or datetime.now().astimezone().tzname() or "local time"
+
+
+def local_now_header(now: datetime | None = None) -> str:
+    """The first line of every request: local date and time, with the UTC offset written out, so
+    that times read in UTC from the tools can be converted (issue: 15:42 UTC said as 15:42)."""
+    now = now or datetime.now()
+    if now.tzinfo is None:
+        now = now.astimezone()  # the container's local time
+    offset = now.strftime("%z") or "+0000"
+    name = f"{now.tzname()}, " if now.tzname() else ""
+    return f"[{now:%Y-%m-%d %H:%M} {name}UTC{offset[:3]}:{offset[3:]}]"
+
+
 def system_prompt(with_memories: bool = True) -> str:
     """The system prompt. Without the saved facts, it identifies the Claude session to resume:
     a fact saved during a conversation must not start a new session (Claude already knows it)."""
@@ -327,7 +343,7 @@ def system_prompt(with_memories: bool = True) -> str:
         notes = notes_path().read_text().strip()
     except OSError:
         pass
-    parts = [T["system"]]
+    parts = [T["system"], T["time_rule"].format(tz=home_time_zone())]
     if OPTIONS["read_only"]:
         parts.append(T["read_only"])
     if memory_enabled():
@@ -367,8 +383,7 @@ def recent_exchanges() -> str:
 
 
 def build_prompt(text: str, ha_context: str, history: list[tuple[str, str]]) -> str:
-    now = datetime.now().astimezone()
-    lines = [f"[{now:%Y-%m-%d %H:%M} {now.tzname() or ''}]".replace(" ]", "]")]
+    lines = [local_now_header()]
     if ha_context and OPTIONS["forward_ha_prompt"]:
         lines.append(T["ha_context"] + "\n" + ha_context)
     recent = recent_exchanges()
@@ -859,11 +874,19 @@ def in_quiet_hours(now: datetime) -> bool:
 
 
 class SpeakLimit:
-    """At most N spontaneous speeches per hour (option, 0 = no limit). Kept in memory."""
+    """At most N spontaneous speeches per hour (option, 0 = no limit). Kept in memory, and taken
+    back from the saved history at start: a restart (changing an option restarts the app) must not
+    reset the limit."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._times: list[float] = []
+
+    def restore(self, items: list[dict], now: float):
+        """Count again the speeches of the last hour found in the history."""
+        with self._lock:
+            self._times = sorted(float(i["ts"]) for i in items
+                                 if i.get("source") == "hal" and 0 <= now - float(i.get("ts") or 0) < 3600)
 
     def take(self, now: float) -> bool:
         limit = int(OPTIONS.get("spontaneous_max_per_hour", 1) or 0)
@@ -878,6 +901,11 @@ class SpeakLimit:
         with self._lock:
             if when in self._times:
                 self._times.remove(when)
+
+    def clear(self):
+        """The panel's Clear deletes the history the count comes from: the count starts again too."""
+        with self._lock:
+            self._times = []
 
 
 SPEAK_LIMIT = SpeakLimit()
@@ -1184,6 +1212,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             cleared = HISTORY.clear()
             SESSIONS.clear()
+            SPEAK_LIMIT.clear()  # same as after a restart with an empty history
             log.info("Conversations cleared from the panel: the next request starts a new conversation")
             self._json(200, {"ok": True, "cleared": cleared})
             return
@@ -1314,6 +1343,7 @@ def main():
         log.warning("No Anthropic API key or Claude token configured: see the Documentation tab")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     HISTORY.load()
+    SPEAK_LIMIT.restore(HISTORY.since(0, 100_000), time.time())
     MEMORY.load()
     if memory_enabled():
         log.info("Memory: on, %d saved fact(s)", len(MEMORY.all()))

@@ -187,7 +187,10 @@ actions:
   `[Domaestro satellite=assist_satellite.kitchen,assist_satellite.office] …`.
 - **Quiet hours** (`22:00-07:00` by default, empty for none) and **Maximum per
   hour** (1 by default, 0 for no limit) are checked before Claude is called: an
-  event outside them costs nothing. A request that fails is not counted.
+  event outside them costs nothing. A request that fails is not counted. The
+  count is taken from the conversation history, so it survives a restart of the
+  app; **Clear** in the panel deletes that history and sets the count back to
+  zero.
 - With **Domaestro speaks first** off, such a request is ignored: no call to Claude,
   nothing said, one line in the app log.
 - `binary_sensor.voice_agent_bridge_hal` (its id keeps the old name, so your
@@ -224,7 +227,8 @@ them when it restarts, so open the panel now and then if you want all of them.
 **Clear** (after a confirmation) deletes every conversation shown in the panel,
 for all channels, and starts a new conversation everywhere: no Claude session
 is continued and the recent exchanges are no longer given to Claude. Every
-open panel is emptied. The Home Assistant logbook, the app log and the
+open panel is emptied. The count of **Domaestro speaks first – maximum per
+hour** starts again from zero. The Home Assistant logbook, the app log and the
 instructions are kept. A conversation a satellite has already started is still sent
 by Home Assistant as text until Home Assistant starts a new one.
 
