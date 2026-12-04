@@ -188,6 +188,14 @@ r, w, calls = setup()
 assert r.auto_pass(now=1000.0) == NODE and calls == [NODE]
 assert w.announced and w.held == [NODE] and r.results[NODE]["result"] == "back_announce"
 assert r.auto_pass(now=1100.0) is None                               # gardee (hold) et 30 min par node
+# 2.40.23: the announcement starts the clock of "after the action": a return just after it is not counted "on its own"
+r, w, calls = setup()
+noted = []
+r.h.note_action = lambda nid, kind: noted.append((nid, kind, bool(w.announced)))
+assert r.auto_pass(now=1000.0) == NODE and noted == [(NODE, "attempt", True)], noted   # noted once announced
+r, w, calls = setup()
+r.auto_diag = False
+assert r.auto_pass(now=1000.0) is None and not calls                 # option coupee
 r, w, calls = setup()
 r.auto_diag = False
 assert r.auto_pass(now=1000.0) is None and not calls                 # option coupee

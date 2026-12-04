@@ -844,6 +844,8 @@ class Healer:
                     if avail:
                         down = now - n["since"]
                         kind = n.get("action") if n.get("action_t") and now - n["action_t"] < AFTER_ACTION_S else None
+                        if kind == "auto" and n.get("last_ping_ok") is False:
+                            kind = None   # the last ping got no answer: the return is not "after the ping"
                         if kind in ACTION_KINDS:
                             # back soon after an action: said "after", never "thanks to" (it may have
                             # come back anyway: the counter of returns on their own tells how often)

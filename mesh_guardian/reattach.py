@@ -638,6 +638,8 @@ class Reattach:
             return False
         if hasattr(self.w, "proxy_hold"):
             self.w.proxy_hold(nid, ips, name)
+        if hasattr(self.h, "note_action"):
+            self.h.note_action(nid, "attempt")   # a return just after is "after the recovery attempt", not "on its own"
         self.w.emit("recover_proxy", t("{node}: announced in its place on {ip} (address given by the Thread diagnostic)",
                                        node=name, ip=", ".join(ips)), node=name, ip=list(ips))
         self.w.stop.wait(PROXY_SETTLE_S)
@@ -882,6 +884,8 @@ class Reattach:
                     # its place, the Matter Server can find it again
                     proxied = self.w.proxy_announce(nid, alive["ok"])
                     if proxied:
+                        if hasattr(self.h, "note_action"):
+                            self.h.note_action(nid, "attempt")   # the clock of "after the action" starts at the announcement
                         self.w.emit("recover_proxy", t("{node}: announced in its place on {ip} (trial), for the recovery attempt",
                                                        node=name, ip=", ".join(alive["ok"])), node=name, ip=alive["ok"])
                         self.w.stop.wait(PROXY_SETTLE_S)

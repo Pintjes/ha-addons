@@ -4,6 +4,15 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.23] - 2026-12-04
+
+### Fixed
+
+- **A router is no longer declared the Thread leader on a stale route table.** When the route table of the router asked had no extended address for the leader's router id, the app took that router for the leader without checking. It now reads the router's role again and, if it is not the leader (or cannot be read), asks the next router.
+- **A return after a ping that got no answer is no longer counted "after the ping".** The count *back after an action* now leaves out a node that comes back soon after an automatic ping whose last answer was "does not answer": it is counted back on its own.
+- **A return after the automatic announcement is counted "after the recovery attempt", no longer "on its own".** The announcement made in a node's place after the automatic Thread diagnostic (and the one of a recovery attempt) now starts the clock of the count, so a node that comes back within three minutes of it is counted after that action, even when the diagnostic took long.
+- **"all 1 nodes came back" is fixed.** The note after a restart now reads *the node came back* (in French *la node est revenue*) for one node, and *all N nodes came back* for several.
+
 ## [2.40.22] - 2026-12-04
 
 ### Fixed

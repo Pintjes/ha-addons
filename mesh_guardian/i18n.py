@@ -41,6 +41,7 @@ FR = {
     '{n} node out of {total} did not come back': "{n} node sur {total} n'est pas revenue",
     '{n} of {total} nodes did not come back': "{n} nodes sur {total} ne sont pas revenues",
     'all {total} nodes came back': 'les {total} nodes sont revenues',
+    'the node came back': 'la node est revenue',
     # advice
     'Advice: {n} nodes': 'Conseils : {n} nodes',
     'Advice: {n} node': 'Conseils : {n} node',

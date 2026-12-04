@@ -95,9 +95,15 @@ two = i18n.tn("{n} node out of {total} did not come back", "{n} of {total} nodes
 assert one == "1 node sur 25 n'est pas revenue" and two == "2 nodes sur 25 ne sont pas revenues", (one, two)
 one = i18n.tn("{n} node out of {total} is reconnecting, nothing to do", "{n} of {total} nodes are reconnecting, nothing to do", 1, total=25)
 assert one == "1 node sur 25 se reconnecte, rien à faire", one
+# 2.40.23: "all N nodes came back" with one node was said "les 1 nodes sont revenues"
+assert i18n.tn("the node came back", "all {total} nodes came back", 1, total=1) == "la node est revenue"
+assert i18n.tn("the node came back", "all {total} nodes came back", 3, total=3) == "les 3 nodes sont revenues"
 i18n._LANG = "en"
 assert i18n.tn("{n} node out of {total} did not come back", "{n} of {total} nodes did not come back", 1, total=25) == \
     "1 node out of 25 did not come back"
+assert i18n.tn("the node came back", "all {total} nodes came back", 1, total=1) == "the node came back"
+assert i18n.tn("the node came back", "all {total} nodes came back", 3, total=3) == "all 3 nodes came back"
 nt = open(os.path.join(MG, "nodetable.py"), encoding="utf-8").read()
+assert 'tn("the node came back", "all {total} nodes came back", len(ids)' in nt and 't("all {total} nodes came back"' not in nt
 assert 'tn("{n} node out of {total} did not come back"' in nt and 'tn("{n} node out of {total} is reconnecting, nothing to do"' in nt
 print("OK")

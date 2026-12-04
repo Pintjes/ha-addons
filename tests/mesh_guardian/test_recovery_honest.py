@@ -119,6 +119,25 @@ d, ev = back_after("auto", H.AFTER_ACTION_S + 30)     # too long ago: on its own
 assert d["recovered_by_ping"] == 0 and d["back_on_their_own"] == 1, d
 d, ev = back_after(None, 0)
 assert d["back_on_their_own"] == 1 and ev[0][0] == "node_back_on_its_own"
+# a ping that got no answer: the return that follows is not counted "after the ping" (it is on its own);
+# a ping answered, or not answered yet (None), still counts
+for ok, after, own in ((False, 0, 1), (True, 1, 0), (None, 1, 0)):
+    w, h = healer()
+    h.cycle()
+    h.nodes[NID].update(action_t=time.time() - 20, action="auto", last_ping_ok=ok)
+    h.items[0]["state"] = "on"
+    h.items[0]["since"] = time.time()
+    h.cycle()
+    d = h.last_24h()
+    assert d["recovered_by_ping"] == after and d["back_after_auto"] == after and d["back_on_their_own"] == own, (ok, d)
+# a recovery attempt is not a ping: its return counts even if an earlier ping got no answer
+w, h = healer()
+h.cycle()
+h.nodes[NID].update(action_t=time.time() - 20, action="attempt", last_ping_ok=False)
+h.items[0]["state"] = "on"
+h.items[0]["since"] = time.time()
+h.cycle()
+assert h.last_24h()["back_after_attempt"] == 1
 # an action before the outage is not one on it
 w, h = healer("on")
 h.cycle()

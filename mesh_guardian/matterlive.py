@@ -450,9 +450,17 @@ class MatterLive:
             for rt in routes:
                 if isinstance(rt, dict) and rt.get("2") == rid:
                     ext = rt.get("0")
-                    if not ext:   # the router asked is the leader itself
+                    if not ext:   # the router asked is the leader itself: its role says so, read it again
+                        try:
+                            role = self._read(k, "0/53/1")
+                        except Exception:  # noqa: BLE001
+                            role = None
+                        if role != 6:
+                            break   # not the leader (a stale route table): ask the next router
                         with self.lock:
                             own = self.nodes.get(k, {}).get("attributes", {})
+                            if k in self.nodes:
+                                self.nodes[k]["attributes"]["0/53/1"] = 6
                         ext = ext_of(own)
                     for e, name in names.items():
                         if ext is not None and abs(e - ext) <= 4096:

@@ -1039,7 +1039,7 @@ class NodeTable:
         if waiting:
             return [("info", who + t(": ") + tn("{n} node out of {total} did not come back", "{n} of {total} nodes did not come back",
                                               len(waiting), total=len(ids)))]
-        return [("info", who + t(": ") + t("all {total} nodes came back", total=len(ids)))]
+        return [("info", who + t(": ") + tn("the node came back", "all {total} nodes came back", len(ids), total=len(ids)))]
 
     def _advise(self, rows):
         """Advice of every row, from what is known right now (advice.py). Returns the notes
