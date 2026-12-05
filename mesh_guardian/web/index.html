@@ -193,6 +193,7 @@
   body.narrow .top .btn { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
   body.narrow .acts { grid-template-columns: repeat(2, 36px); }
   body.narrow .act { width: 36px; height: 36px; }
+  body.narrow .sheet-acts .act { width: auto; height: 40px; }   /* the buttons with a text of a node panel */
   body.narrow .cols { display: none; }
   body.narrow .row { grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px 14px; min-height: 64px; }
   body.narrow .row .lk { grid-column: 1; } body.narrow .row .rt { grid-column: 2; text-align: right; }
@@ -279,6 +280,7 @@
   .nmf .btn.x { width: auto; height: auto; min-height: 36px; border: 1px solid var(--line); border-radius: 10px; font-size: inherit; margin: 0; }
   .sheet-acts .act[data-reset]:hover:not(:disabled), .btn.danger:not(:disabled) { color: var(--bad); border-color: var(--bad); }
   .rsok { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; cursor: pointer; }
+  .brf { margin: -4px 0 10px; font-size: 13px; }
   .acts { display: inline-grid; grid-template-columns: repeat(2, 28px); gap: 4px; }
   .act[data-act="remove"]:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
   .act { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--mut);
@@ -317,6 +319,7 @@
   <div class="todo" id="todo"></div>
   <section class="card anchor" id="anchor" style="display:none"></section>
   <h2 id="brTitle"></h2>
+  <p class="mut brf" id="brFilter"></p>
   <div class="brs" id="brs"></div>
   <h2 id="nodesTitle"></h2>
   <div class="tools">
@@ -378,7 +381,12 @@ const T = {
     br_src:{mdns:"announcement", thread:"heard over Thread"}, br_remove:"Remove from the list", br_remove_tip:"Remove this border router from the list, its alerts and its entity. It comes back by itself if it leaves and returns, or if its Thread role changes.",
     br_remove_confirm:"{n}: remove this border router from the list? It comes back by itself if it leaves and returns, or if its Thread role changes.", br_removed:"{n} removed from the list",
     br_remove_active:"It is still a Thread router or the leader: it will no longer be watched until it disappears and returns, or its role changes.", br_offline_adv:"Check its power and its network, or remove it from the list if you took it away on purpose.",
-    brs:"Border routers", br_usb:"radio over USB/IP {v} ms", br_seen:"seen {t}", br_never:"never seen", br_primary:"primary", offline:"offline", other_subnet:"other subnet than Home Assistant",
+    brs:"Border routers", brf_nodes:"Thread network of the nodes: {net}. Border routers of other networks hidden: {n}.",
+    brf_pref:"Thread network preferred by Home Assistant: {net} (the network of the nodes is not known yet). Border routers of other networks hidden: {n}.",
+    brf_unknown:"{n} Thread networks seen and the one of the nodes is not known yet: every border router is shown, none is taken as the leader and no partition is counted across networks.",
+    brf_all:"Every Thread network is shown ({n} seen): partitions and leader are those of the network of the nodes.",
+    brf_card:"no Thread network announced", brf_nonet:"Announcing no Thread network: {n} (shown, not counted in the partitions or as the leader).",
+    br_usb:"radio over USB/IP {v} ms", br_seen:"seen {t}", br_never:"never seen", br_primary:"primary", offline:"offline", other_subnet:"other subnet than Home Assistant",
     nodes:"Nodes", search:"Filter: name, area, model…", c_all:"All", c_issues:"To handle", c_bat:"On battery",
     h_node:"Node", h_status:"Status · role", h_link:"Attachment · signal", h_resp:"Response", h_bat:"Power", h_last:"Last contact", h_adv:"Advice",
     available:"available", unavailable:"unavailable", unav_since:"unavailable since {t}", no_answer:"no answer", avg:"avg. {v}", contact:"Contact ",
@@ -485,7 +493,12 @@ const T = {
     br_src:{mdns:"annonce", thread:"entendu en Thread"}, br_remove:"Retirer de la liste", br_remove_tip:"Retirer ce border router de la liste, de ses alertes et de son entité. Il revient tout seul s'il disparaît puis revient, ou si son rôle Thread change.",
     br_remove_confirm:"{n} : retirer ce border router de la liste ? Il revient tout seul s'il disparaît puis revient, ou si son rôle Thread change.", br_removed:"{n} retiré de la liste",
     br_remove_active:"Il est encore routeur ou leader Thread : il ne sera plus surveillé jusqu'à ce qu'il disparaisse puis revienne, ou que son rôle change.", br_offline_adv:"Vérifier son alimentation et son réseau, ou le retirer de la liste s'il a été enlevé exprès.",
-    brs:"Border routers", br_usb:"radio via USB/IP {v} ms", br_seen:"vu {t}", br_never:"jamais vu", br_primary:"primaire", offline:"hors ligne", other_subnet:"autre sous-réseau que Home Assistant",
+    brs:"Border routers", brf_nodes:"Réseau Thread des nodes : {net}. Border routers d'autres réseaux masqués : {n}.",
+    brf_pref:"Réseau Thread préféré de Home Assistant : {net} (le réseau des nodes n'est pas encore connu). Border routers d'autres réseaux masqués : {n}.",
+    brf_unknown:"{n} réseaux Thread vus et celui des nodes n'est pas encore connu : tous les border routers sont affichés, aucun n'est pris pour le leader et aucune partition n'est comptée entre réseaux.",
+    brf_all:"Tous les réseaux Thread sont affichés ({n} vus) : partitions et leader sont ceux du réseau des nodes.",
+    brf_card:"aucun réseau Thread annoncé", brf_nonet:"Sans réseau Thread annoncé : {n} (affichés, pas comptés dans les partitions ni comme leader).",
+    br_usb:"radio via USB/IP {v} ms", br_seen:"vu {t}", br_never:"jamais vu", br_primary:"primaire", offline:"hors ligne", other_subnet:"autre sous-réseau que Home Assistant",
     nodes:"Nodes", search:"Filtrer : nom, pièce, modèle…", c_all:"Toutes", c_issues:"À traiter", c_bat:"Sur pile",
     h_node:"Node", h_status:"Statut · rôle", h_link:"Rattachement · signal", h_resp:"Réponse", h_bat:"Alimentation", h_last:"Dernier contact", h_adv:"Conseil",
     available:"disponible", unavailable:"indisponible", unav_since:"indisponible depuis {t}", no_answer:"pas de réponse", avg:"moy. {v}", contact:"Contact ",
@@ -905,6 +918,9 @@ function renderBrs() {
   const brs = D.border_routers || [];
   $("#brTitle").textContent = L("brs");
   $("#brTitle").style.display = brs.length ? "" : "none";
+  const fl = brFilterText(D.br_filter, brs.length);
+  $("#brFilter").textContent = fl;
+  $("#brFilter").style.display = fl ? "" : "none";
   // every card has the same three lines: name (and the badge of the anchored prefix); role in plain
   // words (and "main"); state (seen when, radio link). Past detaches are a note in "Good to know"
   $("#brs").innerHTML = brs.map(b => {
@@ -917,12 +933,24 @@ function renderBrs() {
     const u = b.usb_latency;
     if (b.online && u && u.avg_ms != null) seen.push(F("br_usb", {v: u.avg_ms < 10 ? dec(u.avg_ms) : Math.round(u.avg_ms)}));
     if (b.same_subnet === false) seen.push(L("other_subnet"));
+    if (!b.ext_pan && D.br_filter && D.br_filter.no_network) seen.push(L("brf_card"));   // not counted (see brFilterText)
     return `<div class="card br" data-br="${esc(b.id)}" role="button" tabindex="0" title="${esc(L("br_open"))}"><span class="st ${k} ic">${k === "ok" ? IC.ok : k === "bad" ? IC.bad : IC.warn}</span>
       <div class="brx"><span class="brn"><b>${esc(b.name)}</b>${b.role === "leader" && b.online ? `<span title="Leader">${IC.crown}</span>` : ""}${b.primary && b.online
         ? `<span class="brp" title="${esc(L("br_primary_l"))}">${IC.primary}</span>${tipI(L("br_primary_tip"))}` : ""}${b.preferred
         ? `<span class="brp" title="${esc(L("br_pref_l"))}">${IC.phonekey}</span>${tipI(L("br_pref_tip"))}` : ""}</span>
       <small>${esc(role)}</small><small>${esc(seen.join(" · "))}</small></div>${b.ha ? ancLine(D.anchor) : ""}</div>`;
   }).join("");
+}
+// which Thread network the list shows, and why: said only when there is something to say (border
+// routers of other networks hidden, or several networks and the one of the nodes not known yet)
+function brFilterText(f, shown) {
+  if (!f || !shown) return "";
+  const out = [];
+  if (f.all) { if (f.networks > 1) out.push(F(f.source ? "brf_all" : "brf_unknown", {n: f.networks})); }
+  else if (f.source && f.hidden) out.push(F(f.source === "nodes" ? "brf_nodes" : "brf_pref", {net: (f.names || []).join(", ") || "?", n: f.hidden}));
+  else if (!f.source && f.networks > 1) out.push(F("brf_unknown", {n: f.networks}));
+  if (f.no_network) out.push(F("brf_nonet", {n: f.no_network}));
+  return out.join(" ");
 }
 // state of a border router: offline; detached or on another subnet; fine
 const brState = b => !b.online ? "bad" : b.role === "detached" || b.same_subnet === false ? "warn" : "ok";

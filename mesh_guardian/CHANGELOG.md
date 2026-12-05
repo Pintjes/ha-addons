@@ -4,6 +4,20 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.26] - 2026-12-05
+
+### Fixed
+
+- **A second Thread network no longer caps the quality score or gives a false leader.** With two Thread networks in the home (for example the one of your devices and an empty one made by another border router), the app counted the border routers of both until it knew which network your Matter devices use. A border router alone on the other network, leader of that network, was shown as the Thread leader, and its network counted as a second partition: the network was marked partitioned and the quality score capped at 70 %. Partitions and the leader are now counted within one Thread network only: two different networks are never two partitions, and while the network of your devices is not known, no border router is taken as the leader (the devices are asked).
+- **The network of your devices is known from the start.** It is read from the Matter Server as soon as the app is connected to it, without waiting for the first radio survey, and kept in the app's data from one start to the next. While no device gives it, the Thread network Home Assistant prefers is used instead. A line in the log says when no Thread device gives its network.
+- **A border router that announces no Thread network** is still shown, marked *no Thread network announced*, but no longer counted in the partitions or as the leader (unless none of the border routers announces one, as with older firmware).
+- **On a phone, the buttons of a node panel are no longer cut.** *Ping*, *Find a new link* and *Interview* were squeezed to the width of an icon.
+
+### Changed
+
+- **The border router list says which Thread network it shows**: the network of your devices (or the one Home Assistant prefers) and how many border routers of other networks are hidden, or that several networks are seen and the one of your devices is not known yet.
+- **The advice for a router with a weak link names the two devices** when the other end has no known area (a border router, for example): *Add a router between* the node *and* the border router, instead of *near* an area.
+
 ## [2.40.25] - 2026-12-05
 
 ### Fixed

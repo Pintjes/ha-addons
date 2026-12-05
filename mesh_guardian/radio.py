@@ -69,6 +69,21 @@ def ext_from_b64(value):
         return None
 
 
+def valid_xpan(value):
+    """An extended PAN id as the Matter Server gives it (0/53/4): a positive integer, never null."""
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def node_networks(nodes):
+    """Extended PAN ids (0/53/4) of the Thread nodes, in the get_nodes format."""
+    out = set()
+    for node in nodes or []:
+        attrs = node.get("attributes") if isinstance(node, dict) else None
+        if isinstance(attrs, dict) and valid_xpan(attrs.get("0/53/4")):
+            out.add(attrs["0/53/4"])
+    return out
+
+
 class Radio:
     def __init__(self, watch, healer, options):
         self.w = watch
@@ -83,6 +98,7 @@ class Radio:
         self._survey_lock = threading.Lock()
         self.history = []         # counter snapshots: [{"t": ts, "nodes": {hex: {counters, uptime}}}]
         self.ok = None
+        self._no_net_said = False   # "network of the nodes not known" said once per start
         self._load()
 
     def _load(self):
@@ -332,9 +348,11 @@ class Radio:
         # a node only listed for a reboot (score 0) is not "the most unstable"
         top = unstable[0] if unstable and unstable[0]["score"] > 0 else None
         # Thread networks used by the Home Assistant nodes (border router filter)
-        nets = {int(n["ext_pan"]) for n in info.values() if isinstance(n.get("ext_pan"), int)}
+        nets = {n["ext_pan"] for n in info.values() if valid_xpan(n.get("ext_pan"))}
         if nets:
             self.w.set_ha_networks(nets)
+        else:
+            self._no_network(len(info))
         self.w.emit("radio_survey",
                     t("Radio survey: {n} nodes, {weak}",
                       n=len(info), weak=tn("{n} weak link", "{n} weak links", len(weak)))
@@ -413,8 +431,35 @@ class Radio:
             if self.w.stop.wait(60):
                 return
 
+    def _no_network(self, n):
+        """No Thread node gave its extended PAN id: said once, the reason the border routers of
+        other networks are shown (or the network Home Assistant prefers is the reference)."""
+        if getattr(self, "_no_net_said", False):
+            return
+        self._no_net_said = True
+        LOG.warning(t("Thread network of the nodes not known: none of the {n} Thread nodes gives its extended PAN ID",
+                      n=n))
+
+    def early_networks(self, wait_s=90):
+        """At start, the Thread network of the nodes from the Matter Server cache (0/53/4), as soon as
+        it is connected: the border routers of other networks are left aside from the start, without
+        waiting for the first radio survey. The survey keeps it up to date."""
+        end = time.time() + wait_s
+        while not (self.live and self.live.connected) and time.time() < end:
+            if self.w.stop.wait(5):
+                return
+        if self.live and self.live.connected:
+            nets = node_networks(self.live.snapshot())
+            if nets:
+                self.w.set_ha_networks(nets)
+
     def run(self):
-        time.sleep(90)
+        t0 = time.time()
+        try:
+            self.early_networks()
+        except Exception as err:  # noqa: BLE001
+            LOG.debug("early networks: %s", err)
+        time.sleep(max(0, 90 - (time.time() - t0)))
         # first survey once the Thread tables were read again (see Quality.startup_tables)
         q = getattr(self.w, "quality", None)
         while q is not None and not q.tables_ready:

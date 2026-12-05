@@ -45,6 +45,7 @@ def watch(quiet=True, names=False):
     w._own_nodes = lambda: set()
     w.br = {"b1": {"online": True, "role": "router", "partition": "p1", "interface": "active", "omr": "fd00::/64"}}
     w.br_relevant = lambda b: True
+    w.counted_brs = lambda mine: dict(mine)   # one Thread network (2.40.26)
     w.br_label = lambda b: "BR demo"
     w.matter, w.cast, w.pending = {}, {}, {}
     w.bursts_count = w.events_count = 0

@@ -233,6 +233,8 @@ FR = {
     "Stopping": "Arrêt",
     "{n} known Matter nodes loaded": "{n} nodes Matter connues chargées",
     'Thread network: {nets}{others}': 'Réseau Thread : {nets}{others}',
+    "Thread network of the nodes not known: none of the {n} Thread nodes gives its extended PAN ID":
+        "Réseau Thread des nodes inconnu : aucune des {n} nodes Thread ne donne son Extended PAN ID",
     "{n} Matter nodes": "{n} nodes Matter",
     "{n} Matter node": "{n} node Matter",
     "{n} border routers": "{n} border routers",

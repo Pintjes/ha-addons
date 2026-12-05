@@ -971,7 +971,9 @@ class NodeTable:
         except Exception as err:  # noqa: BLE001 - the page without this card rather than no page
             LOG.warning("anchor: %s", err)
             anc = None
-        return {"quality": q.summary() if q else None, "border_routers": brs, "anchor": anc,
+        # which network the list shows, and why (page: under the title of the border routers)
+        filt = self.w.filter_state() if hasattr(self.w, "filter_state") else None
+        return {"quality": q.summary() if q else None, "border_routers": brs, "br_filter": filt, "anchor": anc,
                 "network": {"partitions": s["partitions"], "omr": s["omr_list"], "leader": s["leader"],
                             "omr_changes_24h": s.get("omr_changes_24h"),
                             "unavailable": unavailable, "nodes": total, "storm": storm.get("state") == "ON",

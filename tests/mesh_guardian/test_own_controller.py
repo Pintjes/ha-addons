@@ -30,6 +30,7 @@ w = ns["W"]()
 w.lock = threading.RLock()
 w.br, w.cast, w.pending, w.bursts_count, w.events_count, w.last_event = {}, {}, {}, 0, 0, None
 w.br_relevant = lambda b: True
+w.counted_brs = lambda mine: dict(mine)   # one Thread network (2.40.26)
 w.omr_episodes_24h = lambda: 0
 w.radio, w.leader_saved, w.quiet = None, None, False
 w._settle = lambda raw, mine: raw

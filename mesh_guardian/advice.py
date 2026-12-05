@@ -318,8 +318,15 @@ def advise(rows, brs, ctx):
                 peer = by_name.get(r["best_link"])
                 there = (peer or {}).get("area") or next((a for a in {o.get("area") for o in rows if o.get("area")}
                                                         if r["best_link"].lower().endswith(" " + a.lower())), None)
-                short = (t("Add a router between {a} and {b}", a=area, b=there) if there and there != area and area != "?"
-                         else t("Add a router near {area}", area=area))
+                there = None if there == "?" else there
+                if there and there != area and area != "?":
+                    short = t("Add a router between {a} and {b}", a=area, b=there)
+                elif there and there == area and area != "?":
+                    short = t("Add a router near {area}", area=area)
+                else:
+                    # the other end has no known area (a border router, a router that is not a node of
+                    # Home Assistant): the two devices named, not an area that may not be a room
+                    short = t("Add a router between {a} and {b}", a=name, b=r["best_link"])
                 out.append((short, t("weak link with {peer}: a router has no parent to change, it needs a closer router", peer=r["best_link"]) + dep, "high"))
             if kinds.get(name) == "crash" and n_boot >= UNSTABLE_REBOOTS:
                 out.append((t("Restarts ({n}× in 24h): update its firmware", n=n_boot),

@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.40.25"
+VERSION = "2.40.26"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -106,6 +106,7 @@ BR_FORGOTTEN_FILE = "/data/br_forgotten.json"   # border routers removed by the 
 BR_FORGOTTEN_KEEP_S = 30 * 86400
 LEADER_FILE = "/data/leader.json"   # Thread leader as last published: kept while the add-on starts
 PREFIXES_FILE = "/data/prefixes.json"
+NETWORKS_FILE = "/data/thread_networks.json"   # extended PAN ids of the nodes: the filter works at once after a start
 PROXY_HOST = "mg-proxy-"   # host name of the announcements made in a node's place
 PROXY_HOLD_S = 24 * 3600   # an announcement in a node's place kept until it announces itself, this long at most
 USB_LINK_TOPIC = "usbip_link/state"   # state published by the USB/IP Link add-on
@@ -338,6 +339,8 @@ class Watch:
         self.cast = {}    # companion device (Cast / AirPlay) instance name -> dict
         self.br_by_name = {}  # meshcop instance name -> key
         self.ha_networks = set()  # extended PAN ids used by the Home Assistant nodes
+        self._nets_said = False   # the Thread network of the nodes was said in the log since the start
+        self._load_networks()
         self.last_event = t("Starting")
         self.events_count = 0
         self.prev_leaders = None
@@ -604,8 +607,12 @@ class Watch:
             xa = int(xa, 16) if xa else None
         except (TypeError, ValueError):
             xa = None
+        try:   # the Thread network Home Assistant prefers: the reference while the nodes' one is unknown
+            xp = int(str(pref.get("extended_pan_id") or ""), 16) or None
+        except ValueError:
+            xp = None
         self.preferred = {"agent_id": str(pref.get("preferred_border_agent_id") or "").lower() or None, "xa": xa,
-                          "network": pref.get("network_name")}
+                          "network": pref.get("network_name"), "ext_pan": xp}
 
     def is_preferred(self, b):
         """True for the border router Home Assistant prefers (by border agent id, else extended address)."""
@@ -707,29 +714,101 @@ class Watch:
         """Name used in radio tables and on the map (unique, never empty)."""
         return self.br_label(b) or b.get("instance") or "border router"
 
-    def br_relevant(self, b):
-        """True if the border router belongs to the Thread network used by the
-        Home Assistant nodes (or if every network is followed)."""
-        if ALL_NETWORKS or not self.ha_networks or not b.get("ext_pan"):
-            return True
+    @staticmethod
+    def br_network(b):
+        """Extended PAN id the border router announces (TXT "xp"), or None when it announces none."""
         try:
-            xp = int(b["ext_pan"], 16)
+            return int(b.get("ext_pan") or "", 16) or None
         except ValueError:
+            return None
+
+    @staticmethod
+    def same_network(xp, nets):
+        return any(abs(xp - n) <= 4096 for n in nets)   # JSON may round 64-bit ints
+
+    def ref_networks(self):
+        """(extended PAN ids, source) of the reference Thread network: the one of the Home Assistant
+        nodes ("nodes"), else the network Home Assistant prefers ("preferred"), else (set(), None)."""
+        if self.ha_networks:
+            return set(self.ha_networks), "nodes"
+        xp = (getattr(self, "preferred", None) or {}).get("ext_pan")
+        return ({xp}, "preferred") if xp else (set(), None)
+
+    def br_relevant(self, b):
+        """True if the border router belongs to the reference Thread network (or if every network
+        is followed). A border router that announces no network is kept: nothing proves it is
+        another one (it is shown, but not counted, see counted_brs)."""
+        refs, _ = self.ref_networks()
+        xp = self.br_network(b)
+        if ALL_NETWORKS or not refs or xp is None:
             return True
-        return any(abs(xp - n) <= 4096 for n in self.ha_networks)  # JSON may round 64-bit ints
+        return self.same_network(xp, refs)
+
+    def counted_brs(self, mine):
+        """Border routers whose partition and role count for the network (partitions, leader,
+        "partitioned", score): two different Thread networks are never two partitions of one.
+        - the reference network known: its border routers only (with all_thread_networks too);
+        - unknown: one network seen, its border routers; several, None (ambiguous: no partition across
+          them, and no border router taken as the leader);
+        - a border router that announces no network counts only when none of them announces one
+          (firmware without "xp": as before)."""
+        nets = {k: self.br_network(b) for k, b in mine.items()}
+        if all(x is None for x in nets.values()):
+            return dict(mine)
+        refs, _ = self.ref_networks()
+        if refs:
+            return {k: b for k, b in mine.items() if nets[k] is not None and self.same_network(nets[k], refs)}
+        seen = []
+        for k, b in mine.items():
+            if b["online"] and nets[k] is not None and not self.same_network(nets[k], seen):
+                seen.append(nets[k])
+        if len(seen) > 1:
+            return None
+        return {k: b for k, b in mine.items() if nets[k] is not None and (not seen or self.same_network(nets[k], seen))}
+
+    def filter_state(self):
+        """What the border router list shows, said on the page: the reference network and where it
+        comes from, the border routers of other networks hidden, those that announce no network."""
+        with self.lock:
+            refs, src = self.ref_networks()
+            hidden = sum(1 for b in self.br.values() if not self.br_relevant(b))
+            nets = {self.br_network(b) for b in self.br.values()}
+            no_net = sum(1 for b in self.br.values() if self.br_network(b) is None) if nets - {None} else 0
+            names = sorted({b.get("network") for b in self.br.values() if b.get("network") and self.br_network(b) is not None
+                            and refs and self.same_network(self.br_network(b), refs)})
+        return {"source": src, "all": ALL_NETWORKS, "hidden": hidden, "no_network": no_net,
+                "networks": len({n for n in nets if n is not None}), "names": names}
 
     def set_ha_networks(self, nets):
+        nets = {n for n in nets if isinstance(n, int) and not isinstance(n, bool) and n > 0}
+        if not nets:
+            return
         with self.lock:
-            if nets == self.ha_networks:
-                return
-            first = not self.ha_networks
+            changed = nets != self.ha_networks
             self.ha_networks = set(nets)
             others = [b for b in self.br.values() if not self.br_relevant(b)]
-        if first:
+            say, self._nets_said = changed or not self._nets_said, True
+        if changed:
+            self._save_networks()
+        if say:
             LOG.info(t("Thread network: {nets}{others}",
                        nets=", ".join(f"{n:016x}" for n in sorted(nets)),
                        others=t(" ({n} other networks ignored)", n=len(others)) if others else ""))
         self.dirty = True
+
+    def _load_networks(self):
+        saved = load_json(NETWORKS_FILE)
+        try:
+            nets = {int(str(x), 16) for x in (saved or {}).get("nodes", [])}
+        except (AttributeError, TypeError, ValueError):
+            nets = set()
+        self.ha_networks = {n for n in nets if n > 0}
+
+    def _save_networks(self):
+        try:
+            save_json(NETWORKS_FILE, {"nodes": [f"{n:016x}" for n in sorted(self.ha_networks)]})
+        except OSError as err:
+            LOG.warning(t("Cannot write {file}: {err}", file=NETWORKS_FILE, err=err))
 
     # ---------------------------------------------------------------- bursts
     def note_flap(self, type_, name):
@@ -1548,9 +1627,22 @@ class Watch:
         with self.lock:
             mine = {k: b for k, b in self.br.items() if self.br_relevant(b)}
             online = [b for b in mine.values() if b["online"]]
-            leader_keys = sorted(k for k, b in mine.items() if b["online"] and b["role"] == "leader")
+            # partitions and leader within one Thread network only (see counted_brs)
+            counted = self.counted_brs(mine)
+            if counted is None:
+                # several networks, none known as the reference: the partitions of each one apart (the
+                # one that has most), and no border router taken as the leader (the nodes are asked)
+                by_net = {}
+                for b in online:
+                    if b["partition"] and b["interface"] == "active" and self.br_network(b) is not None:
+                        by_net.setdefault(self.br_network(b), set()).add(b["partition"])
+                partitions = sorted(max(by_net.values(), key=len)) if by_net else []
+                counted, leader_keys = {}, []
+            else:
+                leader_keys = sorted(k for k, b in counted.items() if b["online"] and b["role"] == "leader")
+                partitions = sorted({b["partition"] for b in counted.values()
+                                     if b["online"] and b["partition"] and b["interface"] == "active"})
             leaders = sorted(self.br_label(self.br[k]) for k in leader_keys)
-            partitions = sorted({b["partition"] for b in online if b["partition"] and b["interface"] == "active"})
             leader_txt = ", ".join(leaders) if leaders else t("none")
             if not leaders and partitions:
                 # the leader can be any router of the mesh, e.g. a bulb: not announced in mDNS
@@ -1568,7 +1660,7 @@ class Watch:
                     leader_keys = list(saved.get("keys") or [])
                     leader_txt = saved.get("text") or t("unknown")
             st = self._settle({"parts": partitions, "leader_keys": leader_keys, "leader": leader_txt,
-                               "leaders_count": len(leaders)}, mine)
+                               "leaders_count": len(leaders)}, counted)
             partitions, leader_keys, leader_txt = st["parts"], st["leader_keys"], st["leader"]
             if (not self.quiet and leader_keys and leader_txt != t("unknown")
                     and self.leader_saved != {"keys": list(leader_keys), "text": leader_txt}):
