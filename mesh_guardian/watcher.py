@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.40.24"
+VERSION = "2.40.25"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -551,6 +551,8 @@ class Watch:
         saved = self.br_names.setdefault(key, {"name": None, "detached": []})
         if not b.get("label") and saved.get("name"):
             b["label"] = saved["name"]
+        if "user_name" not in b and saved.get("user_name"):
+            b["user_name"] = saved["user_name"]   # name given in Home Assistant, until read again
         cand, exact = self.br_candidate(b)
         if not cand or cand == b.get("label"):
             b.pop("_cand", None)
@@ -635,8 +637,14 @@ class Watch:
 
         def flat(s):
             return str(s or "").lower().replace(" ", "").replace("-", "").replace("_", "")
-        by_name = {str(d.get("name") or "").strip().lower(): d["name_by_user"] for d in devs
-                   if d.get("name_by_user") and d.get("name")}
+        # original name -> name given by the user; a name shared by several devices that are not all
+        # renamed the same way is ambiguous (which device is this border router?): no name taken
+        given = {}
+        for d in devs:
+            orig = str(d.get("name") or "").strip().lower()
+            if orig:
+                given.setdefault(orig, set()).add(d.get("name_by_user") or None)
+        by_name = {orig: next(iter(names)) for orig, names in given.items() if len(names) == 1 and None not in names}
         st = getattr(getattr(self, "anchor", None), "state", None)
         addon = st.get("otbr_addon") if isinstance(st, dict) else None
         addon_dev = next((d for d in devs if addon and any(list(i or [])[:2] == ["hassio", addon]
@@ -654,7 +662,10 @@ class Watch:
             return dev or (title if title and flat(title) not in defaults else None)
 
         changed = False
+        saved_names = getattr(self, "br_names", None)
+        keep = False   # a name to keep in /data changed
         with self.lock:
+            keys = {id(b): k for k, b in self.br.items()}
             brs = list(self.br.values())
             otbrs = [b for b in brs if "openthread" in flat(f"{b.get('vendor') or ''}{b.get('model') or ''}")
                      or "homeassistant" in flat(f"{b.get('vendor') or ''}{b.get('model') or ''}")]
@@ -676,8 +687,18 @@ class Watch:
                 elif b not in otbrs:
                     name = by_name.get(str(b.get("label") or b.get("instance") or "").strip().lower())
                 if name != b.get("user_name"):
-                    b["user_name"] = name
                     changed = True
+                b["user_name"] = name
+                # kept in /data: after a restart the card shows it at once, not the vendor name first
+                saved = saved_names.get(keys[id(b)]) if isinstance(saved_names, dict) else None
+                if saved is not None and saved.get("user_name") != name:
+                    if name:
+                        saved["user_name"] = name
+                    else:
+                        saved.pop("user_name", None)
+                    keep = True
+            if keep:
+                self._save_br_names()
         if changed:
             self.dirty = True
         return changed
@@ -1114,6 +1135,8 @@ class Watch:
                     b.update({"online": False, "since": saved["offline_since"]})
                 if saved.get("name"):
                     b["label"] = saved["name"]
+                if saved.get("user_name"):
+                    b["user_name"] = saved["user_name"]   # name given in Home Assistant, until read again
                 c = saved.get("contact") or {}
                 b["mdns_seen"], b["thread_seen"] = c.get("mdns"), c.get("thread")
                 self.br[key] = b

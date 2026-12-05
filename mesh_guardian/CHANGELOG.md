@@ -4,6 +4,13 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.25] - 2026-12-05
+
+### Fixed
+
+- **Two border routers with the same name no longer share a name given in Home Assistant.** A border router takes the name its device was given in Home Assistant, found by the name the device announces. When two devices announce the same name (two speakers named alike in the vendor app) and only one of them was renamed in Home Assistant, that name could go to both border routers, or to neither. Such a name is now ambiguous: both keep the name they announce until they are told apart (rename one of them in the vendor app). Two devices renamed the same way still take that name.
+- **After a restart, a border router shows the name given in Home Assistant at once.** That name is now kept in the app's data. Before, the cards showed the vendor name for the first minutes after a restart, until the device registry was read again. The registry still decides: a name removed in Home Assistant is removed from the app's data too.
+
 ## [2.40.24] - 2026-12-05
 
 ### Fixed
