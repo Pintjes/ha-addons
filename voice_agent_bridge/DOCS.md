@@ -3,9 +3,10 @@
 Formerly **Voice Agent Bridge**: the app keeps its ID (`voice_agent_bridge`), so
 your settings, instructions, memory and history stay as they are.
 
-Talk to Claude through Assist: say the wake word to your voice satellite
-(Home Assistant Voice, ESPHome, the companion app…) and Claude answers and
-controls your home, like a smart speaker.
+Talk with your home the way you want, powered by Claude: say the wake word to
+your voice satellite (Home Assistant Voice, ESPHome, the companion app…), or
+type or speak in the app's panel or in Assist. Claude understands the request,
+answers and runs your home with the Home Assistant tools.
 
 ## Contents
 

@@ -15,10 +15,11 @@
 > on the Claude Code agent: a change on Anthropic's side can break it without
 > notice.
 
-**Domaestro lets you talk to Claude from any Assist voice satellite**
-(Home Assistant Voice, ESPHome, the companion app): say the wake word, Claude
-answers out loud and runs your home. Formerly **Voice Agent Bridge**: same app,
-same settings.
+**Domaestro lets you talk with your home the way you want**: by voice on any
+Assist satellite (Home Assistant Voice, ESPHome, the companion app), or by
+typing or speaking in its panel or in Assist. Claude understands the request,
+answers and runs your home with the Home Assistant tools. Formerly
+**Voice Agent Bridge**: same app, same settings.
 
 ## Why this app
 
