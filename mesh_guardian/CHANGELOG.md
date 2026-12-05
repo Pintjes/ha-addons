@@ -4,6 +4,13 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.27] - 2026-12-05
+
+### Fixed
+
+- **"Add a router" is no longer advised to a router that already hears other routers well.** The advice for a router looks at the first hop of the route it uses to reach the border router. When that link was weak, the app advised adding a router, even when the node heard other routers well. It now reads the node's neighbor table first. When it hears other routers well, each with a route to a border router, the advice says so instead: *Weak link with* the border router, *other routers heard well* (Thread keeps this path, the lowest cost it has; no router is missing). *Add a router* is kept when the node hears no other router well, or gives no neighbor table.
+- **This advice is no longer marked important for a node that works.** It is a low-level advice while the node has no outage and answers the ping, and important again when it has trouble. A low-level advice no longer hides an important one of the same node in the short text.
+
 ## [2.40.26] - 2026-12-05
 
 ### Fixed

@@ -123,6 +123,9 @@ FR = {
     " · {n} nodes depend on it": " · {n} nodes en dépendent",
     "Add a router between {a} and {b}": "Ajouter un routeur entre {a} et {b}",
     "weak link with {peer}: a router has no parent to change, it needs a closer router": "lien faible avec {peer} : un routeur n'a pas de parent à changer, il lui faut un routeur plus proche",
+    "Weak link with {peer}, other routers heard well": "Lien faible avec {peer}, d'autres routeurs bien entendus",
+    "Thread keeps this path, the lowest cost it has; it hears {alt} well: no router is missing":
+        "Thread garde ce chemin, le moins coûteux qu'il ait ; elle entend bien {alt} : aucun routeur ne manque",
     "Restarts ({n}× in 24h): update its firmware": "Redémarre ({n}× en 24 h) : mettre à jour son firmware",
     "last restart: {reason}": "dernier redémarrage : {reason}",
     "Restarts ({n}× in 24h): check its power": "Redémarre ({n}× en 24 h) : vérifier son alimentation",

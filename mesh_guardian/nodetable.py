@@ -372,6 +372,26 @@ def find_parents(thread, labels, used=None, learned=None):
     return parents, rlocs
 
 
+def alt_routers(attrs, hop, own, labels, br_names, by_name, routes):
+    """Routers a router hears well besides its first hop, each with a route to a border router:
+    neighbors (0/53/7) with a router RLOC16, not a child, link quality 2 or 3 and not weak, named,
+    and either a border router or a node whose route is known. None when the node gives no neighbor
+    table: nothing can be said (the advice stays as it was)."""
+    nbs = attrs.get("0/53/7")
+    if not isinstance(nbs, list) or not nbs:
+        return None
+    out = set()
+    for nb in nbs:
+        if not isinstance(nb, dict) or nb.get("2") is None or nb["2"] & 0x3FF or nb.get("13"):
+            continue
+        if (nb.get("5") or 0) < 2 or weak_link(nb_rssi(nb), nb.get("5")):
+            continue
+        name = match(nb.get("0"), labels)
+        if name and name not in (hop, own) and (name in br_names or by_name.get(name) in routes):
+            out.add(name)
+    return sorted(out)
+
+
 def hop_links(thread, routes, parents, rlocs, used=None):
     """Link every router really sends through: the first hop of its route to the border
     router. Returns node hex -> (name, rssi, lqi), weakest direction of the link: what the
@@ -588,6 +608,8 @@ class NodeTable:
             routes = {}
         # a router has no parent: the link shown is the one it really sends through
         best = hop_links(thread, routes, parent_of, rlocs, src_h)
+        br_names = {labels[x] for x in br_exts if x in labels}
+        by_name_all = {v["name"]: k for k, v in thread.items()}
         named = bool(meta)
         ml = getattr(self.w, "matterlog", None)
 
@@ -672,6 +694,10 @@ class NodeTable:
             # neighbors
             nbs = [nb for nb in a.get("0/53/7") or [] if isinstance(nb, dict) and (nb.get("5") or nb.get("13"))]
             weak = [nb for nb in nbs if weak_link(nb_rssi(nb), nb.get("5"))]
+            # a router whose first hop is weak: the other routers it hears well and that have a route
+            # to a border router (advice: then no router is missing). None: no neighbor table to
+            # read, the advice stays as it was (a real case of a missing router is never hidden)
+            alt = alt_routers(a, bl[0], v["name"], labels, br_names, by_name_all, routes) if bl and not p else None
             # instability over 24h (difference with the survey of about 24h ago)
             old = ref.get(nid)
             uptime, reboots = a.get("0/51/2"), a.get("0/51/1")
@@ -733,7 +759,7 @@ class NodeTable:
                 "uptime_s": round(uptime) if isinstance(uptime, (int, float)) else None,
                 "battery_pct": bat[0], "battery_level": bat[1],
                 "advice": None, "advice_level": None, "advice_detail": None,   # filled by advise()
-                "_bat": bat_short, "_cand": cand,
+                "_bat": bat_short, "_cand": cand, "_alt": alt,
                 "contact_src": src[0], "active_gap_max_s": src[1], "since_active_s": src[2], **self._silence(nid, bool(avail)),
                 "rtt_ms": rtt_last, "rtt_avg_ms": rtt_avg, "rtt_fail": rtt_fail,
                 "last_report": v["node"].get("last"), "last_radio": v["node"].get("radio"),
@@ -1079,6 +1105,7 @@ class NodeTable:
             for r in rows:
                 r.pop("_bat", None)
                 r.pop("_cand", None)
+                r.pop("_alt", None)
             return []
 
     def get(self, force=False):

@@ -185,6 +185,7 @@ def advise(rows, brs, ctx):
         out = []   # (short, detail, level), most useful first
         bat = r.pop("_bat", None)
         cand = r.pop("_cand", None)
+        alt = r.pop("_alt", None)   # routers heard well by a router whose first hop is weak (None: unknown)
         area = r.get("area") or "?"
         if not r.get("available"):
             par = by_name.get(r.get("parent") or "")
@@ -314,7 +315,15 @@ def advise(rows, brs, ctx):
             n_boot = r.get("reboots_24h") or 0
             hop_weak = (fresh and _is_router(r) and not r.get("parent") and r.get("best_link")
                         and weak_link(r.get("best_rssi"), r.get("best_lqi")))
-            if hop_weak:
+            # the weak first hop matters more when the node itself has trouble: outages, no ping answer
+            hop_level = "high" if (r.get("outages_24h") or r.get("ping_ok") is False or r.get("rtt_fail")) else "low"
+            if hop_weak and alt:
+                # it hears other routers well, each with a route to a border router: Thread keeps the
+                # weak link as the path of lowest cost it has, no router is missing
+                out.append((t("Weak link with {peer}, other routers heard well", peer=r["best_link"]),
+                            t("Thread keeps this path, the lowest cost it has; it hears {alt} well: no router is missing",
+                              alt=", ".join(alt[:3]) + ("…" if len(alt) > 3 else "")) + dep, hop_level))
+            elif hop_weak:
                 peer = by_name.get(r["best_link"])
                 there = (peer or {}).get("area") or next((a for a in {o.get("area") for o in rows if o.get("area")}
                                                         if r["best_link"].lower().endswith(" " + a.lower())), None)
@@ -327,13 +336,16 @@ def advise(rows, brs, ctx):
                     # the other end has no known area (a border router, a router that is not a node of
                     # Home Assistant): the two devices named, not an area that may not be a room
                     short = t("Add a router between {a} and {b}", a=name, b=r["best_link"])
-                out.append((short, t("weak link with {peer}: a router has no parent to change, it needs a closer router", peer=r["best_link"]) + dep, "high"))
+                out.append((short, t("weak link with {peer}: a router has no parent to change, it needs a closer router", peer=r["best_link"]) + dep, hop_level))
             if kinds.get(name) == "crash" and n_boot >= UNSTABLE_REBOOTS:
                 out.append((t("Restarts ({n}× in 24h): update its firmware", n=n_boot),
                             t("last restart: {reason}", reason=r.get("boot_reason")) + dep, "high"))
             elif kinds.get(name) == "unknown" and n_boot >= UNKNOWN_REBOOTS and not r.get("battery"):
                 out.append((t("Restarts ({n}× in 24h): check its power", n=n_boot), t("no reason reported by the node") + dep, "high"))
         if out:
+            # the advice that matters first: a low one (a weak first hop of a node without trouble) never
+            # hides a high one in the short text (stable: their order is kept otherwise)
+            out.sort(key=lambda o: o[2] != "high")
             # battery first when both: it is one more thing to do; then the most useful advice
             shorts = [o[0] for o in out[:2]] if bat and len(out) > 1 and out[0][0] == bat else [out[0][0]]
             r["advice"] = "; ".join(shorts)
