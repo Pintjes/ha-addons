@@ -33,7 +33,7 @@ Something wrong, or an idea? [Open an issue](https://github.com/Pintjes/ha-addon
 
 ## License
 
-© 2026 Pintjes. **Side Door** is open source (GPL-3.0-or-later). **The other apps** are proprietary: currently free to use, source public to read, not to copy, modify or redistribute without permission. See the `LICENSE` file of each app.
+© 2026 Pintjes. **Side Door** is open source (GPL-3.0-or-later). **The other apps** are proprietary: source public to read, not to copy, modify or redistribute without permission. See the `LICENSE` file of each app.
 
 Not affiliated with or endorsed by Anthropic, the Connectivity Standards Alliance or the Thread Group.
 
