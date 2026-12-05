@@ -131,7 +131,7 @@ minute, border routers browsed again every 5 minutes.
 | `sensor.mesh_guardian_recovered_by_ping` | nodes back less than 3 min after an action on them: a ping (automatic or from the page) or a recovery attempt (total). This does not prove the action brought them back. Attributes: `back_on_their_own`, `gave_up`, `pings_sent`, and the same counters `since_start` and over `last_24h`, with `back_after_auto` / `back_after_manual` / `back_after_attempt` | every return | total: on reinstall or with the reset button; `since_start`: when the app restarts; `last_24h`: sliding |
 | `switch.mesh_guardian_auto_recovery` | automatic recovery on / off (off at first start) | when switched | kept across restarts |
 | `button.mesh_guardian_ping_all_nodes` | pings every node now, battery and unavailable nodes included; result in the `ping_all_done` event | when pressed | — |
-| `sensor.mesh_guardian_network_quality` | network quality in % over the last hour (see [Network quality](#network-quality)); `parts`, `score_24h`, `parts_24h`, `capped`, `median_response_ms` | every minute | with the reset button |
+| `sensor.mesh_guardian_network_quality` | network quality in % over the last hour (see [Network quality](#network-quality)); `parts`, `score_24h`, `parts_24h`, `capped`, `capped_24h`, `median_response_ms` | every minute | with the reset button |
 | `button.mesh_guardian_reset_statistics` | resets every statistic: counters, outages, 24h/7d columns, last contacts, border router detaches, past storms (names, settings and the switch are kept); no 7-day history taken over afterwards | when pressed | — |
 
 **Radio** — survey every 30 minutes (values cached by the Matter Server, no radio traffic).
@@ -615,7 +615,9 @@ covers the last hour, the 24-hour score is in the attributes.
 | Backbone | 10 % | every border router online and a leader known | no border router online |
 | Partition | 5 % | a single partition | partitioned the whole time |
 
-A network partitioned for 5 minutes or more is capped at 70 %. Not measured:
+A network partitioned for 5 minutes or more is capped at 70 %, over each window:
+the 1 h score while the partition is in the last hour, the 24 h score while it is
+in the last 24 hours (`capped` and `capped_24h`, shown next to each score). Not measured:
 global outages (Home Assistant or Matter Server restart), Home Assistant
 unreachable. A score of
 100 % is rare: it leaves room to see an improvement.

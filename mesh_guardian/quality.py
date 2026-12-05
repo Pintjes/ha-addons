@@ -496,6 +496,8 @@ class Quality:
             "minutes": h1["minutes"] if h1 else 0,
             "score_24h": h24["score"] if h24 else None,
             "parts_24h": h24["parts"] if h24 else None,
+            "capped_24h": h24["capped"] if h24 else False,   # the 24 h score is capped too: say it
+
             "passive_contact": self.sniffing,
             "probed_nodes": len(rtts),
             "median_response_ms": sorted(rtts)[len(rtts) // 2] if rtts else None,

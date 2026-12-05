@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.24] - 2026-12-05
+
+### Fixed
+
+- **The 24 h quality score now says when it is capped.** After a partition of 5 minutes or more, the 24 h score is capped at 70 % for a day, but only the cap of the 1 h score was shown: a 24 h score of 70 % came with no reason. The page now shows *24 h capped at 70 %* next to it (with the reason on hover), the `sensor.mesh_guardian_network_quality` entity has a new `capped_24h` attribute, and the diagnostic report marks each capped score.
+
 ## [2.40.23] - 2026-12-04
 
 ### Fixed

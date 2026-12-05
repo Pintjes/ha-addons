@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.40.23"
+VERSION = "2.40.24"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -1945,6 +1945,7 @@ class Watch:
             "json_attributes_topic": qs,
             "json_attributes_template": "{{ {'parts': value_json.parts, 'capped': value_json.capped, "
                                         "'minutes': value_json.minutes, 'score_24h': value_json.score_24h, "
+                                        "'capped_24h': value_json.capped_24h, "
                                         "'parts_24h': value_json.parts_24h, 'median_response_ms': value_json.median_response_ms, "
                                         "'probed_nodes': value_json.probed_nodes, "
                                         "'passive_contact': value_json.passive_contact} | tojson }}"})

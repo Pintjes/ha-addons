@@ -34,7 +34,8 @@ def build(data, version):
            f"{'on' if net.get('auto_recovery') else 'off'}"]
     if q.get("score") is not None:
         parts = ", ".join(f"{k} {v}" for k, v in (q.get("parts") or {}).items())
-        out.append(f"- Quality: {q['score']} % (1h), {_v(q.get('score_24h'), ' %')} (24h) — {parts}; "
+        out.append(f"- Quality: {q['score']} % (1h{', capped' if q.get('capped') else ''}), "
+                   f"{_v(q.get('score_24h'), ' %')} (24h{', capped' if q.get('capped_24h') else ''}) — {parts}; "
                    f"median response {_v(q.get('median_response_ms'), ' ms')}")
     roles = {}
     for r in rows:

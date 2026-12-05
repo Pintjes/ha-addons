@@ -363,7 +363,7 @@ const T = {
     anc_omr1:"{n} prefix change", anc_omrN:"{n} prefix changes", anc_omr_day1:"{n} prefix change a day", anc_omr_dayN:"{n} prefix changes a day",
     anc_cmp_tip:"The anchoring: Thread Anchor fixes the address prefix of the network (OMR prefix) on the border router of Home Assistant, so the other border routers no longer change it. Before: measured over the history kept before the anchoring (up to 7 days). Since: from the anchoring until now. A detach = a device that became unavailable (the same device can count several times); prefix changes within 30 min count as one. Just after the anchoring, Since is too short to compare: give it a few days.",
     quality:"Network quality · last {n} min", q_lab:["poor", "to watch", "good", "excellent"], q_24h:"24h: {v} %", part_tip:"Now {v} % · 24h {v24} % · weight {n} %", q_scale:"≥ 95 excellent · 90–95 good · 80–90 to watch",
-    q_capped:"capped: partitioned network", q_wait:"The score starts after a few minutes.", q_parts:{availability:"Availability", radio:"Radio", outages:"Outages", backbone:"Backbone", partition:"Partition"}, weight:"Weight {n} %",
+    q_capped:"capped: partitioned network", q_capped24:"24 h capped at 70 %", q_capped24_tip:"The network was partitioned 5 minutes or more in the last 24 hours: the 24 h score is capped at 70 %.", q_wait:"The score starts after a few minutes.", q_parts:{availability:"Availability", radio:"Radio", outages:"Outages", backbone:"Backbone", partition:"Partition"}, weight:"Weight {n} %",
     unk_host:"host {h}", unk_port:"port {p}", unk_addr:"addresses {a}", unk_seen:"seen from {f} to {l}",
     todo:"Good to know ({n})", new:"new", todo_none:"Nothing to report", w_down:"Unavailable", w_warn:"Action advised", w_info:"Good to know", seen:"Seen", seen_tip:"Hide this note (it comes back if it changes)", w_net:"Network",
     
@@ -470,7 +470,7 @@ const T = {
     anc_omr1:"{n} changement de préfixe", anc_omrN:"{n} changements de préfixe", anc_omr_day1:"{n} changement de préfixe par jour", anc_omr_dayN:"{n} changements de préfixe par jour",
     anc_cmp_tip:"L'ancrage : Thread Anchor impose le préfixe d'adresse du réseau (préfixe OMR) sur le border router de Home Assistant, pour que les autres border routers ne le changent plus. Avant : mesuré sur l'historique gardé avant l'ancrage (7 jours au plus). Depuis : de l'ancrage à maintenant. Un décrochage = un appareil devenu indisponible (le même appareil peut compter plusieurs fois) ; des changements de préfixe à moins de 30 min d'écart comptent pour un. Juste après l'ancrage, « Depuis » est trop court pour comparer : attendre quelques jours.",
     quality:"Qualité du réseau · dernières {n} min", q_lab:["mauvais", "à surveiller", "bon", "excellent"], q_24h:"24 h : {v} %", part_tip:"Actuel {v} % · 24 h {v24} % · poids {n} %", q_scale:"≥ 95 excellent · 90–95 bon · 80–90 à surveiller",
-    q_capped:"plafonnée : réseau partitionné", q_wait:"La note démarre après quelques minutes.", q_parts:{availability:"Disponibilité", radio:"Radio", outages:"Coupures", backbone:"Ossature", partition:"Partition"}, weight:"Poids {n} %",
+    q_capped:"plafonnée : réseau partitionné", q_capped24:"24 h plafonnée à 70 %", q_capped24_tip:"Le réseau a été partitionné 5 minutes ou plus sur les dernières 24 heures : la note 24 h est plafonnée à 70 %.", q_wait:"La note démarre après quelques minutes.", q_parts:{availability:"Disponibilité", radio:"Radio", outages:"Coupures", backbone:"Ossature", partition:"Partition"}, weight:"Poids {n} %",
     unk_host:"hôte {h}", unk_port:"port {p}", unk_addr:"adresses {a}", unk_seen:"vue du {f} au {l}",
     todo:"À savoir ({n})", new:"nouveau", todo_none:"Rien à signaler", w_down:"Indisponible", w_warn:"Action conseillée", w_info:"À savoir", seen:"Vu", seen_tip:"Masquer cette note (elle revient si elle change)", w_net:"Réseau",
     
@@ -749,7 +749,8 @@ function renderHero() {
     const lab = L("q_lab")[q.score >= 95 ? 3 : q.score >= 90 ? 2 : q.score >= 80 ? 1 : 0];
     const d = q.score_24h != null && q.minutes >= 30 ? q.score - q.score_24h : null;
     const trend = q.score_24h == null || q.minutes < 30 ? "" : (Math.abs(d) >= .1 ? (d > 0 ? "▲ +" : "▼ ") + dec(d) + " pts · " : "") +
-      `<span class="legend24"><u></u>${F("q_24h", {v: dec(q.score_24h)})}</span>`;
+      `<span class="legend24"><u></u>${F("q_24h", {v: dec(q.score_24h)})}</span>` +
+      (q.capped_24h ? ` <span class="st warn" title="${esc(L("q_capped24_tip"))}">${IC.warn}${L("q_capped24")}</span>` : "");
     const p24 = q.parts_24h || {};
     score = `<span class="mut" style="font-size:12px">${F("quality", {n: q.minutes})}</span>
       <div class="big" title="${esc(L("q_scale"))}"><b class="num">${dec(q.score)} %</b><span class="lab">${lab}</span>${q.capped ? `<span class="st bad">${IC.warn}${L("q_capped")}</span>` : ""}</div>
