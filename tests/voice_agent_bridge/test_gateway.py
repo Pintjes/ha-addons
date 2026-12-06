@@ -650,6 +650,11 @@ class PreferenceTests(unittest.TestCase):
             self.assertIn("set_preference", prompts.TEXT[lang]["memory_rules"])
         self.assertIn("Do you want me to remember it?", prompts.TEXT["en"]["memory_rules"])
 
+    def test_signature_link(self):
+        html = (Path(gateway.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<a class="by" href="https://github.com/Pintjes/ha-addons" target="_blank" '
+                      'rel="noopener noreferrer">· by Pintjes</a>', html)
+
     def test_memory_window_tabs(self):
         html = (Path(gateway.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('id="notesbtn"', html)  # the old Instructions button is gone

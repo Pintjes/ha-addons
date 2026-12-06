@@ -15,7 +15,9 @@
          display: flex; flex-direction: column; font-size: 15px; }
   header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--divider); }
   header img { width: 28px; height: 28px; border-radius: 7px; }
-  header h1 { font-size: 18px; font-weight: 500; margin: 0; }
+  header h1 { font-size: 18px; font-weight: 500; margin: 0; white-space: nowrap; }
+  header h1 .by { color: var(--muted); font-size: 12px; font-weight: 400; text-decoration: none; margin-left: 6px; }
+  header h1 .by:hover, header h1 .by:focus-visible { text-decoration: underline; }
   header .sub { color: var(--muted); font-size: 13px; }
   header .grow { flex: 1; }
   select, button.flat { background: transparent; color: var(--text); border: 1px solid var(--divider);
@@ -95,7 +97,7 @@
 <body>
 <header>
   <img src="icon.png" alt="">
-  <div><h1>Domaestro</h1><div class="sub" id="sub"></div></div>
+  <div><h1>Domaestro<a class="by" href="https://github.com/Pintjes/ha-addons" target="_blank" rel="noopener noreferrer">· by Pintjes</a></h1><div class="sub" id="sub"></div></div>
   <div class="grow"></div>
   <button class="flat" id="membtn"><span class="ico">🧠</span><span class="lbl" id="memlbl"></span></button>
   <select id="pipeline" title=""></select>
