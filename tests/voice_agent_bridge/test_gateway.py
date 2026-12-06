@@ -690,6 +690,22 @@ class PreferenceTests(unittest.TestCase):
             gateway.OPTIONS.clear()
             gateway.OPTIONS.update(saved)
 
+    def test_state_before_asking_which(self):
+        en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
+        self.assertIn("read the state of all of them before asking which one", en)
+        self.assertIn("None left: say in one sentence that it is already done", en)
+        self.assertIn("Several left: ask which, naming only those.", en)
+        self.assertIn("Never offer an action that would change nothing", en)
+        self.assertIn("lis l'état de tous avant de demander lequel", fr)
+        self.assertIn("Aucun : dis en une phrase que c'est déjà fait", fr)
+        self.assertIn("Plusieurs : demande lequel, en ne citant que ceux-là.", fr)
+        self.assertIn("Ne propose jamais une action qui ne changerait rien", fr)
+        # A general rule: no device named in it
+        rule_en = en[en.index("When a request may cover"):en.index("Anything else?")]
+        rule_fr = fr[fr.index("Quand une demande peut viser"):fr.index("Autre chose ?")]
+        for rule in (rule_en, rule_fr):
+            self.assertNotIn("garage", rule.lower())
+
     def test_noise_ignored(self):
         for noise in ("À.", "Euh", "  ?  ", "Hmm…", "a", "Heu !"):
             self.assertTrue(gateway.is_noise(noise), noise)

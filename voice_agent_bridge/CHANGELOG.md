@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   an app made by Pintjes (github.com/Pintjes/ha-addons), powered by Claude from
   Anthropic, with the model and effort set in the configuration. No setting,
   behaviour or memory changes that answer.
+- A request that may cover several devices: Claude reads all their states first,
+  says "already done" when none would change, acts when only one would, asks
+  only about those that would, and no longer offers an action that changes
+  nothing or ends with a general offer.
 
 ### Fixed
 
