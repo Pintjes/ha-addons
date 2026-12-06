@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   tap.
 - After saving a house preference, Claude confirms it as its behaviour ("Noted
   for my behaviour: …"), the word used by the panel.
+- The assistant selector of the panel is hidden when Home Assistant has only one
+  assistant; it shows as soon as there are two or more.
 
 ## [1.7.1] - 2026-12-06
 

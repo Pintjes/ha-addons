@@ -297,6 +297,13 @@ function pendingDelta(text) {
 function pendingFinal(text) { if (pend) { pend.claude.classList.remove("dots"); pend.claude.textContent = text || pend.text; } }
 
 // ---------- Assist pipeline ----------
+// The assistant to use, and whether the selector is worth showing (only with two assistants or more).
+function choosePipeline(list, saved, preferred) {
+  list = list || [];
+  const guess = list.find((p) => /claude/i.test(p.name) || /claude/i.test(p.conversation_engine || ""));
+  const id = (saved && list.some((p) => p.id === saved)) ? saved : (guess ? guess.id : preferred);
+  return { id: list.length === 1 ? list[0].id : id, show: list.length > 1 };
+}
 async function loadPipelines() {
   const hass = getHass(); const sel = $("pipeline");
   if (!hass) { sel.style.display = "none"; return; }
@@ -306,9 +313,9 @@ async function loadPipelines() {
     pipelines = res.pipelines;
     sel.innerHTML = "";
     for (const p of res.pipelines) { const o = el("option", null, p.name); o.value = p.id; sel.append(o); }
-    const guess = res.pipelines.find((p) => /claude/i.test(p.name) || /claude/i.test(p.conversation_engine || ""));
-    pipelineId = (saved && res.pipelines.some((p) => p.id === saved)) ? saved : (guess ? guess.id : res.preferred_pipeline);
-    sel.value = pipelineId;
+    const pick = choosePipeline(res.pipelines, saved, res.preferred_pipeline);
+    pipelineId = pick.id; sel.value = pipelineId;
+    sel.style.display = pick.show ? "" : "none";
   } catch (e) { sel.style.display = "none"; }
 }
 $("pipeline").onchange = (e) => { pipelineId = e.target.value; conversationId = null;

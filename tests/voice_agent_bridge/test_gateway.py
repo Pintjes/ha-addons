@@ -669,6 +669,32 @@ class PreferenceTests(unittest.TestCase):
         self.assertIn("Noted for my behaviour", prompts.TEXT["en"]["memory_rules"])
         self.assertIn("Noté pour mon comportement", prompts.TEXT["fr"]["memory_rules"])
 
+    def test_assistant_selector_only_with_two(self):
+        import re
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        html = (Path(gateway.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+        fn = re.search(r"function choosePipeline\(.*?\n}\n", html, re.S).group(0)
+        script = fn + """
+const one = [{ id: "a", name: "Domaestro" }];
+const two = [{ id: "a", name: "Home Assistant" }, { id: "b", name: "Domaestro", conversation_engine: "conversation.claude" }];
+console.log(JSON.stringify([choosePipeline(one, null, "a"), choosePipeline(one, "gone", "x"),
+  choosePipeline(two, null, "a"), choosePipeline(two, "a", "a"), choosePipeline([], null, "p")]));
+"""
+        path = TMP / "pipeline-test.js"
+        path.write_text(script, encoding="utf-8")
+        out = subprocess.run([node, str(path)], capture_output=True, text=True, timeout=30, check=True).stdout
+        self.assertEqual(json.loads(out), [
+            {"id": "a", "show": False},   # one assistant: no selector, that assistant
+            {"id": "a", "show": False},   # a stale saved choice does not matter
+            {"id": "b", "show": True},    # two: selector shown, the Claude one first
+            {"id": "a", "show": True},    # two: the saved choice wins
+            {"id": "p", "show": False},   # none listed: the preferred one, no selector
+        ])
+
     def test_closing_and_fixed_safety_rule(self):
         en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
         # The yes stays for unlocking, opening and disarming; closing or locking never needs one.

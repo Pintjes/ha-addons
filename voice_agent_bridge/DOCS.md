@@ -358,7 +358,8 @@ itself, or Assist in the Home Assistant app.
 
 At the bottom, type a request or tap the microphone. The panel runs the selected
 Assist pipeline exactly like the Assist dialog: local intents first, then Claude,
-with the pipeline's speech-to-text and text-to-speech. The microphone needs
+with the pipeline's speech-to-text and text-to-speech. The assistant selector at
+the top shows only when Home Assistant has two assistants or more. The microphone needs
 HTTPS (for example your Nabu Casa address) and your browser's permission. In
 the Home Assistant companion app, the button always opens the app's own Assist
 microphone with the selected assistant (it works on local `http://` addresses too);
