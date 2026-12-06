@@ -60,13 +60,14 @@ base = {"id": "0xF004", "name": "Lamp demo", "area": "Hall", "network": "thread"
         "role": "router", "parent": None, "best_link": "Hub demo #0001", "best_rssi": -77, "best_lqi": 1,
         "outages_24h": 0, "ping_ok": True}
 add = t("Add a router between {a} and {b}", a="Lamp demo", b="Hub demo #0001")
-keep = t("Weak link with {peer}, other routers heard well", peer="Hub demo #0001")
+keep = t("Weak link with {peer}, kept by Thread: nothing to do while it works", peer="Hub demo #0001")
 # (a) other routers heard well: no router is missing, low while the node is fine
 adv, lvl, det = advice_of(dict(base, _alt=["Plug demo"]))
 assert adv == keep and lvl == "low" and "Plug demo" in det, (adv, lvl, det)
-# (b) the same with outages: high
+# (b) the same with outages: high, and where to look (2.40.30; directions not given: both ends)
 adv, lvl, _ = advice_of(dict(base, _alt=["Plug demo"], outages_24h=2))
-assert adv == keep and lvl == "high", (adv, lvl)
+assert adv == t("Weak link with {peer}, kept by Thread: check near {x}", peer="Hub demo #0001",
+                x=t("{a} and {b}", a="Lamp demo", b="Hub demo #0001")) and lvl == "high", (adv, lvl)
 # (c) no other router heard well: add a router, low while fine, high with trouble
 assert advice_of(dict(base, _alt=[]))[:2] == (add, "low")
 assert advice_of(dict(base, _alt=[], ping_ok=False))[:2] == (add, "high")

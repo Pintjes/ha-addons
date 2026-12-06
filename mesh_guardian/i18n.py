@@ -123,9 +123,29 @@ FR = {
     " · {n} nodes depend on it": " · {n} nodes en dépendent",
     "Add a router between {a} and {b}": "Ajouter un routeur entre {a} et {b}",
     "weak link with {peer}: a router has no parent to change, it needs a closer router": "lien faible avec {peer} : un routeur n'a pas de parent à changer, il lui faut un routeur plus proche",
-    "Weak link with {peer}, other routers heard well": "Lien faible avec {peer}, d'autres routeurs bien entendus",
-    "Thread keeps this path, the lowest cost it has; it hears {alt} well: no router is missing":
-        "Thread garde ce chemin, le moins coûteux qu'il ait ; elle entend bien {alt} : aucun routeur ne manque",
+    "Weak link with {peer}, kept by Thread: nothing to do while it works":
+        "Lien faible avec {peer}, gardé par Thread : rien à faire tant qu'il fonctionne",
+    "Weak link with {peer}, kept by Thread: check near {x}": "Lien faible avec {peer}, gardé par Thread : vérifier près de {x}",
+    "what {a} hears from {b} is not given by the nodes": "ce que {a} entend de {b} n'est pas donné par les nodes",
+    "which direction is weak is not given by the nodes": "le sens faible n'est pas donné par les nodes",
+    "{a} hears {b} poorly ({signal})": "{a} entend mal {b} ({signal})",
+    "{a} hears {b} well ({signal})": "{a} entend bien {b} ({signal})",
+    "this path costs {d}, the one through {alt} as much: Thread keeps it":
+        "ce chemin coûte {d}, celui par {alt} autant : Thread le garde",
+    "this path costs {d}, the one through {alt} {c}: Thread keeps the lowest":
+        "ce chemin coûte {d}, celui par {alt} {c} : Thread garde le moins coûteux",
+    "Thread keeps this path": "Thread garde ce chemin",
+    "Thread keeps this path (the cost through the other routers is not known)":
+        "Thread garde ce chemin (le coût par les autres routeurs n'est pas connu)",
+    "it hears {alt} well: no router is missing": "elle entend bien {alt} : aucun routeur ne manque",
+    "{a} and {b}": "{a} et {b}",
+    "strong signal with a low quality: look for 2.4 GHz interference near {x} (Wi-Fi access point, Wi-Fi channel overlapping the Thread channel)":
+        "signal fort mais qualité basse : chercher une interférence 2,4 GHz près de {x} (point d'accès Wi-Fi, canal Wi-Fi qui chevauche le canal Thread)",
+    "low signal: bring {a} and {b} closer or clear the way between them":
+        "signal bas : rapprocher {a} et {b} ou dégager le passage entre eux",
+    "look near {x} for 2.4 GHz interference (Wi-Fi access point, Wi-Fi channel overlapping the Thread channel) or an obstacle":
+        "chercher près de {x} une interférence 2,4 GHz (point d'accès Wi-Fi, canal Wi-Fi qui chevauche le canal Thread) ou un obstacle",
+    "if outages or slow answers appear: {todo}": "si des pannes ou des réponses lentes apparaissent : {todo}",
     "Restarts ({n}× in 24h): update its firmware": "Redémarre ({n}× en 24 h) : mettre à jour son firmware",
     "last restart: {reason}": "dernier redémarrage : {reason}",
     "Restarts ({n}× in 24h): check its power": "Redémarre ({n}× en 24 h) : vérifier son alimentation",

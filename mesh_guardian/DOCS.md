@@ -242,8 +242,13 @@ cause before the symptom, and the room and the floor of Home Assistant as hints
 A search made before the link became weak proves nothing and does not count. No
 link advice is shown while a search is under way.
 
-**Router with a weak link** (a router has no parent to change): *Add a router
-between <room> and <room of the other end>*.
+**Router with a weak link** (a router has no parent to change): when it hears
+other routers well, each with a route to a border router, no router is missing:
+*Weak link with <border router>, kept by Thread*. The detail gives each
+direction of the link (what the router hears, what the other end hears of it),
+the cost through the other routers when it is known, and where to look if
+outages or slow answers appear (2.4 GHz interference, distance). Otherwise:
+*Add a router between <room> and <room of the other end>*.
 
 **Unstable parent** (ℹ️, a risk rather than a problem now): the node loses its
 parent each time it restarts or detaches: *Find a new link*. A parent is
@@ -259,8 +264,11 @@ held against a parent; from 3 in 24h the node itself gets *Restarts: check its
 power*. Two crashes or more: *Restarts: update its firmware*.
 
 **Other advice:** a Wi-Fi node at -85 dBm or below; *Change the batteries*.
-An advice always names an action: an observation alone (parent changes,
-detaches without a weak link) stays in the technical details of the node.
+An advice says what to do, or that nothing is to be done while the node works
+(with the steps to take if outages or slow answers appear). An observation
+alone (parent changes, detaches without a weak link) stays in the technical
+details of the node. A low-level advice (the node works) is shown as *Good to
+know* and is not counted in *actions advised*.
 
 **Unavailable node** — the cause first: *Comes back with <parent>* when its
 parent is unavailable too; *Power cut in <room>?* when several mains nodes of
@@ -409,7 +417,8 @@ interview). Then sections that fold with their arrow; what you open or fold is
 remembered by your browser:
 
 - *Signal and response* — the curves of the last 7 days (centered on their
-  average, the weak threshold drawn when it is in range);
+  average; the -90 dBm weak threshold is drawn when it is in range and the link
+  quality is not known, otherwise the curve says that the link quality decides);
 - *Pairing* — the pairing code with its QR code (see *Pairing codes*), and the
   two actions that cannot be undone: **Reset** and **Remove**;
 - *History* — outages and parent changes (the five latest, older ones unfold);
@@ -610,7 +619,7 @@ covers the last hour, the 24-hour score is in the attributes.
 | Part | Weight | 100 % when… | 0 % when… |
 |---|---|---|---|
 | Availability | 50 % | every node available in Home Assistant | 20 % of the nodes unavailable the whole time |
-| Radio | 25 % | no weak link among the links in use (parent of a child, first hop of a router) | half of them weak (link quality 1 or 0) |
+| Radio | 25 % | no weak link among the links in use (parent of a child, first hop of a router; a weak first hop kept by Thread while the router hears other routers well does not count) | half of them weak (link quality 1 or 0) |
 | Outages | 10 % | no node became unavailable | 1 outage per 10 nodes per hour |
 | Backbone | 10 % | every border router online and a leader known | no border router online |
 | Partition | 5 % | a single partition | partitioned the whole time |

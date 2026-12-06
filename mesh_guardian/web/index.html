@@ -416,7 +416,7 @@ const T = {
     d_net:"Network", d_role:"Role", d_parent:"Parent", d_best:"Sends through", d_signal:"Signal", d_lqi:"Link quality (0–3)", d_resp:"Response · average",
     mains:"mains", battery:"battery", bat_level:["ok", "low", "critical"], d_last:"Last contact",
     sig7:"Signal · last 7 days", resp7:"Response · last 7 days", outages:"Outages", pchanges:"Parent changes", none:"none", ongoing:"ongoing",
-    hist_wait:"History available within 15 min.", now:"now", average:"average", threshold:"weak threshold", off_scale:"off scale",
+    hist_wait:"History available within 15 min.", now:"now", average:"average", threshold:"weak threshold", off_scale:"off scale", thr_lqi:"weak: LQI 1 or 0 (the link quality decides, not the dBm)",
     srv_t:"Matter Server · 24h", srv_sub:"Subscriptions lost", srv_session:"Sessions closed", srv_off:"Offline for the Matter Server", srv_unreach:"Address unreachable", srv_ping:"Pings without answer", srv_addr:"Address used",
     srv_cover:"Counted since {t}", srv_missed:"log not read for {d}", srv_none:"The Matter Server log is not read: nothing is counted.", srv_now:"offline now", t_srv:"Losses 24h", srv_tip:"Subscriptions lost and sessions closed, read in the Matter Server log",
     t_serial:"Serial number", t_fw:"Firmware", t_uid:"Unique id", t_hw:"Hardware address", t_may_change:"The device may change this value at a factory reset",
@@ -528,7 +528,7 @@ const T = {
     d_net:"Réseau", d_role:"Rôle", d_parent:"Parent", d_best:"Transmet par", d_signal:"Signal", d_lqi:"Qualité du lien (0–3)", d_resp:"Réponse · moyenne",
     mains:"secteur", battery:"pile", bat_level:["ok", "faible", "critique"], d_last:"Dernier contact",
     sig7:"Signal · 7 derniers jours", resp7:"Réponse · 7 derniers jours", outages:"Coupures", pchanges:"Changements de parent", none:"aucun", ongoing:"en cours",
-    hist_wait:"Historique disponible dans 15 min au plus.", now:"maintenant", average:"moyenne", threshold:"seuil faible", off_scale:"hors échelle",
+    hist_wait:"Historique disponible dans 15 min au plus.", now:"maintenant", average:"moyenne", threshold:"seuil faible", off_scale:"hors échelle", thr_lqi:"faible : LQI 1 ou 0 (la qualité du lien décide, pas les dBm)",
     srv_t:"Matter Server · 24 h", srv_sub:"Abonnements perdus", srv_session:"Sessions fermées", srv_off:"Hors ligne pour le Matter Server", srv_unreach:"Adresse injoignable", srv_ping:"Pings sans réponse", srv_addr:"Adresse utilisée",
     srv_cover:"Compté depuis {t}", srv_missed:"journal non lu pendant {d}", srv_none:"Le journal du Matter Server n'est pas lu : rien n'est compté.", srv_now:"hors ligne maintenant", t_srv:"Pertes 24 h", srv_tip:"Abonnements perdus et sessions fermées, lus dans le journal du Matter Server",
     t_serial:"Numéro de série", t_fw:"Firmware", t_uid:"Unique ID", t_hw:"Adresse matérielle", t_may_change:"L'appareil peut changer cette valeur à une réinitialisation d'usine",
@@ -655,6 +655,9 @@ const sigCls = l => l >= 2 ? "ok" : "warn";
 const sigWord = l => L("sig")[l];
 const sigBars = l => l >= 3 ? 4 : l === 2 ? 3 : l === 1 ? 1 : 0;
 const lvl = r => r.advice_level === "low" ? "info" : "warn";
+// what the node panel shows under the short advice, without repeating it (advice_more); an older
+// answer without it: the full detail, as before
+const adviceMore = r => r.advice_more !== undefined ? r.advice_more : (r.advice_detail && r.advice_detail !== r.advice ? r.advice_detail : null);
 // a silent node is only shown by its status (often short-lived): not in "To handle" nor the verdict
 // added to Matter less than 24 h ago (date_commissioned is UTC without zone)
 const isNew = r => { if (!r.added) return false; const t = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(r.added) ? r.added : r.added + "Z"); return t && Date.now() - t < 864e5; };
@@ -731,7 +734,8 @@ function cmdTip(mc) {
 }
 function renderHero() {
   const n = D.network || {}, rows = D.rows || [], q = D.quality;
-  const down = rows.filter(r => !r.available), act = rows.filter(r => r.available && r.advice);
+  // a low advice (a weak link kept by Thread on a node without trouble...) is good to know, not an action
+  const down = rows.filter(r => !r.available), act = rows.filter(r => r.available && r.advice && lvl(r) === "warn");
   const cls = down.length ? "bad" : act.length ? "info" : "ok";
   const parts = [];
   if (down.length) parts.push(P2("n_down", down.length));
@@ -902,14 +906,16 @@ function renderTodo() {
       <span style="flex:1"><span class="what" style="display:block">${L("w_net")}</span><span>${esc(txt)}</span></span>${seenBtn(txt)}</div>`).join("") +
     groups.map(g => {
       const {rows} = g, r = rows[0];
-      if (rows.length > 1) return `<div class="card issue info" data-id="${esc(r.id)}" title="${esc(r.advice_detail || "")}"><span class="ic">${IC.bulb}</span>
-        <span style="flex:1"><span class="what">${L("w_warn")}</span><b><button class="open" data-id="${esc(r.id)}">${esc(r.advice)}</button></b><span class="mut">${rows.map(x => esc(x.name)).join(", ")}</span></span>${seenBtn(cardKey(g))}</div>`;
-      // every advice is an action: one kind, in blue (orange looked like a serious problem)
+      // a low advice is "Good to know" (not counted as an action), the others "Action advised"
+      const low = r.available && !r.silent_s && lvl(r) === "info";
+      if (rows.length > 1) return `<div class="card issue info" data-id="${esc(r.id)}" title="${esc(r.advice_detail || "")}"><span class="ic">${low ? IC.info : IC.bulb}</span>
+        <span style="flex:1"><span class="what">${L(low ? "w_info" : "w_warn")}</span><b><button class="open" data-id="${esc(r.id)}">${esc(r.advice)}</button></b><span class="mut">${rows.map(x => esc(x.name)).join(", ")}</span></span>${seenBtn(cardKey(g))}</div>`;
+      // available node: blue (orange looked like a serious problem); a low advice is "Good to know"
       const k = !r.available ? "bad" : "info";
-      const what = !r.available ? L("w_down") : L("w_warn");
+      const what = !r.available ? L("w_down") : L(low ? "w_info" : "w_warn");
       const txt = !r.available ? esc(F("down_since", {t: since(r)}) + " " + (r.advice || downDo(r)) + ".")
         : r.silent_s ? esc(silentTip(r)) : esc(r.advice);
-      return `<div class="card issue ${k}" data-id="${esc(r.id)}" title="${esc(r.advice_detail || "")}"><span class="ic">${k === "bad" ? IC.bad : IC.bulb}</span>
+      return `<div class="card issue ${k}" data-id="${esc(r.id)}" title="${esc(r.advice_detail || "")}"><span class="ic">${k === "bad" ? IC.bad : low ? IC.info : IC.bulb}</span>
         <span style="flex:1"><span class="what">${what}</span><b><button class="open" data-id="${esc(r.id)}">${esc(r.name)}</button> <span class="mut" style="font-weight:400">${r.area ? "· " + esc(r.area) : ""}</span></b><span>${txt}</span></span>${seenBtn(cardKey(g))}</div>`;
     }).join("") + infoCards;
 }
@@ -1269,7 +1275,7 @@ function toast(text, keep) {
 }
 
 // ------------------------------------------------------------ detail sheet
-function chart(pts, unit, color, warn) {
+function chart(pts, unit, color, warn, note) {
   const v = pts.filter(p => p[1] != null);
   if (!v.length) return `<p class="mut">—</p>`;
   const vals = v.map(p => p[1]), cur = vals[vals.length - 1];
@@ -1289,7 +1295,7 @@ function chart(pts, unit, color, warn) {
   const warnIn = warn != null && warn >= lo && warn <= hi;
   const grid = [[top, "var(--line)", ""], [bot, "var(--line)", ""], [avg, "var(--mut)", ' stroke-dasharray="3 3"']];
   return `<div class="chart"><div class="stats"><span>${L("now")} <b class="num">${fmt(cur)}</b></span><span>${L("average")} ${fmt(avg)}</span><span>min ${fmt(mn)}</span><span>max ${fmt(mx)}</span>
-      ${warn != null && !warnIn ? `<span>${L("threshold")} ${warn} ${unit} : ${L("off_scale")}</span>` : ""}</div>
+      ${warn != null && !warnIn ? `<span>${L("threshold")} ${warn} ${unit} : ${L("off_scale")}</span>` : ""}${note ? `<span>${esc(note)}</span>` : ""}</div>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L("now") + " " + fmt(cur) + ", " + L("average") + " " + fmt(avg))}">
     ${grid.map(([t, c, d]) => `<line x1="${L0}" x2="${W - 6}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="${c}"${d}/><text x="${L0 - 5}" y="${(Y(t) + 3).toFixed(1)}" text-anchor="end">${fmt(t)}</text>`).join("")}
     ${warnIn ? `<line x1="${L0}" x2="${W - 6}" y1="${Y(warn)}" y2="${Y(warn)}" stroke="var(--bad)" stroke-dasharray="4 3"/><text x="${W - 8}" y="${Y(warn) - 3}" text-anchor="end" style="fill:var(--bad)">${L("threshold")} ${warn}</text>` : ""}
@@ -1363,8 +1369,8 @@ async function openNode(id, again) {
   const r = (D.rows || []).find(x => x.id === id);
   if (!r) return;
   const adv = r.available && r.silent_s ? `<div class="advice warn">${IC.warn}<div><b>${L("w_silent")}</b><br>${esc(silentTip(r))}</div></div>`
-    : !r.available ? `<div class="advice bad">${IC.bad}<div><b>${esc(F("unav_since", {t: since(r)}).replace(/^./, c => c.toUpperCase()))}</b><br>${esc(r.advice ? r.advice + (r.advice_detail && r.advice_detail !== r.advice ? " — " + r.advice_detail : "") : downDo(r))}</div></div>`
-    : r.advice ? `<div class="advice ${lvl(r)}">${lvl(r) === "warn" ? IC.bulb : IC.info}<div><b>${esc(r.advice)}</b>${r.advice_detail && r.advice_detail !== r.advice ? "<br>" + esc(r.advice_detail) : ""}</div></div>` : "";
+    : !r.available ? `<div class="advice bad">${IC.bad}<div><b>${esc(F("unav_since", {t: since(r)}).replace(/^./, c => c.toUpperCase()))}</b><br>${esc(r.advice ? r.advice + (adviceMore(r) ? " — " + adviceMore(r) : "") : downDo(r))}</div></div>`
+    : r.advice ? `<div class="advice ${lvl(r)}">${lvl(r) === "warn" ? IC.bulb : IC.info}<div><b>${esc(r.advice)}</b>${adviceMore(r) ? "<br>" + esc(adviceMore(r)) : ""}</div></div>` : "";
   const best = !r.parent && isRouter(r), thread = net(r) === "thread";
   const power = r.battery ? L("battery") + (r.battery_pct != null ? " " + r.battery_pct + " %" : r.battery_level != null ? " · " + L("bat_level")[r.battery_level] : "") : L("mains");
   const c = v => v == null ? "—" : v;
@@ -1429,7 +1435,9 @@ async function openNode(id, again) {
     if (nowRssi != null || nowRtt != null) s.push([Date.now() / 1000, r.available ? 1 : 0, linkName(r), nowRssi, nowRtt]);
     const out = (d.outages || []).slice(-15).reverse().map(o => `<li>${dt(o[0])} → ${o[1] ? dt(o[1]) : L("ongoing")}</li>`);
     const pc = (d.parent_changes || []).slice(-15).reverse().map(x => `<li>${dt(x[0])} : ${esc(x[1])} → ${esc(x[2])}</li>`);
-    const signalChart = net(r) === "ethernet" ? "" : `<h4 class="sub">${L("sig7")}</h4>${chart(s.map(x => [x[0], x[3]]), "dBm", "var(--acc)", thread ? TH.rssi_bad : null)}`;
+    const signalChart = net(r) === "ethernet" ? "" : `<h4 class="sub">${L("sig7")}</h4>${chart(s.map(x => [x[0], x[3]]), "dBm", "var(--acc)",
+      // the link quality decides when it is known (advice.weak_link): no RSSI threshold then, the rule said
+      thread && linkLqi(r) == null ? TH.rssi_bad : null, thread && linkLqi(r) != null ? L("thr_lqi") : null)}`;
     $("#sheet").innerHTML = draw((s.length < 2 ? `<p class="mut">${L("hist_wait")}</p>` : "") + signalChart +
       `<h4 class="sub">${L("resp7")}</h4>${chart(s.map(x => [x[0], x[4]]), "ms", "var(--warn)")}`,
       hist(L("outages"), out, L("none_f")) + (thread ? hist(L("pchanges"), pc, L("none")) : ""));

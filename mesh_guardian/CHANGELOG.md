@@ -4,6 +4,19 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.30] - 2026-12-06
+
+### Changed
+
+- **A weak link kept by Thread now says which direction is weak, and where to look.** This is the first hop of a router that hears other routers well. The app now keeps each direction of that link apart: what the router hears from its hop, and what its hop hears from it. The advice gives both, the weak one first, for example *Hub hears Lamp poorly (LQI 1); Lamp hears Hub well (LQI 3, -76 dBm)*. When the nodes do not give a direction, the advice says so instead of guessing. The cost of the path through the other routers is given only when the app can compute it, and is not lower. What to do points at the device that hears poorly: 2.4 GHz interference (Wi-Fi access point, Wi-Fi channel overlapping the Thread channel) when its signal is strong, a shorter or clearer way when its signal is low, otherwise either one. While the node works (no outage, answers the ping), the short text is *nothing to do while it works*. The steps are given in case outages or slow answers appear. The advice never says to add a router: none is missing.
+- **A low-level advice is now shown as *Good to know*.** It is no longer counted in *actions advised* at the top. Only advice that asks for an action is shown as *Action advised*.
+- **Radio score: a weak link kept by Thread no longer counts as weak** when the router hears other routers well. It still counts as a link in use.
+
+### Fixed
+
+- **The node panel no longer repeats the advice.** The short text was shown again at the start of the detail under it, for every advice.
+- **The signal curve no longer shows a dBm threshold that did not decide.** When the node gives the link quality, the link quality decides whether the link is weak, not the dBm. The curve said "weak threshold -90 dBm: off scale" next to a link marked weak at -76 dBm. It now says *weak: LQI 1 or 0 (the link quality decides, not the dBm)*. The -90 dBm threshold is still drawn when the link quality is not known.
+
 ## [2.40.29] - 2026-12-06
 
 ### Changed

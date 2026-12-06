@@ -12,7 +12,7 @@ can choose a parent remotely; an end device can only be asked to attach again
 advise() gives the advice of the node table, computed at every build from what is
 known right now. Rules: one proof per advice (shown in its detail); the cheapest
 action first (the button before moving a node, moving before buying a router);
-an advice always names an action (an observation alone stays in the node panel);
+an advice says what to do, or that nothing is to be done while the node works (an observation alone stays in the node panel);
 the cause before the symptom; the room and the floor are hints, the radio decides.
 
 The Advisor, called after every radio survey:
@@ -156,6 +156,64 @@ def _past_parent(row, points, usable, now):
 
 def _signal(rssi, lqi):
     return ", ".join(x for x in (f"LQI {lqi}" if lqi else None, f"{rssi} dBm" if rssi is not None else None) if x)
+
+
+NOISE_RSSI = -80   # dBm: a weak link quality heard above this is noise at the receiver, not distance
+
+
+def _names(alt):
+    return ", ".join(alt[:3]) + ("…" if len(alt) > 3 else "")
+
+
+def kept_hop(r, alt, level):
+    """Weak first hop of a router that hears other routers well (no router is missing): which direction
+    is weak, as the tables give it (never guessed), whether the cost explains why Thread keeps it, and
+    where to look. (short, detail)."""
+    node, peer = r["name"], r["best_link"]
+    d = r.get("best_dirs") or {}
+    # (receiver, sender, link quality, rssi): what the receiver hears from the sender
+    ways = [(node, peer, d.get("lqi_in"), d.get("rssi_in")), (peer, node, d.get("lqi_out"), d.get("rssi_out"))]
+    said, poor = [], []
+    for rx, tx, lqi, rssi in ways:
+        lqi = lqi or None   # 0: not given (as everywhere for this link, advice.lowest)
+        if lqi is None and rssi is None:
+            said.append((1, t("what {a} hears from {b} is not given by the nodes", a=rx, b=tx)))
+        elif weak_link(rssi, lqi):
+            said.append((0, t("{a} hears {b} poorly ({signal})", a=rx, b=tx, signal=_signal(rssi, lqi))))
+            poor.append((rx, rssi))
+        else:
+            said.append((1, t("{a} hears {b} well ({signal})", a=rx, b=tx, signal=_signal(rssi, lqi))))
+    parts = [x[1] for x in sorted(said, key=lambda x: x[0])]   # the weak direction first (stable sort)
+    if not any(lqi or rssi is not None for _, _, lqi, rssi in ways):
+        parts = [t("which direction is weak is not given by the nodes")]
+    cost, via = (r.get("route") or {}).get("cost"), r.get("hop_alt_cost")
+    if cost is not None and via is not None and via >= cost:
+        parts.append(t("this path costs {d}, the one through {alt} as much: Thread keeps it", d=cost, alt=_names(alt))
+                     if via == cost else
+                     t("this path costs {d}, the one through {alt} {c}: Thread keeps the lowest", d=cost, c=via, alt=_names(alt)))
+    elif cost is not None and via is not None:
+        # a lower cost through them: the route tables were read at different times, nothing to conclude
+        parts.append(t("Thread keeps this path"))
+    else:
+        parts.append(t("Thread keeps this path (the cost through the other routers is not known)"))
+    parts.append(t("it hears {alt} well: no router is missing", alt=_names(alt)))
+    # where to look: at the receiver of the weak direction; its signal says noise or distance
+    where = poor[0][0] if len(poor) == 1 else t("{a} and {b}", a=node, b=peer)
+    rssi = poor[0][1] if len(poor) == 1 else None
+    if rssi is not None and rssi > NOISE_RSSI:
+        todo = t("strong signal with a low quality: look for 2.4 GHz interference near {x} (Wi-Fi access point, "
+                 "Wi-Fi channel overlapping the Thread channel)", x=where)
+    elif rssi is not None and rssi <= WEAK_RSSI:
+        todo = t("low signal: bring {a} and {b} closer or clear the way between them", a=node, b=peer)
+    else:
+        todo = t("look near {x} for 2.4 GHz interference (Wi-Fi access point, Wi-Fi channel overlapping the "
+                 "Thread channel) or an obstacle", x=where)
+    if level == "low":
+        short = t("Weak link with {peer}, kept by Thread: nothing to do while it works", peer=peer)
+        todo = t("if outages or slow answers appear: {todo}", todo=todo)
+    else:
+        short = t("Weak link with {peer}, kept by Thread: check near {x}", peer=peer, x=where)
+    return short, "; ".join(parts + [todo])
 
 
 def advise(rows, brs, ctx):
@@ -319,10 +377,9 @@ def advise(rows, brs, ctx):
             hop_level = "high" if (r.get("outages_24h") or r.get("ping_ok") is False or r.get("rtt_fail")) else "low"
             if hop_weak and alt:
                 # it hears other routers well, each with a route to a border router: Thread keeps the
-                # weak link as the path of lowest cost it has, no router is missing
-                out.append((t("Weak link with {peer}, other routers heard well", peer=r["best_link"]),
-                            t("Thread keeps this path, the lowest cost it has; it hears {alt} well: no router is missing",
-                              alt=", ".join(alt[:3]) + ("…" if len(alt) > 3 else "")) + dep, hop_level))
+                # weak link, no router is missing; the detail says which direction is weak, as measured
+                short, detail = kept_hop(r, alt, hop_level)
+                out.append((short, detail + dep, hop_level))
             elif hop_weak:
                 peer = by_name.get(r["best_link"])
                 there = (peer or {}).get("area") or next((a for a in {o.get("area") for o in rows if o.get("area")}
@@ -351,8 +408,12 @@ def advise(rows, brs, ctx):
             r["advice"] = "; ".join(shorts)
             r["advice_level"] = "high" if any(o[2] == "high" for o in out[:len(shorts)]) else "low"
             r["advice_detail"] = "; ".join(f"{o[0]} ({o[1]})" if o[1] and o[1] != o[0] else o[0] for o in out)
+            # what the node panel shows under the short text: the detail of what it already says,
+            # then the other advice in full (the short text is not repeated)
+            more = [o[1] if o[0] in shorts else (f"{o[0]} ({o[1]})" if o[1] and o[1] != o[0] else o[0]) for o in out]
+            r["advice_more"] = "; ".join(m for m in more if m and m not in shorts) or None
         else:
-            r["advice"] = r["advice_level"] = r["advice_detail"] = None
+            r["advice"] = r["advice_level"] = r["advice_detail"] = r["advice_more"] = None
     for gone in [k for k in ctx["weak_since"] if k not in by_name]:
         del ctx["weak_since"][gone]
 

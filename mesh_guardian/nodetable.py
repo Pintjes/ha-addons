@@ -392,11 +392,46 @@ def alt_routers(attrs, hop, own, labels, br_names, by_name, routes):
     return sorted(out)
 
 
+LQ_COST = {3: 1, 2: 2, 1: 4}   # Thread: cost of a direct link from its link quality
+
+
+def link_cost(e):
+    """Cost of a direct link, from the link quality in both directions of a route table entry (Thread)."""
+    if not e:
+        return None
+    lq = min(e.get("5") or 0, e.get("6") or 0)
+    return LQ_COST.get(lq) if e.get("9") or lq else None
+
+
+def alt_cost(attrs, alt, labels, br_names, by_name, routes):
+    """Lowest cost of a path to a border router through one of the routers `alt` (names), as Thread
+    counts it: the direct link to that router (route table of the node) plus its own cost to a
+    border router (0 when it is one). None when it cannot be computed for any of them."""
+    best = None
+    for rt in attrs.get("0/53/8") or []:
+        if not isinstance(rt, dict):
+            continue
+        name = match(rt.get("0"), labels)
+        if name not in (alt or ()):
+            continue
+        first = link_cost(rt)
+        rest = 0 if name in br_names else (routes.get(by_name.get(name)) or {}).get("cost")
+        if first is None or rest is None:
+            continue
+        if best is None or first + rest < best:
+            best = first + rest
+    return best
+
+
 def hop_links(thread, routes, parents, rlocs, used=None):
     """Link every router really sends through: the first hop of its route to the border
-    router. Returns node hex -> (name, rssi, lqi), weakest direction of the link: what the
-    router hears from the hop, what the hop hears from it (when the hop is a Matter node),
+    router. Returns node hex -> (name, rssi, lqi, directions), weakest direction of the link: what
+    the router hears from the hop, what the hop hears from it (when the hop is a Matter node),
     and the link quality in and out of its route table. No route known: no link shown.
+    The 4th item keeps each direction apart (None: not given by any table): "lqi_in" / "rssi_in",
+    what the router hears from the hop (its neighbor table, LinkQualityIn of its route table);
+    "lqi_out" / "rssi_out", what the hop hears from it (LinkQualityOut of its route table, which
+    the hop announces, and the neighbor table of the hop when it is a Matter node).
     used: as in find_parents, the tables each link was taken from."""
     by_name = {v["name"]: k for k, v in thread.items()}
     out = {}
@@ -407,14 +442,14 @@ def hop_links(thread, routes, parents, rlocs, used=None):
             continue
         a = thread[nid]["attrs"]
         name = r.get("via") or r.get("br")
-        rssi = lqi = None
+        rssi_in = lqi_in = rssi_out = lqi_out = None
         for nb in a.get("0/53/7") or []:
             if isinstance(nb, dict) and nb.get("2") is not None and nb["2"] >> 10 == hop and not nb["2"] & 0x3FF:
-                rssi, lqi = nb_rssi(nb), nb.get("5")
+                rssi_in, lqi_in = nb_rssi(nb), nb.get("5")
                 break
         for rt in a.get("0/53/8") or []:
             if isinstance(rt, dict) and rt.get("2") == hop:
-                lqi = lowest(lqi, rt.get("5"), rt.get("6"))
+                lqi_in, lqi_out = lowest(lqi_in, rt.get("5")), lowest(rt.get("6"))
                 break
         peer, rloc, ext = by_name.get(name), rlocs.get(nid), ext_of(a)
         for nb in (thread[peer]["attrs"].get("0/53/7") or []) if peer and peer != nid else []:
@@ -422,11 +457,12 @@ def hop_links(thread, routes, parents, rlocs, used=None):
                 continue
             if (rloc is not None and nb.get("2") == rloc) or \
                     (ext is not None and nb.get("0") is not None and abs(nb["0"] - ext) <= 4096):
-                rssi, lqi = lowest(rssi, nb_rssi(nb)), lowest(lqi, nb.get("5"))
+                rssi_out, lqi_out = nb_rssi(nb), lowest(lqi_out, nb.get("5"))
                 used[nid] = {(peer, "0/53/7")}
                 break
+        rssi, lqi = lowest(rssi_in, rssi_out), lowest(lqi_in, lqi_out)
         if rssi is not None or lqi:
-            out[nid] = (name, rssi, lqi)
+            out[nid] = (name, rssi, lqi, {"lqi_in": lqi_in, "rssi_in": rssi_in, "lqi_out": lqi_out, "rssi_out": rssi_out})
             used[nid] = (used.get(nid) or set()) | {(nid, "0/53/7"), (nid, "0/53/8")}
     return out
 
@@ -450,15 +486,6 @@ def routes_to_br(thread, labels, br_exts, rlocs, parents):
     br_names = {labels[x] for x in br_exts if x in labels}
     name_of = lambda rid: match(id_ext.get(rid), labels) or f"router {rid}"
     out = {}
-    lq_cost = {3: 1, 2: 2, 1: 4}
-
-    def link_cost(e):
-        """Cost of a direct link, from the link quality in both directions (Thread)."""
-        if not e:
-            return None
-        lq = min(e.get("5") or 0, e.get("6") or 0)
-        return lq_cost.get(lq) if e.get("9") or lq else None
-
     tables = {nid: {rt["2"]: rt for rt in v["attrs"].get("0/53/8") or []
                     if isinstance(rt, dict) and rt.get("2") is not None} for nid, v in thread.items()}
     rid_node = {}   # router id -> node hex (Matter routers)
@@ -698,6 +725,8 @@ class NodeTable:
             # to a border router (advice: then no router is missing). None: no neighbor table to
             # read, the advice stays as it was (a real case of a missing router is never hidden)
             alt = alt_routers(a, bl[0], v["name"], labels, br_names, by_name_all, routes) if bl and not p else None
+            # cost of the best path through them, as Thread counts it (None: cannot be computed)
+            via_alt = alt_cost(a, alt, labels, br_names, by_name_all, routes) if alt else None
             # instability over 24h (difference with the survey of about 24h ago)
             old = ref.get(nid)
             uptime, reboots = a.get("0/51/2"), a.get("0/51/1")
@@ -748,6 +777,11 @@ class NodeTable:
                 "new_parent": new_parent,
                 "rloc16": f"0x{rloc:04x}" if rloc is not None else None,
                 "best_link": bl[0] if bl else None, "best_rssi": bl[1] if bl else None, "best_lqi": bl[2] if bl else None,
+                # each direction of that link apart (None: not given), to say which one is weak
+                "best_dirs": bl[3] if bl and len(bl) > 3 else None,
+                # routers it hears well besides that hop, with a route to a border router (None: unknown),
+                # and the lowest cost of a path through them
+                "hop_alts": alt, "hop_alt_cost": via_alt,
                 "route": routes.get(nid),
                 "neighbors": len(nbs), "weak": len(weak),
                 "detaches_24h": diff["detached"], "parent_changes_24h": diff["parent_changes"],
@@ -758,7 +792,7 @@ class NodeTable:
                 "uptime_h": round(uptime / 3600, 1) if isinstance(uptime, (int, float)) else None,
                 "uptime_s": round(uptime) if isinstance(uptime, (int, float)) else None,
                 "battery_pct": bat[0], "battery_level": bat[1],
-                "advice": None, "advice_level": None, "advice_detail": None,   # filled by advise()
+                "advice": None, "advice_level": None, "advice_detail": None, "advice_more": None,   # filled by advise()
                 "_bat": bat_short, "_cand": cand, "_alt": alt,
                 "contact_src": src[0], "active_gap_max_s": src[1], "since_active_s": src[2], **self._silence(nid, bool(avail)),
                 "rtt_ms": rtt_last, "rtt_avg_ms": rtt_avg, "rtt_fail": rtt_fail,
@@ -927,7 +961,8 @@ class NodeTable:
             "battery": bool(m.get("battery")), "available": bool(avail), "added": v["node"].get("date_commissioned"), **identity_of(a),
             "since": m.get("since") if not avail else None, "role": None,
             "parent": link, "rssi": a.get("0/54/4") if wifi else None, "lqi": None, "new_parent": None,
-            "rloc16": None, "best_link": None, "best_rssi": None, "best_lqi": None, "route": None,
+            "rloc16": None, "best_link": None, "best_rssi": None, "best_lqi": None, "best_dirs": None,
+            "hop_alts": None, "hop_alt_cost": None, "route": None,
             "neighbors": None, "weak": None,
             "detaches_24h": None, "parent_changes_24h": None,
             "partition_changes_24h": None,
@@ -937,7 +972,7 @@ class NodeTable:
             "uptime_h": round(uptime / 3600, 1) if isinstance(uptime, (int, float)) else None,
             "uptime_s": round(uptime) if isinstance(uptime, (int, float)) else None,
             "battery_pct": bat[0], "battery_level": bat[1],
-            "advice": None, "advice_level": None, "advice_detail": None,
+            "advice": None, "advice_level": None, "advice_detail": None, "advice_more": None,
             "contact_src": src[0], "active_gap_max_s": src[1], "since_active_s": src[2], **self._silence(nid, bool(avail)),
             "rtt_ms": rtt_last, "rtt_avg_ms": rtt_avg, "rtt_fail": rtt_fail,
             "last_report": v["node"].get("last"), "last_radio": None,
@@ -1098,7 +1133,7 @@ class NodeTable:
                 # what to do about it, the notes about the network stay)
                 for r in rows:
                     if r.get("available"):
-                        r["advice"] = r["advice_level"] = r["advice_detail"] = None
+                        r["advice"] = r["advice_level"] = r["advice_detail"] = r["advice_more"] = None
             return self._restart_note(rows, ctx["now"]) + notes
         except Exception as err:  # noqa: BLE001 - never break the table for the advice
             LOG.warning("advice: %s", err)

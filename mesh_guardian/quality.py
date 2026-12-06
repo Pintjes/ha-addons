@@ -403,7 +403,8 @@ class Quality:
 
     # ------------------------------------------------------------ score
     def _links(self):
-        """(used links, weak ones): parent link of a child, first hop of a router."""
+        """(used links, weak ones): parent link of a child, first hop of a router (a weak first hop
+        kept by Thread while other routers are heard well is not counted weak)."""
         table = getattr(self.w, "table", None)
         rows = ((table.cache or {}).get("rows") or []) if table else []
         used = weak = 0
@@ -416,7 +417,10 @@ class Quality:
             if rssi is None and lqi is None:
                 continue
             used += 1
-            if weak_link(rssi, lqi):
+            # the weak first hop of a router that hears other routers well, each with a route to a border
+            # router: Thread keeps it as the path of lowest cost, no router is missing (not counted weak)
+            kept = router and not r.get("parent") and bool(r.get("hop_alts"))
+            if weak_link(rssi, lqi) and not kept:
                 weak += 1
         return used, weak
 
