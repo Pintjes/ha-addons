@@ -4,6 +4,13 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.40.28] - 2026-12-06
+
+### Fixed
+
+- **Two border routers are no longer taken for one when they share an address for a while.** When a border router announced itself under a new name, the app took it for the restart of another one that had an address in common (often an IPv4 address given again by the router), even though that other one was still announcing itself. The card of one then went on under the other: the wrong name and history, then a false *appeared*, false role changes and renames. A new announcement is no longer merged with a border router announced in the last 2 minutes: that one is alive on its own. A real restart is still recognized once its old announcement has gone silent. When a merge is undone, each border router gets its own name and history back, without a false *appeared*.
+- **A recovery attempt that sends nothing no longer counts the return "after the attempt".** When the attempt finds the node already alive (it answers the ping, or it comes back during the alive test), nothing is sent to it. Its return is now counted *back on its own*, and the result says so: *back on its own, it already answered the ping (nothing sent)*. A return is still counted after the attempt when something was sent to the node (an announcement in its place, the restart of its Thread).
+
 ## [2.40.27] - 2026-12-05
 
 ### Fixed

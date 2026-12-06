@@ -296,6 +296,14 @@ class Healer:
             if n is not None:
                 n["action_t"], n["action"] = time.time(), kind
 
+    def clear_action(self, node_hex, kind):
+        """The action noted for a node was not one after all (nothing was sent: the node was already
+        alive): a return that follows is counted on its own."""
+        with self.lock:
+            n = self.nodes.get(str(node_hex).upper().zfill(16))
+            if n is not None and n.get("action") == kind:
+                n["action_t"] = n["action"] = None
+
     def note_sign(self, node_hex, why):
         """A sign of life of a node (it answered a ping of the page or of a recovery attempt): a node
         the pings gave up on is pinged again."""

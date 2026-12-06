@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.40.27"
+VERSION = "2.40.28"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -119,6 +119,7 @@ BR_HEARD_S = 180   # a border router heard by a Matter node within this time is 
 ROLE_SETTLE_S = 60       # a border router role change is reported after this time
 SETTLE_S = 30            # partitions and leader change once the new state held this long
 BR_SILENT_S = 15 * 60   # a border router is offline after this time without any answer
+BR_MERGE_QUIET_S = 120   # a border router announced this recently is alive on its own: a new one is not merged with it
 STARTUP_QUIET = 150  # seconds without "appeared" events after start
 
 T_MESHCOP = "_meshcop._udp.local."
@@ -919,7 +920,7 @@ class Watch:
             if self._br_replaced(key, new):
                 return
             if key not in self.br:
-                twin = self._br_twin(key, new)
+                twin = self._br_twin_now(key, new, time.time())
                 if twin:
                     self._br_take_over(twin, key, new)
             old = self.br.get(key)
@@ -932,7 +933,11 @@ class Watch:
                     self.br_names[key].setdefault("detached", []).append(now)
                     self._save_br_names()
                 label = self.br_label(b)
-                if not self.quiet and self.br_relevant(b):
+                # back from a merge undone (_br_unmerge): it was there all along, not news
+                unmerged = getattr(self, "_br_unmerged", set())
+                restored = key in unmerged
+                unmerged.discard(key)
+                if not self.quiet and self.br_relevant(b) and not restored:
                     self.emit("br_appeared", t("Border router {name} appeared ({role})", name=label, role=t(role)),
                               br=label, role=role, partition=new["partition"], omr=new["omr"])
             else:
@@ -1041,16 +1046,28 @@ class Watch:
         pool = live or found
         return pool[0] if len(pool) == 1 else None
 
+    def _br_twin_now(self, key, new, now):
+        """Twin that a new announcement may take over now (lock held): not one announced in the last
+        BR_MERGE_QUIET_S, which is a device still alive on its own (two devices can share an address
+        for a while). A real restart is folded later, once the old announcement is silent
+        (_br_fold_stale)."""
+        twin = self._br_twin(key, new)
+        if twin and now - (self.br[twin].get("mdns_seen") or 0) < BR_MERGE_QUIET_S:
+            return None
+        return twin
+
     def _br_replaced(self, key, new=None):
         """True for the key of an old announcement whose device announces itself under another
         key, as long as that one is online (lock held). An announcement that cannot be that device
         (see _br_distinct) is not ignored: an earlier version merged it by mistake, it leaves
         "replaces" and is a border router of its own again."""
-        for k, saved in self.br_names.items():
+        for k, saved in list(self.br_names.items()):   # a split may give key its entry back
             if key not in (saved.get("replaces") or []) or not (self.br.get(k) or {}).get("online"):
                 continue
             if new is not None and self._br_distinct(self.br[k], new):
                 saved["replaces"] = [r for r in saved["replaces"] if r != key]
+                if (saved.get("unmerge") or {}).get("key") == key:
+                    self._br_unmerge(k, key, saved)
                 self._save_br_names()
                 self.emit("br_split", t("Border router {name}: announcement {new} is not the one of {old}, shown on its own again",
                                         name=self.br_label(self.br[k]), new=new.get("instance") or key[:8],
@@ -1059,6 +1076,25 @@ class Watch:
                 continue
             return True
         return False
+
+    def _br_unmerge(self, k, key, saved):
+        """A merge undone (lock held): the entry of k had taken over the one of key, which is another
+        device. The name and the history of key go back to it (its entry is made again from its
+        announcement, without an "appeared" event), and k gets back what it had of its own."""
+        undo = saved.pop("unmerge", None) or {}
+        own = dict(undo.get("own") or {})
+        own.setdefault("name", None)
+        own.setdefault("detached", [])
+        mine = set(own.get("replaces") or [])
+        back = {f: v for f, v in saved.items() if f != "replaces"}
+        back["replaces"] = [r for r in saved.get("replaces") or [] if r not in mine and r != key]
+        self.br_names[key] = back
+        self.br_names[k] = own
+        b = self.br[k]
+        b["label"] = own.get("name")
+        for f in ("user_name", "_cand", "_cand_n", "_role_from", "_role_t"):
+            b.pop(f, None)   # the name given in Home Assistant is read again for each one
+        self._br_unmerged = getattr(self, "_br_unmerged", set()) | {key}
 
     def _br_merged(self, old, new, shared):
         """Says (journal and event) that two announcements were taken for one border router."""
@@ -1075,6 +1111,8 @@ class Watch:
         saved = self.br_names.pop(old_key, None) or {"name": None, "detached": []}
         gone = self.br_names.pop(key, None) or {}
         saved["replaces"] = sorted((set(saved.get("replaces") or []) | set(gone.get("replaces") or []) | {old_key}) - {key})[-6:]
+        # what key had of its own, given back if the merge is undone (_br_unmerge)
+        saved["unmerge"] = {"key": old_key, "own": {f: v for f, v in gone.items() if f != "unmerge"}}
         self.br_names[key] = saved
         self._save_br_names()
         self._clear_br_entity(old_key)

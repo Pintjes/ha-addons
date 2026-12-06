@@ -895,11 +895,14 @@ class Reattach:
                     # heavier is sent: the restart of its Thread is for a node heard on the radio that
                     # does not answer the ping
                     sent = "reachable"
+                    if not proxied:
+                        self._nothing_sent(nid)   # already alive: its return is counted on its own
                 elif alive["heard"] or not alive["radio_known"]:
                     if self._is_back(nid):
-                        # back during the alive test: its Thread is not restarted
+                        # back during the alive test: its Thread is not restarted, nothing was sent
+                        self._nothing_sent(nid)
                         self._recover_result(nid, name, "back", t(
-                            "{node}: back after the recovery attempt", node=name) + " · " + alive_txt)
+                            "{node}: back on its own during the alive test, nothing sent", node=name) + " · " + alive_txt)
                     else:
                         sent = self._recover_send(node_id, name, area, network, alive_txt, heard=bool(alive["heard"]))
                 else:
@@ -917,8 +920,10 @@ class Reattach:
                 self._recover_result(nid, name, "reachable", t(
                     "{node}: reachable on the network, Matter session coming back", node=name), state="pending")
                 if self._wait_back(nid, PING_BACK_WAIT_S):
-                    self._recover_result(nid, name, "back_ping", t(
-                        "{node}: back after the ping of the recovery attempt", node=name) + " · " + alive_txt)
+                    self._recover_result(nid, name, "back_ping", (t(
+                        "{node}: back after the announcement of the recovery attempt", node=name) if proxied else t(
+                        "{node}: back on its own, it already answered the ping (nothing sent)", node=name))
+                        + " · " + alive_txt)
                 else:
                     self._recover_result(nid, name, "reachable", t(
                         "{node}: reachable on the network, not back in Home Assistant yet", node=name) + " · " + alive_txt)
@@ -963,6 +968,11 @@ class Reattach:
             self.recovering.discard(nid)
             if proxied:
                 self.w.proxy_withdraw(nid)
+
+    def _nothing_sent(self, nid):
+        """The attempt found the node alive and sent nothing: its return is not one after an action."""
+        if hasattr(self.h, "clear_action"):
+            self.h.clear_action(nid, "attempt")
 
     def _recover_send(self, node_id, name, area, network, alive_txt="", heard=False):
         """ArmFailSafe and ConnectNetwork (the ping of the alive test, just before, made the

@@ -368,7 +368,11 @@ FR = {
     "{node}: not heard on the radio and no answer to the network ping: nothing sent":
         "{node} : pas entendue à la radio et pas de réponse au ping réseau : rien n'est envoyé",
     "{node}: reachable on the network, Matter session coming back": "{node} : joignable sur le réseau, session Matter en reprise",
-    "{node}: back after the ping of the recovery attempt": "{node} : de retour après le ping de la tentative",
+    "{node}: back after the announcement of the recovery attempt": "{node} : de retour après l'annonce de la tentative",
+    "{node}: back on its own, it already answered the ping (nothing sent)":
+        "{node} : revenue seule, elle répondait déjà au ping (rien envoyé)",
+    "{node}: back on its own during the alive test, nothing sent":
+        "{node} : revenue seule pendant le test de vie, rien envoyé",
     "{node}: reachable on the network, not back in Home Assistant yet":
         "{node} : joignable sur le réseau, pas encore revenue dans Home Assistant",
     "{node}: recovery attempt refused": "{node} : tentative de récupération refusée",

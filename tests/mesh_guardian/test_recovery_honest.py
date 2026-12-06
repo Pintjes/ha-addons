@@ -176,6 +176,9 @@ class RHealer:
     def note_action(self, nid, kind):
         self.actions.append(kind)
 
+    def clear_action(self, nid, kind):
+        self.actions.append("clear " + kind)
+
     def note_sign(self, nid, why):
         self.signs.append(why)
 
@@ -196,15 +199,18 @@ def attempt(ping, heard=(), ext=0x1A2B3C4D5E6F7081, back=False):
     return h, res, [txt for k, txt, _ in w.events if k == "recover_result"]
 
 
-# answers the network ping and comes back: nothing heavy sent, "back after the ping of the attempt"
+# answers the network ping and comes back: nothing heavy sent; 2.40.28: it was already alive, nothing
+# was sent, so its return is counted on its own (the action noted at the start is withdrawn)
 h, res, txt = attempt({"fd00:aaaa::ab": True}, back=True)
 assert "ArmFailSafe" not in h.calls and res["result"] == "back_ping", (h.calls, res)
-assert h.actions == ["attempt"] and h.signs == ["answers the ping"]
+assert h.actions == ["attempt", "clear attempt"] and h.signs == ["answers the ping"], h.actions
+assert "back on its own, it already answered the ping (nothing sent)" in txt[-1], txt
 # answers the ping, not back yet: "reachable", never "out of reach"
 h, res, txt = attempt({"fd00:aaaa::ab": True})
 assert "ArmFailSafe" not in h.calls and res["result"] == "reachable" and "out of reach" not in txt[-1], (res, txt)
 # heard on the radio, no answer to the ping: the heavy way, and its failure is not "out of reach"
 h, res, txt = attempt({"fd00:aaaa::ab": False}, heard=[("00000000000000CD", 60, -40)])
+assert "clear attempt" not in h.actions, "something was sent: the return is one after the attempt"
 assert "ArmFailSafe" in h.calls and res["result"] == "unreachable" and "heard on the radio but no answer" in txt[-1], (h.calls, txt)
 # neither heard nor answering: nothing sent
 h, res, txt = attempt({"fd00:aaaa::ab": False})
@@ -215,7 +221,7 @@ assert "ArmFailSafe" in h.calls and "out of reach" in txt[-1]
 
 # French texts
 src = open(os.path.join(MG, "i18n.py"), encoding="utf-8").read()
-for fr in ("joignable sur le réseau, session Matter en reprise", "de retour après le ping de la tentative",
+for fr in ("joignable sur le réseau, session Matter en reprise", "revenue seule, elle répondait déjà au ping",
            "signe de vie ({why}), pings relancés", "{n} revenues seules", "Retours après une action"):
     assert fr in src, fr
 print("OK")
