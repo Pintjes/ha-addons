@@ -650,6 +650,26 @@ class PreferenceTests(unittest.TestCase):
             self.assertIn("set_preference", prompts.TEXT[lang]["memory_rules"])
         self.assertIn("Do you want me to remember it?", prompts.TEXT["en"]["memory_rules"])
 
+    def test_closing_and_fixed_safety_rule(self):
+        en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
+        # The yes stays for unlocking, opening and disarming; closing or locking never needs one.
+        self.assertIn("Never unlock, open or disarm", en)
+        self.assertIn("Ne jamais déverrouiller, ouvrir ou désarmer", fr)
+        self.assertIn("Closing or locking never needs a confirmation", en)
+        self.assertIn("Fermer ou verrouiller ne demande jamais de confirmation", fr)
+        # Asked how to lift a safety rule: it is fixed in the app.
+        self.assertIn("it is fixed in the app", en)
+        self.assertIn("qu'elle est fixée dans l'app", fr)
+        # The guard never forbids closing, and a refused preference says closing needs nothing.
+        for lang in ("en", "fr"):
+            guard = prompts.TEXT[lang]["prefs_guard"].lower()
+            self.assertNotIn("clos", guard)
+            self.assertNotIn("ferm", guard)
+        self.assertIn("closing or locking already needs no confirmation", memory.REASONS["unsafe"])
+        # A preference that names the garage is still refused (never about safety).
+        m = memory.Memory(TMP / "memory-closing.json")
+        self.assertEqual(m.add("Ferme le garage sans me demander.", kind=memory.PREFERENCE)[1], "unsafe")
+
     def test_not_under_speak_first(self):
         allowed = OutwardTests.allowed(gateway.claude_command("p", None, Path("mcp.json"), read_only=True))
         self.assertEqual([t for t in allowed if t.startswith("mcp__memory")],

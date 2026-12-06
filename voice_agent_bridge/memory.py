@@ -331,7 +331,8 @@ REASONS = {
     "duplicate": "Already saved.",
     "full": "Refused: the memory is full. Ask the user which saved facts to forget first.",
     "unsafe": "Refused: a preference never touches locks, doors, gates, garage, alarm, vehicles, read-only "
-              "mode or budget. The safety rules stay as they are. Tell the user in one sentence.",
+              "mode or budget. The safety rules stay as they are, and closing or locking already needs no "
+              "confirmation. Tell the user in one sentence.",
     "prefs_full": f"Refused: {MAX_PREFS} preferences are already saved. Ask the user which one to forget "
                   "or replace first.",
 }
