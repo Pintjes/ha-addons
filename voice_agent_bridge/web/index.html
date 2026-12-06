@@ -16,7 +16,7 @@
   header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--divider); }
   header img { width: 28px; height: 28px; border-radius: 7px; }
   header h1 { font-size: 18px; font-weight: 500; margin: 0; white-space: nowrap; }
-  header h1 .by { color: var(--muted); font-size: 12px; font-weight: 400; text-decoration: none; margin-left: 6px; }
+  header h1 .by, header h1 .ver { color: var(--muted); font-size: 12px; font-weight: 400; text-decoration: none; margin-left: 6px; }
   header h1 .by:hover, header h1 .by:focus-visible { text-decoration: underline; }
   header .sub { color: var(--muted); font-size: 13px; }
   header .grow { flex: 1; }
@@ -74,6 +74,7 @@
     .bubble { max-width: 85%; }
     footer { padding: 8px 10px 10px; }
   }
+  @media (max-width: 400px) { header h1 .ver { display: none; } }  /* small phones: the buttons keep their room */
   .hint { max-width: 860px; margin: 6px auto 0; color: var(--muted); font-size: 12px; min-height: 15px; }
   .memlist { flex: 1; overflow-y: auto; background: var(--card); border: 1px solid var(--divider); border-radius: 10px; padding: 6px; }
   .memitem { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-bottom: 1px solid var(--divider); }
@@ -97,7 +98,7 @@
 <body>
 <header>
   <img src="icon.png" alt="">
-  <div><h1>Domaestro<a class="by" href="https://github.com/Pintjes/ha-addons" target="_blank" rel="noopener noreferrer">· by Pintjes</a></h1><div class="sub" id="sub"></div></div>
+  <div><h1>Domaestro<span class="ver" id="ver" hidden></span><a class="by" href="https://github.com/Pintjes/ha-addons" target="_blank" rel="noopener noreferrer">· by Pintjes</a></h1><div class="sub" id="sub"></div></div>
   <div class="grow"></div>
   <button class="flat" id="membtn"><span class="ico">🧠</span><span class="lbl" id="memlbl"></span></button>
   <select id="pipeline" title=""></select>
@@ -253,6 +254,7 @@ async function refresh(force) {
     const r = await fetch("api/history?after=" + lastId, { cache: "no-store" });
     const data = await r.json();
     if (data.lang && T[data.lang] && data.lang !== lang) { lang = data.lang; L = T[lang]; applyTexts(); }
+    showVersion(data.version);
     if (data.cleared != null) {  // cleared from another panel: empty this one too
       if (clearedSeen !== null && data.cleared !== clearedSeen) { resetFeed(); conversationId = null; directHistory = []; }
       clearedSeen = data.cleared;
@@ -297,6 +299,10 @@ function pendingDelta(text) {
   pend.text += text; pend.claude.textContent = pend.text; if (nearBottom()) scrollDown();
 }
 function pendingFinal(text) { if (pend) { pend.claude.classList.remove("dots"); pend.claude.textContent = text || pend.text; } }
+
+// The running version next to the title, read from the app; nothing when it is unknown.
+function versionLabel(v) { return typeof v === "string" && /^\d+(\.\d+){1,3}([-+.][0-9A-Za-z.]+)?$/.test(v) ? "· v" + v : ""; }
+function showVersion(v) { const t = versionLabel(v); $("ver").textContent = t; $("ver").hidden = !t; }
 
 // ---------- Assist pipeline ----------
 // The assistant to use, and whether the selector is worth showing (only with two assistants or more).

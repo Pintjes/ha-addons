@@ -883,12 +883,32 @@ def outward(kind: str, target: str, body: dict | None = None, timeout: float = 1
         return str(exc) or exc.__class__.__name__
 
 
-def ha_get(path: str, timeout: float = 10):
-    """GET from the Home Assistant API (JSON), or None."""
+_VERSION = re.compile(r"^\d+(\.\d+){1,3}([-+.][0-9A-Za-z.]+)?$")
+APP_VERSION: list = [None]  # read once: the build argument, else the Supervisor; "" when unknown
+
+
+def supervisor_version() -> str:
+    info = ha_get("addons/self/info", timeout=5, base="http://supervisor/")
+    data = info.get("data") if isinstance(info, dict) else None
+    return str(data.get("version") or "") if isinstance(data, dict) else ""
+
+
+def app_version() -> str:
+    """The version of the app really running, or "" (the panel then shows none)."""
+    if APP_VERSION[0] is None:
+        found = os.environ.get("APP_VERSION", "").strip()
+        if not _VERSION.match(found):
+            found = supervisor_version().strip()
+        APP_VERSION[0] = found if _VERSION.match(found) else ""
+    return APP_VERSION[0]
+
+
+def ha_get(path: str, timeout: float = 10, base: str = "http://supervisor/core/api/"):
+    """GET from the Home Assistant API (JSON), or from the Supervisor with its base, or None."""
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
         return None
-    req = urllib.request.Request("http://supervisor/core/api/" + path,
+    req = urllib.request.Request(base + path,
                                  headers={"Authorization": f"Bearer {token}"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -1151,7 +1171,8 @@ class Handler(BaseHTTPRequestHandler):
                 params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
                 after = int(params.get("after", "0") or 0)
                 self._json(200, {"items": HISTORY.since(after), "lang": LANG,
-                                 "model": OPTIONS["model"], "cleared": HISTORY.cleared_at})
+                                 "model": OPTIONS["model"], "cleared": HISTORY.cleared_at,
+                                 "version": app_version()})
             return
         if path == "/api/notes":
             if self._ingress_only():
@@ -1506,7 +1527,8 @@ def main():
     ensure_house_notes()
     Handler.mcp_config = write_mcp_config(start_ha_mcp())
     server = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler)
-    log.info("Domaestro listening on port %s (model %s)", HTTP_PORT, OPTIONS["model"])
+    log.info("Domaestro listening on port %s (model %s, version %s)", HTTP_PORT, OPTIONS["model"],
+             app_version() or "unknown")
     server.serve_forever()
 
 

@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Panel: a discreet "by Pintjes" next to the title, linking to the repository
   (new tab).
+- Panel: the version of the app next to the title ("Domaestro · v1.7.3 · by
+  Pintjes"), read from the app at start (build argument, else the Supervisor);
+  nothing is shown when it cannot be read. The start line of the log gives it
+  too.
 
 ## [1.7.2] - 2026-12-06
 

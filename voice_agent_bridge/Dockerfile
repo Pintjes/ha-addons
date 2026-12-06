@@ -4,8 +4,11 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG CLAUDE_CODE_VERSION=2.1.322
 ARG HA_MCP_VERSION=9.2.0
+# Given by the Supervisor when it builds the app; empty otherwise (the gateway then asks the Supervisor)
+ARG BUILD_VERSION=""
 
 ENV PATH="/root/.local/bin:${PATH}" \
+    APP_VERSION="${BUILD_VERSION}" \
     DISABLE_AUTOUPDATER=1 \
     PYTHONUNBUFFERED=1
 

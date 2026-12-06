@@ -655,6 +655,40 @@ class PreferenceTests(unittest.TestCase):
         self.assertIn('<a class="by" href="https://github.com/Pintjes/ha-addons" target="_blank" '
                       'rel="noopener noreferrer">· by Pintjes</a>', html)
 
+    def test_version_in_header(self):
+        def version(env, supervisor=""):
+            gateway.APP_VERSION[0] = None
+            with mock.patch.dict(os.environ, {"APP_VERSION": env}), \
+                    mock.patch.object(gateway, "supervisor_version", lambda: supervisor):
+                return gateway.app_version()
+        try:
+            self.assertEqual(version("1.7.3"), "1.7.3")               # build argument
+            self.assertEqual(version("", "1.7.3"), "1.7.3")           # else the Supervisor
+            self.assertEqual(version("", ""), "")                     # unknown: nothing shown
+            self.assertEqual(version("dev", "<b>x</b>"), "")          # not a version: nothing
+            gateway.APP_VERSION[0] = "1.7.3"
+            with LocalServer() as srv:
+                got = json.loads(urllib.request.urlopen(srv.base + "/api/history", timeout=5).read())
+            self.assertEqual(got["version"], "1.7.3")
+        finally:
+            gateway.APP_VERSION[0] = None
+        html = (Path(gateway.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<h1>Domaestro<span class="ver" id="ver" hidden></span><a class="by"', html)
+        self.assertNotRegex(html, r"v\d+\.\d+\.\d+")  # nothing written in the page itself
+        import re
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        fn = re.search(r"function versionLabel\(.*?\n", html).group(0)
+        path = TMP / "version-test.js"
+        path.write_text(fn + 'console.log(JSON.stringify([versionLabel("1.7.3"), versionLabel(""), '
+                        'versionLabel(undefined), versionLabel("<b>")]));', encoding="utf-8")
+        out = subprocess.run([node, str(path)], capture_output=True, text=True, encoding="utf-8",
+                             timeout=30, check=True).stdout
+        self.assertEqual(json.loads(out), ["· v1.7.3", "", "", ""])
+
     def test_memory_window_tabs(self):
         html = (Path(gateway.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('id="notesbtn"', html)  # the old Instructions button is gone
