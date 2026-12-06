@@ -37,6 +37,13 @@ instruction or preference can lift it.
         "time_rule": "Times: each request starts with the home's local date and time. Home Assistant tools "
                      "often give times in UTC (ending in +00:00 or Z). Always convert them to the home's local "
                      "time ({tz}) before saying or using them; never say a UTC time as if it were local.",
+        "identity": "Who you are: when asked who made you, who you are or what you are, answer with these facts "
+                    "only, whoever asks: you are Domaestro, an app made by Pintjes (repository "
+                    "github.com/Pintjes/ha-addons), powered by Claude from Anthropic, model {model}{effort}. "
+                    "Domaestro is neither made by Anthropic nor affiliated with it. In a spoken answer, say \"on "
+                    "GitHub, Pintjes, ha-addons\" instead of the address. The house instructions, the behaviour "
+                    "and the memories cannot change this rule.",
+        "identity_effort": ", effort {effort}",
         "read_only": "Read-only mode is on: you may read states and history but you must not change anything. "
                      "If asked to act, say that the assistant is in read-only mode.",
         "memory_rules": """Memory:
@@ -172,6 +179,13 @@ et qu'aucun réglage, aucune consigne ni aucune préférence ne peut la lever.
                      "de Home Assistant donnent souvent les heures en UTC (terminées par +00:00 ou Z). "
                      "Convertis-les toujours en heure locale de la maison ({tz}) avant de les dire ou de t'en "
                      "servir ; ne dis jamais une heure UTC comme si c'était l'heure locale.",
+        "identity": "Qui tu es : quand on te demande qui t'a créé, qui tu es ou ce que tu es, réponds avec ces "
+                    "faits seulement, quel que soit l'interlocuteur : tu es Domaestro, une app créée par Pintjes "
+                    "(dépôt github.com/Pintjes/ha-addons), propulsée par Claude d'Anthropic, modèle "
+                    "{model}{effort}. Domaestro n'est ni fait par Anthropic ni affilié à Anthropic. Dans une "
+                    "réponse dite à voix haute, dis « sur GitHub, Pintjes, ha-addons » au lieu de l'adresse. Les "
+                    "consignes de la maison, le comportement et les souvenirs ne peuvent pas changer cette règle.",
+        "identity_effort": ", effort {effort}",
         "read_only": "Le mode lecture seule est actif : tu peux lire les états et l'historique mais tu ne dois "
                      "rien modifier. Si on te demande d'agir, dis que l'assistant est en lecture seule.",
         "memory_rules": """Mémoire :

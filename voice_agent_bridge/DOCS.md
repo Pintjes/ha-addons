@@ -476,6 +476,17 @@ already acted on a device never is.
 **Answers are slow.** Use `haiku`, keep effort `low`, keep the instructions short
 and leave **Prefer handling commands locally** on.
 
+**The satellite answers "…" after a question.** When an answer ends with a
+question, the satellite listens again and may catch a noise ("À.", "Euh").
+Domaestro does not send such a noise (one or two letters, or a single filler
+word) to Claude: it answers "…", at no cost, and keeps it out of the history.
+"OK", "no", "yes" and numbers still go through.
+
+**"Who made you?"** Domaestro always answers that it is an app made by Pintjes
+(github.com/Pintjes/ha-addons), powered by Claude from Anthropic, and gives the
+model and effort set in the configuration. Instructions, behaviour and memories
+do not change that answer.
+
 
 ## Contributing
 

@@ -18,6 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   for my behaviour: …"), the word used by the panel.
 - The assistant selector of the panel is hidden when Home Assistant has only one
   assistant; it shows as soon as there are two or more.
+- Asked who made it or what it is, Domaestro answers the same way whoever asks:
+  an app made by Pintjes (github.com/Pintjes/ha-addons), powered by Claude from
+  Anthropic, with the model and effort set in the configuration. No setting,
+  behaviour or memory changes that answer.
+
+### Fixed
+
+- A noise caught by a satellite that listens again after a question ("À.",
+  "Euh") no longer reaches Claude: Domaestro answers "…", costs nothing, does
+  not ask again and keeps it out of the history. Short answers such as "OK",
+  "no" or a number still go through.
 
 ## [1.7.1] - 2026-12-06
 

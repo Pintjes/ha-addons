@@ -331,6 +331,37 @@ def split_messages(messages: list[dict]):
     return "\n\n".join(ha_context), turns
 
 
+# A satellite that listens again after a question can catch a noise ("À.", "Euh"): no call to
+# Claude, no follow-up question, nothing in the history. Short answers that mean something stay.
+NOISE_REPLY = "…"
+_FILLERS = {"euh", "heu", "hum", "hm", "hmm", "mmm", "mm", "uh", "um", "umm", "ah", "oh", "eh", "bah", "ben", "pff"}
+_SHORT_OK = {"ok", "no", "si", "ja", "go"}
+
+
+def is_noise(text: str) -> bool:
+    words = re.findall(r"[^\W_]+", memory.fold(text))
+    joined = "".join(words)
+    if not joined:
+        return True
+    if any(c.isdigit() for c in joined) or joined in _SHORT_OK:
+        return False
+    return len(joined) <= 2 or (len(words) == 1 and words[0] in _FILLERS)
+
+
+def drop_noise(turns: list) -> list:
+    """The turns without the noise exchanges (a noise, then the NOISE_REPLY), so that the Claude
+    session is still found after one."""
+    out, i = [], 0
+    while i < len(turns):
+        if (turns[i][0] == "user" and is_noise(turns[i][1]) and i + 1 < len(turns)
+                and turns[i + 1] == ("assistant", NOISE_REPLY)):
+            i += 2
+            continue
+        out.append(turns[i])
+        i += 1
+    return out
+
+
 # --------------------------------------------------------------------------
 # Claude
 # --------------------------------------------------------------------------
@@ -351,6 +382,13 @@ def local_now_header(now: datetime | None = None) -> str:
     return f"[{now:%Y-%m-%d %H:%M} {name}UTC{offset[:3]}:{offset[3:]}]"
 
 
+def identity_rule() -> str:
+    """Who Domaestro is, with the model and effort really configured (no effort set: none said)."""
+    effort = str(OPTIONS.get("effort") or "").strip()
+    return T["identity"].format(model=str(OPTIONS.get("model") or "").strip() or "claude",
+                                effort=T["identity_effort"].format(effort=effort) if effort else "")
+
+
 def system_prompt(with_memories: bool = True) -> str:
     """The system prompt. Without the saved facts, it identifies the Claude session to resume:
     a fact saved during a conversation must not start a new session (Claude already knows it)."""
@@ -359,7 +397,7 @@ def system_prompt(with_memories: bool = True) -> str:
         notes = notes_path().read_text().strip()
     except OSError:
         pass
-    parts = [T["system"], T["time_rule"].format(tz=home_time_zone())]
+    parts = [T["system"], T["time_rule"].format(tz=home_time_zone()), identity_rule()]
     if OPTIONS["read_only"]:
         parts.append(T["read_only"])
     if memory_enabled():
@@ -1322,7 +1360,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "Invalid JSON"})
                 return
             added = None
-            if body.get("user") and body.get("assistant"):
+            noise = is_noise(str(body.get("user") or "")) and str(body.get("assistant") or "") == NOISE_REPLY
+            if body.get("user") and body.get("assistant") and not noise:
                 ts = body.get("ts")
                 ts = float(ts) if isinstance(ts, (int, float)) and 0 < ts <= time.time() + 60 else None
                 added = HISTORY.add(str(body.get("conv") or "local"), "local", str(body.get("place") or "")[:100],
@@ -1357,6 +1396,11 @@ class Handler(BaseHTTPRequestHandler):
                 text = T["hal_skipped"].format(reason=T["hal_reason_failed"])
             self._send_text(body, text)
             return
+        if is_noise(turns[-1][1]):
+            log.info("Ignored noise: %r, no call to Claude", turns[-1][1][:20])
+            self._send_text(body, NOISE_REPLY)
+            return
+        turns = drop_noise(turns[:-1]) + [turns[-1]]
         history = turns[:-1]
         prompt_id = session_prompt_id()
         resume = SESSIONS.get(history, prompt_id) if history else None

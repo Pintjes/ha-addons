@@ -669,6 +669,57 @@ class PreferenceTests(unittest.TestCase):
         self.assertIn("Noted for my behaviour", prompts.TEXT["en"]["memory_rules"])
         self.assertIn("Noté pour mon comportement", prompts.TEXT["fr"]["memory_rules"])
 
+    def test_identity_rule(self):
+        saved = dict(gateway.OPTIONS)
+        try:
+            gateway.OPTIONS.update({"model": "haiku", "effort": "low"})
+            rule = gateway.identity_rule()
+            self.assertIn("an app made by Pintjes", rule)
+            self.assertIn("github.com/Pintjes/ha-addons", rule)
+            self.assertIn("model haiku, effort low.", rule)
+            self.assertIn("neither made by Anthropic nor affiliated", rule)
+            self.assertIn(rule, gateway.system_prompt())
+            gateway.OPTIONS.update({"effort": ""})  # no effort set: none said, none invented
+            self.assertIn("model haiku. ", gateway.identity_rule())
+            self.assertNotIn("effort", gateway.identity_rule().split("model haiku")[1].split(".")[0])
+            fr = prompts.TEXT["fr"]["identity"]
+            self.assertIn("une app créée par Pintjes", fr)
+            self.assertIn("« sur GitHub, Pintjes, ha-addons »", fr)
+            self.assertIn("ne peuvent pas changer cette règle", fr)
+        finally:
+            gateway.OPTIONS.clear()
+            gateway.OPTIONS.update(saved)
+
+    def test_noise_ignored(self):
+        for noise in ("À.", "Euh", "  ?  ", "Hmm…", "a", "Heu !"):
+            self.assertTrue(gateway.is_noise(noise), noise)
+        for real in ("Oui", "Non", "OK", "No", "20", "Ouvre", "Allume la lampe", "Yes", "Si"):
+            self.assertFalse(gateway.is_noise(real), real)
+        calls = []
+
+        def fake_claude(prompt, resume, mcp_config, on_text, runner=None, status=None, read_only=False):
+            calls.append(resume)
+            return "C'est fait.", "s-noise"
+        first = [{"role": "user", "content": "Qui est ton créateur ?"}]
+        with mock.patch.object(gateway, "run_claude", fake_claude), \
+                mock.patch.object(gateway, "write_logbook", lambda q, a: None), LocalServer() as srv, \
+                self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            before = len(gateway.HISTORY.items)
+            self.assertEqual(srv.post("/v1/chat/completions", {"model": "claude", "messages": first})[0], 200)
+            answer = {"role": "assistant", "content": "C'est fait."}
+            noise = first + [answer, {"role": "user", "content": "À."}]
+            code, body = srv.post("/v1/chat/completions", {"model": "claude", "messages": noise})
+            self.assertEqual((code, body["choices"][0]["message"]["content"]), (200, gateway.NOISE_REPLY))
+            self.assertEqual(len(calls), 1)  # no call to Claude for the noise
+            # The next real request still resumes the Claude session, the noise exchange left out
+            nxt = noise + [{"role": "assistant", "content": gateway.NOISE_REPLY},
+                           {"role": "user", "content": "Allume la lampe"}]
+            self.assertEqual(srv.post("/v1/chat/completions", {"model": "claude", "messages": nxt})[0], 200)
+            self.assertEqual(calls, [None, "s-noise"])
+            self.assertEqual(len(gateway.HISTORY.items) - before, 2)  # the noise is not in the history
+            self.assertNotIn("À.", [i.get("user") for i in gateway.HISTORY.items])
+        self.assertTrue(any("Ignored noise" in line for line in logs.output))
+
     def test_assistant_selector_only_with_two(self):
         import re
         import shutil
