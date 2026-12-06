@@ -4,6 +4,23 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.5] - 2026-12-06
+
+### Changed
+
+- Faster answers that use Home Assistant: ha_search, ha_get_state and
+  ha_call_service are loaded at once, so Claude no longer searches for them
+  first (one call to the model less). A local relay between Claude Code and
+  ha-mcp marks these three tools; every other tool is still loaded on demand.
+- The instructions say that the fields of ha_call_service go in `data`: a call
+  with `service_data` was refused and cost one more call to the model.
+
+### Added
+
+- Log: for each request, whether the answer is streamed or sent in one block,
+  then a "Timing" line: total time, start of Claude Code, duration of each call
+  to the model, of each tool (with its name) and time of the first words.
+
 ## [1.7.4] - 2026-12-06
 
 ### Changed

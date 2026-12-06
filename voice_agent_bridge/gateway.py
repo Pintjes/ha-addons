@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import config_files
+import mcp_proxy
 import memory
 import position
 import prompts
@@ -33,6 +34,7 @@ HA_CONFIG_DIR = Path(os.environ.get("HA_CONFIG_DIR", "/homeassistant"))
 CLAUDE_BIN = os.environ.get("CLAUDE_BIN", "claude")
 HTTP_PORT = int(os.environ.get("GATEWAY_PORT", "8791"))
 MCP_PORT = int(os.environ.get("HA_MCP_PORT", "9583"))
+MCP_RELAY_PORT = int(os.environ.get("HA_MCP_RELAY_PORT", "9584"))
 SESSION_TTL = 30 * 60
 WEB_DIR = Path(os.environ.get("WEB_DIR", Path(__file__).parent / "web"))
 INGRESS_IPS = {"172.30.32.2", "127.0.0.1", "::1"}
@@ -108,7 +110,14 @@ def start_ha_mcp() -> str | None:
         os._exit(1)
 
     threading.Thread(target=watch, daemon=True).start()
-    return f"http://127.0.0.1:{MCP_PORT}{secret_path}"
+    # Claude Code reaches ha-mcp through the local relay, which marks the common tools as
+    # always loaded (no ToolSearch call before them); see mcp_proxy.py
+    try:
+        mcp_proxy.start(MCP_RELAY_PORT, f"http://127.0.0.1:{MCP_PORT}", secret_path)
+    except OSError as exc:
+        log.warning("MCP relay not started (%s): Home Assistant tools reached directly", exc)
+        return f"http://127.0.0.1:{MCP_PORT}{secret_path}"
+    return f"http://127.0.0.1:{MCP_RELAY_PORT}{secret_path}"
 
 
 def memory_enabled() -> bool:
@@ -606,13 +615,34 @@ class Run:
         self.tool_names: dict[str, str] = {}
         self.pending: dict[str, str] = {}  # tool calls still waiting for their result
         self.previous_cost = 0.0  # conversation total before this run (resumed session)
+        # Timings for the log, in seconds from the start of the process (see timing_text)
+        self.clock = time.monotonic
+        self.started = self.clock()
+        self.ready_at = None  # first event of the CLI (tools connected)
+        self.first_text_at = None
+        self.pass_started = None
+        self.passes: list[float] = []  # duration of each call to the model
+        self.tool_started: dict[str, float] = {}
+        self.tool_times: list[tuple[str, float]] = []
+        self.ended_at = None
+
+    def _now(self) -> float:
+        return self.clock() - self.started
 
     def feed(self, ev: dict, on_text, state: dict):
+        now = self._now()
+        if self.ready_at is None:
+            self.ready_at = now
         self.session_id = ev.get("session_id") or self.session_id
         etype = ev.get("type")
         if etype == "stream_event":
             inner = ev.get("event", {})
-            if inner.get("type") == "content_block_start":
+            if inner.get("type") == "message_start":
+                self.pass_started = now
+            elif inner.get("type") == "message_stop" and self.pass_started is not None:
+                self.passes.append(now - self.pass_started)
+                self.pass_started = None
+            elif inner.get("type") == "content_block_start":
                 if self.streamed and inner.get("content_block", {}).get("type") == "text":
                     state["gap"] = True
             elif inner.get("type") == "content_block_delta":
@@ -623,6 +653,8 @@ class Run:
                         piece = " " + piece.lstrip()
                         state["gap"] = False
                     self.streamed.append(piece)
+                    if self.first_text_at is None:
+                        self.first_text_at = now
                     on_text(piece)
         elif etype == "assistant":
             for block in (ev.get("message") or {}).get("content") or []:
@@ -631,17 +663,38 @@ class Run:
                     self.tools.append(name)
                     self.tool_names[block.get("id") or ""] = name
                     self.pending[block.get("id") or ""] = name
+                    self.tool_started[block.get("id") or ""] = now
         elif etype == "user":
             for block in (ev.get("message") or {}).get("content") or []:
                 if not isinstance(block, dict) or block.get("type") != "tool_result":
                     continue
                 self.pending.pop(block.get("tool_use_id") or "", None)
+                start = self.tool_started.pop(block.get("tool_use_id") or "", None)
+                if start is not None:
+                    name = self.tool_names.get(block.get("tool_use_id") or "", "?")
+                    self.tool_times.append((short_tool_name(name), now - start))
                 if block.get("is_error"):
                     name = self.tool_names.get(block.get("tool_use_id") or "", "?")
                     log.warning("Tool refused or failed: %s: %s", short_tool_name(name),
                                 one_line(tool_result_text(block.get("content")), 300))
         elif etype == "result":
             self.result = ev
+
+    def timing_text(self) -> str:
+        """'total 6.5 s; start 0.8 s; passes 2.9 s, 0.9 s; tools ToolSearch 0.1 s; first words 5.6 s'."""
+        def sec(value: float) -> str:
+            return f"{value:.1f} s"
+        end = self.ended_at if self.ended_at is not None else self._now()
+        bits = [f"total {sec(end)}"]
+        if self.ready_at is not None:
+            bits.append(f"start {sec(self.ready_at)}")
+        if self.passes:
+            bits.append("passes " + ", ".join(sec(p) for p in self.passes))
+        if self.tool_times:
+            bits.append("tools " + ", ".join(f"{n} {sec(d)}" for n, d in self.tool_times))
+        if self.first_text_at is not None:
+            bits.append(f"first words {sec(self.first_text_at)}")
+        return "; ".join(bits)
 
     @property
     def failed(self) -> bool:
@@ -733,13 +786,13 @@ def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_on
     log.debug("Running: %s", " ".join(cmd[:3]) + " ...")
     workdir = DATA_DIR / "workspace"
     workdir.mkdir(exist_ok=True)
+    run = Run()  # its clock starts here, before the process
     proc = subprocess.Popen(
         cmd, cwd=workdir, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, bufsize=1, env=claude_env(),
     )
     timer = threading.Timer(OPTIONS["timeout"], proc.kill)
     timer.start()
-    run = Run()
     state: dict = {}
     try:
         for line in proc.stdout:
@@ -752,6 +805,7 @@ def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_on
         proc.wait()
     finally:
         timer.cancel()
+    run.ended_at = run._now()
     run.returncode = proc.returncode
     run.stderr = proc.stderr.read() if proc.stderr else ""
     return run
@@ -814,6 +868,7 @@ def run_claude(prompt: str, resume: str | None, mcp_config: Path, on_text, runne
         status["failed"] = run.failed
 
     if run.failed:
+        log.info("Timing: %s", run.timing_text())
         message = failure_message(run)
         if streamed:
             message = " " + message
@@ -830,6 +885,7 @@ def run_claude(prompt: str, resume: str | None, mcp_config: Path, on_text, runne
              f", {cost}" if cost else "", usage.get("input_tokens", "?"),
              usage.get("cache_creation_input_tokens", "?"), usage.get("cache_read_input_tokens", "?"),
              usage.get("output_tokens", "?"))
+    log.info("Timing: %s", run.timing_text())
     return "".join(streamed), session_id
 
 
@@ -1425,7 +1481,9 @@ class Handler(BaseHTTPRequestHandler):
         history = turns[:-1]
         prompt_id = session_prompt_id()
         resume = SESSIONS.get(history, prompt_id) if history else None
-        log.info("Request: %s%s", turns[-1][1][:120], " (continued)" if resume else "")
+        stream = bool(body.get("stream"))
+        log.info("Request: %s%s%s", turns[-1][1][:120], " (continued)" if resume else "",
+                 " (streamed answer)" if stream else " (answer in one block)")
         try:
             where, satellite_room = speaker_position(device_id)
         except Exception:  # noqa: BLE001 - the position is a help, never a reason to fail
@@ -1433,7 +1491,6 @@ class Handler(BaseHTTPRequestHandler):
             where, satellite_room = "", ""
         prompt = build_prompt(turns[-1][1], ha_context, [] if resume else history, where)
 
-        stream = bool(body.get("stream"))
         model = body.get("model") or "claude"
         cid = "chatcmpl-" + secrets.token_hex(12)
         created = int(time.time())

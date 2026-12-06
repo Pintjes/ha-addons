@@ -1740,6 +1740,122 @@ class PositionTests(unittest.TestCase):
         self.assertNotIn(gateway.T["position_rules"], gateway.system_prompt())
 
 
+class FewerPasses(unittest.TestCase):
+    """1.7.5: common tools loaded at once, the right field of ha_call_service, timings in the log."""
+
+    def test_timing_of_passes_and_tools(self):
+        run = gateway.Run()
+        clock = [100.0]
+        run.clock = lambda: clock[0]
+        run.started = 100.0
+
+        def at(t, ev):
+            clock[0] = 100.0 + t
+            run.feed(ev, lambda piece: None, {})
+        at(0.8, {"type": "system", "subtype": "init", "session_id": "s1"})
+        at(0.9, {"type": "stream_event", "event": {"type": "message_start"}})
+        at(2.4, tool_use(HA + "ha_call_service", "t1"))
+        at(2.5, {"type": "stream_event", "event": {"type": "message_stop"}})
+        at(3.0, {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}})
+        at(3.1, {"type": "stream_event", "event": {"type": "message_start"}})
+        at(3.6, text_delta("Il fera 5 degrés."))
+        at(4.0, {"type": "stream_event", "event": {"type": "message_stop"}})
+        at(4.1, result(result="Il fera 5 degrés."))
+        run.ended_at = 4.2
+        self.assertEqual(run.timing_text(), "total 4.2 s; start 0.8 s; passes 1.6 s, 0.9 s; "
+                                            "tools ha_call_service 0.6 s; first words 3.6 s")
+        runner = Runner(([text_delta("Oui."), result(result="Oui.")], 0, ""))
+        with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            ask(runner)
+        self.assertTrue(any("Timing: total" in line for line in logs.output))
+
+    def test_stream_or_block_in_the_log(self):
+        def fake_claude(prompt, resume, mcp_config, on_text, runner=None, status=None, read_only=False):
+            return "Oui.", "s-stream"
+        messages = [{"role": "user", "content": "Quelle heure est-il ?"}]
+        with mock.patch.object(gateway, "run_claude", fake_claude), \
+                mock.patch.object(gateway, "write_logbook", lambda q, a: None), LocalServer() as srv, \
+                self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            srv.post("/v1/chat/completions", {"model": "claude", "messages": messages})
+        self.assertTrue(any("(answer in one block)" in line for line in logs.output))
+
+    def test_prompt_names_the_data_field(self):
+        en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
+        self.assertIn("The fields of ha_call_service go in data, never in service_data.", en)
+        self.assertIn("call them without a tool search", en)
+        self.assertIn("Les champs de ha_call_service vont dans data, jamais dans service_data.", fr)
+        self.assertIn("appelle-les sans recherche d'outil", fr)
+        import mcp_proxy
+        for name in mcp_proxy.ALWAYS_LOAD:  # the prompt names exactly the tools loaded at once
+            self.assertIn(name, en.split("These three")[0])
+
+    def test_relay_marks_common_tools_only(self):
+        import mcp_proxy
+        tools = {"jsonrpc": "2.0", "id": 2, "result": {"tools": [
+            {"name": "ha_get_state", "inputSchema": {}},
+            {"name": "ha_call_service", "inputSchema": {}, "_meta": {"other": 1}},
+            {"name": "ha_config_set_automation", "inputSchema": {}}]}}
+        seen = []
+
+        class Upstream(gateway.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                seen.append((self.path, self.headers.get("Mcp-Session-Id"), body))
+                method = json.loads(body).get("method")
+                if method == "tools/list":
+                    data = ("event: message\ndata: " + json.dumps(tools) + "\n\n").encode()
+                    ctype = "text/event-stream"
+                else:
+                    data = body  # echo: what passes must be unchanged
+                    ctype = "application/json"
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Mcp-Session-Id", "abc")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        up = gateway.ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+        threading.Thread(target=up.serve_forever, daemon=True).start()
+        relay = mcp_proxy.start(0, f"http://127.0.0.1:{up.server_address[1]}", "/mcp-secret")
+        base = f"http://127.0.0.1:{relay.server_address[1]}"
+        try:
+            def post(path, body):
+                req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
+                                             headers={"Content-Type": "application/json",
+                                                      "Mcp-Session-Id": "abc"})
+                try:
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        return r.status, r.headers, r.read()
+                except urllib.error.HTTPError as e:
+                    return e.code, e.headers, e.read()
+            code, headers, raw = post("/mcp-secret", {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            self.assertEqual((code, headers.get("Mcp-Session-Id")), (200, "abc"))
+            data = [json.loads(line[5:]) for line in raw.decode().split("\n") if line.startswith("data:")]
+            marked = {t["name"]: t.get("_meta", {}) for t in data[0]["result"]["tools"]}
+            self.assertEqual(marked["ha_get_state"], {"anthropic/alwaysLoad": True})
+            self.assertEqual(marked["ha_call_service"], {"other": 1, "anthropic/alwaysLoad": True})
+            self.assertEqual(marked["ha_config_set_automation"], {})  # the others stay deferred
+            call = {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                    "params": {"name": "ha_call_service", "arguments": {"data": {"x": 1}}}}
+            code, _, raw = post("/mcp-secret/readonly", call)
+            self.assertEqual((code, json.loads(raw)), (200, call))  # passed through unchanged
+            self.assertEqual(seen[-1][:2], ("/mcp-secret/readonly", "abc"))
+            count = len(seen)
+            self.assertEqual(post("/other", call)[0], 404)  # only the secret path of ha-mcp
+            self.assertEqual(post("/mcp-secretX", call)[0], 404)
+            self.assertEqual(len(seen), count)
+        finally:
+            relay.shutdown()
+            relay.server_close()
+            up.shutdown()
+            up.server_close()
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.CRITICAL)
     unittest.main(verbosity=2)
