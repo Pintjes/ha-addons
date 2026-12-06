@@ -617,11 +617,9 @@ class PreferenceTests(unittest.TestCase):
         self.assertIn("Moka", old.prompt_text("Faits"))
 
     def test_prompt_order_and_session(self):
-        notes = gateway.notes_path()
-        saved_notes = notes.read_text() if notes.exists() else None
-        notes.parent.mkdir(parents=True, exist_ok=True)
+        notes = TMP / "notes-preferences.md"
         notes.write_text("Le thermostat du salon reste à 20 degrés.")
-        try:
+        with mock.patch.object(gateway, "notes_path", return_value=notes):
             before = gateway.session_prompt_id()
             self.call("set_preference", {"text": self.FIRST})
             gateway.MEMORY.add("Le chat s'appelle Moka")
@@ -639,11 +637,6 @@ class PreferenceTests(unittest.TestCase):
             gateway.OPTIONS["memory"] = False
             self.assertNotIn(self.FIRST, gateway.system_prompt())
             self.assertNotIn(T["prefs_guard"], gateway.system_prompt())
-        finally:
-            if saved_notes is None:
-                notes.unlink()
-            else:
-                notes.write_text(saved_notes)
 
     def test_no_preference_no_guard(self):
         gateway.MEMORY.add("Le chat s'appelle Moka")
