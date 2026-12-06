@@ -352,7 +352,7 @@ class Helpers(unittest.TestCase):
         for phrase in ("read the current state", "change nothing", "Look in Home Assistant before asking",
                        "describe the general case", "Safety rules (locks, doors, garage, alarm, vehicle) stay strict"):
             self.assertIn(phrase, en)
-        for phrase in ("regarde l'état actuel", "sans rien changer", "Cherche dans Home Assistant avant de demander",
+        for phrase in ("regarde d'abord l'état actuel", "sans rien changer", "Cherche dans Home Assistant avant de demander",
                        "décrivent le cas général",
                        "règles de sécurité (serrures, portes, garage, alarme, véhicule) restent strictes"):
             self.assertIn(phrase, fr)
@@ -1912,16 +1912,40 @@ class FewerPasses(unittest.TestCase):
         self.assertIn("The fields of ha_call_service go in data, never in service_data.", en)
         self.assertIn("These three need no ToolSearch; load any other tool with ToolSearch.", en)
         self.assertIn("search once more by domain (domain_filter", en)
-        self.assertIn("Never give a remembered value as the current one.", en)
+        self.assertIn("Never give a value from your memory or from an earlier exchange as the current one", en)
         self.assertIn("vont dans data, jamais dans service_data.", fr)
         self.assertIn("n'ont pas besoin de ToolSearch ; charge tout autre outil avec ToolSearch.", fr)
         self.assertIn("cherche encore une fois par domaine (domain_filter", fr)
-        self.assertIn("Ne donne jamais une valeur retenue comme si elle", fr)
+        self.assertIn("Ne donne jamais comme actuelle une valeur tirée de ta mémoire", fr)
         self.assertNotIn("without a tool search", en)  # 1.7.5 wording, ambiguous with ha_search
         self.assertNotIn("Enghien", en + fr)  # general rules, nothing of an installation
         import mcp_proxy
         for name in mcp_proxy.ALWAYS_LOAD:  # the prompt names exactly the tools loaded at once
             self.assertIn(name, en.split("These three")[0])
+
+    def test_state_times_and_simple_commands(self):
+        """1.7.7: an unchanged state is not stale; a simple command acts without reading first."""
+        en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
+        self.assertIn("last_changed and last_updated times say when the value last changed, not when it was "
+                      "last read: an old time does not make it stale.", en)
+        self.assertIn("Only an unavailable or unknown state is not current.", en)
+        self.assertIn("disent quand la valeur a changé pour la dernière fois, pas quand elle a été lue", fr)
+        self.assertIn("Seul un état unavailable ou unknown n'est pas actuel.", fr)
+        self.assertIn("For a simple command on one named device (turn on, turn off, set a level), act directly "
+                      "without reading its state first, within the safety rules, and never use toggle", en)
+        self.assertIn("agis directement sans lire son état avant, dans le respect des règles de sécurité, "
+                      "et n'utilise jamais toggle", fr)
+        # No rule left that says the opposite: reading first is for the other actions only
+        self.assertNotIn("Before you act, read the current state.", en)
+        self.assertNotIn("Avant d'agir, regarde l'état actuel.", fr)
+        self.assertIn("For any other action, read the current state first.", en)
+        self.assertIn("Pour toute autre action, regarde d'abord l'état actuel.", fr)
+        # Several devices: the 1.7.2 rule still reads them all; the safety rule is unchanged
+        self.assertIn("When a request may cover several devices, read the state of all of them", en)
+        self.assertIn("Never unlock, open or disarm a lock, garage door, gate, alarm, vehicle or pool cover "
+                      "without an explicit confirmation", en)
+        self.assertEqual(en.count("toggle"), 1)
+        self.assertNotIn("Enghien", en + fr)
 
     def test_relay_marks_common_tools_only(self):
         import mcp_proxy

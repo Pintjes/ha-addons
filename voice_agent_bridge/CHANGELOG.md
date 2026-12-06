@@ -4,6 +4,22 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.7] - 2026-12-06
+
+### Changed
+
+- Instructions: a state just read is current. Its last_changed and
+  last_updated times tell when the value last changed, not when it was read,
+  so an unchanged value is no longer called stale; only an unavailable or
+  unknown state is. A value from memory or from an earlier exchange is still
+  never given as the current one.
+- Instructions: a simple command on one named device (turn on, turn off, set
+  a level) is done at once, without reading the state first (about one call
+  to the model less), never with toggle, within the safety rules. Other
+  actions still read the state first, and a request that may cover several
+  devices still reads them all. Domaestro no longer says "it is already on"
+  for such a simple command.
+
 ## [1.7.6] - 2026-12-06
 
 ### Changed
