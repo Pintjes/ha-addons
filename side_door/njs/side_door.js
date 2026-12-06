@@ -235,12 +235,44 @@ function rewrite(r, a, type, text) {
 // as that text)
 var HA_COOKIE = /^\s*(=\s*)?ingress_session\s*(=|$)/;
 
+// Names a browser keeps only for a cookie marked "Secure" ("__Secure-"), or
+// also with "Path=/" and no "Domain" ("__Host-"). Side Door moves the path of
+// every cookie under the path of the app, and drops "Secure" when Home
+// Assistant is opened in plain HTTP: such a cookie is given to the browser
+// under a name of Side Door (the same, behind PREFIXED_MARK), and to the app
+// under its own name again.
+var PREFIXED = /^\s*(__(secure|host)-)/i;
+var PREFIXED_MARK = 'side_door.';
+var MARKED = /^\s*side_door\.(__(secure|host)-)/i;
+
+// Whether a cookie of this name is given to the browser under a name of Side
+// Door: one in "__Host-" always, one in "__Secure-" in plain HTTP only.
+function needsMark(cookie, plain) {
+    var prefix = PREFIXED.exec(cookie);
+    return !!prefix && (plain || prefix[2].toLowerCase() === 'host');
+}
+
 // The cookies of the request as an app gets them (js_set): all but the one of
-// Home Assistant. Empty: nginx sends no Cookie header at all.
+// Home Assistant, those Side Door renamed under their own names again. One in
+// "__Secure-" renamed in plain HTTP is not passed on over HTTPS: there the
+// browser keeps the one of the app. Empty: nginx sends no Cookie header at all.
 function appCookies(r) {
-    return String(r.headersIn.Cookie || '').split(';').filter(function (cookie) {
-        return !HA_COOKIE.test(cookie);
-    }).join(';').trim();
+    var plain = r.variables.sd_plain === '1';
+    var list = [];
+    String(r.headersIn.Cookie || '').split(';').forEach(function (cookie) {
+        if (HA_COOKIE.test(cookie)) {
+            return;
+        }
+        var marked = MARKED.exec(cookie);
+        if (marked) {
+            if (!plain && marked[2].toLowerCase() === 'secure') {
+                return;
+            }
+            cookie = cookie.replace(/^(\s*)side_door\./i, '$1');
+        }
+        list.push(cookie);
+    });
+    return list.join(';').trim();
 }
 
 // The cookies of an app, made acceptable for the browser:
@@ -250,6 +282,8 @@ function appCookies(r) {
 // - Home Assistant opened in plain HTTP: a browser refuses, on a plain HTTP
 //   page, a cookie marked "Secure", and one marked "Partitioned" or
 //   "SameSite=None" without "Secure". Over HTTPS these marks are left alone.
+// - A name in "__Secure-" (plain HTTP) or "__Host-" (always) is renamed (see
+//   PREFIXED): the browser would refuse the cookie.
 function cookies(r, plain) {
     var list = r.headersOut['Set-Cookie'];
     if (!list) {
@@ -269,6 +303,9 @@ function cookies(r, plain) {
             cookie = cookie
                 .replace(/;\s*(secure|partitioned)(?=\s*(;|$))/ig, '')
                 .replace(/;\s*samesite=none/ig, '; SameSite=Lax');
+        }
+        if (needsMark(cookie, plain)) {
+            cookie = PREFIXED_MARK + cookie.replace(/^\s+/, '');
         }
         return cookie;
     });

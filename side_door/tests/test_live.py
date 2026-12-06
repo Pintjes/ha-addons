@@ -238,6 +238,19 @@ class Live(unittest.TestCase):
         self.assertIn("SameSite=None", cookie)
         self.assertNotIn("domain", cookie.lower())
 
+    def test_cookies_with_a_name_reserved_to_https(self):
+        names = lambda headers: [value.split(";")[0] for value in headers.get_all("Set-Cookie")]
+        _, headers, _ = get("/app/one/prefixed")
+        self.assertEqual(names(headers), ["side_door.__Secure-c=1", "side_door.__Host-h=2"])
+        self.assertNotIn("secure", " ".join(headers.get_all("Set-Cookie")).lower().replace("__secure-", ""))
+        _, headers, _ = get("/app/one/prefixed", {"X-Forwarded-Proto": "https"})
+        self.assertEqual(names(headers), ["__Secure-c=1", "side_door.__Host-h=2"])
+        # The app gets them under their own names
+        sent = {"Cookie": "side_door.__Secure-c=1; side_door.__Host-h=2; a=3"}
+        self.assertEqual(json.loads(get("/app/one/echo", sent)[2])["cookie"], "__Secure-c=1; __Host-h=2; a=3")
+        seen = json.loads(get("/app/one/echo", dict(sent, **{"X-Forwarded-Proto": "https"}))[2])
+        self.assertEqual(seen["cookie"], "__Host-h=2; a=3")
+
     def test_own_addresses_in_an_api_answer(self):
         answer = json.loads(get("/app/one/graphql")[2])
         self.assertEqual(answer, {"u": f"{PUBLIC}{APP}a", "v": f"{PUBLIC}{APP}b"})

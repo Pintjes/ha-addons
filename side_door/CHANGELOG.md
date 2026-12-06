@@ -4,6 +4,16 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.10.2] - 2026-12-07
+
+### Fixed
+
+- Cookies named `__Secure-…` (when Home Assistant is opened in plain HTTP) or
+  `__Host-…` (always: Side Door moves their path) were refused by the browser,
+  so a login could fail (for example a CSRF error). The browser now keeps them
+  as `side_door.__Secure-…` or `side_door.__Host-…`, and the app gets them under
+  their own names, also when it reads or writes them in JavaScript.
+
 ## [2.10.1] - 2026-12-03
 
 ### Changed

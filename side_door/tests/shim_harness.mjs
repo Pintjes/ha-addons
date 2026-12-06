@@ -4,7 +4,10 @@
 // reaches the browser and what the app gets back.
 // stdin: {"mark": mark of Side Door, "stored": mark kept by the browser,
 //         "installed": the app already has a worker, "off": service workers
-//         turned off for the app, "flow": "workers" or "storage"}
+//         turned off for the app, "flow": "workers", "storage" or "cookies",
+//         "protocol": of Home Assistant ("https:" if not said), "jar": the
+//         cookies the browser gives to the page, "write": cookies the app
+//         writes in JavaScript}
 import fs from "node:fs";
 import vm from "node:vm";
 import { storageOf } from "./fake_browser.mjs";
@@ -65,6 +68,13 @@ const stored = asked.stored ? { "side_door_mark/side_door/one/": asked.stored } 
 function Element() {}
 Element.prototype.setAttribute = function () {};
 function Document() {}
+// The cookies of the page: what the browser gives, and what it is given
+const written = [];
+if (asked.flow === "cookies") {
+  Object.defineProperty(Document.prototype, "cookie", {
+    get() { return asked.jar || ""; }, set(value) { written.push(value); }, configurable: true,
+  });
+}
 function XMLHttpRequest() {}
 XMLHttpRequest.prototype.open = function () {};
 XMLHttpRequest.prototype.send = function () {};
@@ -83,7 +93,7 @@ const page = {
   URL: PageURL, setTimeout, Element, Document, XMLHttpRequest, ServiceWorkerContainer, Blob, Worker, SharedWorker,
   ...storageOf(kept),
   history: { pushState() {}, replaceState() {} },
-  location: { origin: ORIGIN, host: "ha.test", pathname: BASE + "page", search: "", hash: "", reload() { reloads += 1; } },
+  location: { origin: ORIGIN, protocol: asked.protocol || "https:", host: "ha.test", pathname: BASE + "page", search: "", hash: "", reload() { reloads += 1; } },
   localStorage: storage(stored),
   sessionStorage: storage({}),
   document: {
@@ -104,7 +114,11 @@ const run = (code) => vm.runInContext("(async function () {" + code + "})()", pa
 
 const container = page.navigator.serviceWorker;
 const out = {};
-if (asked.flow === "storage") {
+if (asked.flow === "cookies") {
+  out.read = page.document.cookie;
+  (asked.write || []).forEach((value) => { page.document.cookie = value; });
+  out.written = written;
+} else if (asked.flow === "storage") {
   await wait(50);
   out.removed = removed.slice();
   out.reloads = reloads;

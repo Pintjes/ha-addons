@@ -480,6 +480,27 @@ class Answers(unittest.TestCase):
         out = self.answer({"Set-Cookie": ["=ingress_session=x; Path=/", " = ingress_session=y"]})
         self.assertNotIn("Set-Cookie", out["headers"])
 
+    def test_cookies_with_a_name_the_browser_would_refuse_are_renamed(self):
+        sent = ["__Secure-csrf=1; Path=/; Secure; SameSite=None", "__Host-id=2; Path=/; Secure",
+                "__secure-low=3; Secure", " __Host-sp=4; Secure", "plain=5; Secure", "x__Secure-y=6"]
+        # Plain HTTP: no "Secure", so both kinds are renamed
+        self.assertEqual(self.answer({"Set-Cookie": sent}, sd_plain="1")["headers"]["Set-Cookie"], [
+            "side_door.__Secure-csrf=1; Path=/; SameSite=Lax", "side_door.__Host-id=2; Path=/",
+            "side_door.__secure-low=3", "side_door.__Host-sp=4", "plain=5", "x__Secure-y=6"])
+        # HTTPS: "__Secure-" is kept, "__Host-" never has the path it needs
+        self.assertEqual(self.answer({"Set-Cookie": sent})["headers"]["Set-Cookie"], [
+            "__Secure-csrf=1; Path=/; Secure; SameSite=None", "side_door.__Host-id=2; Path=/; Secure",
+            "__secure-low=3; Secure", "side_door.__Host-sp=4; Secure", "plain=5; Secure", "x__Secure-y=6"])
+
+    def test_an_app_gets_its_renamed_cookies_under_their_own_names(self):
+        sent = "side_door.__Secure-csrf=1; side_door.__Host-id=2; a=3; ingress_session=x; side_door.other=4"
+        self.assertEqual(self.answer(asked={"Cookie": sent}, sd_plain="1")["cookie"],
+                         "__Secure-csrf=1; __Host-id=2; a=3; side_door.other=4")
+        # Over HTTPS the browser keeps the "__Secure-" cookie of the app: one
+        # renamed in plain HTTP is left out
+        self.assertEqual(self.answer(asked={"Cookie": sent + "; __Secure-csrf=9"})["cookie"],
+                         "__Host-id=2; a=3; side_door.other=4; __Secure-csrf=9")
+
     def test_a_policy_that_lets_the_script_load_is_not_changed(self):
         for policy in ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "default-src *",
                        "img-src 'none'", "default-src 'none'", "script-src 'none'; default-src https://x.example",
@@ -733,6 +754,23 @@ class ServiceWorkers(unittest.TestCase):
 
     def storage(self, **asked):
         return node("shim_harness.mjs", json.dumps(dict(asked, flow="storage")))
+
+    def test_cookies_written_and_read_in_javascript(self):
+        jar = "side_door.__Secure-csrf=1; side_door.__Host-id=2; a=3"
+        write = ["__Secure-csrf=5; path=/; Secure; SameSite=None", "__Host-id=6; path=/; secure", "b=7; Secure"]
+        out = node("shim_harness.mjs", json.dumps({"flow": "cookies", "protocol": "http:", "jar": jar,
+                                                   "write": write}))
+        self.assertEqual(out["read"], "__Secure-csrf=1; __Host-id=2; a=3")
+        self.assertEqual(out["written"], ["side_door.__Secure-csrf=5; path=" + INGRESS + "/app/one/; SameSite=Lax",
+                                          "side_door.__Host-id=6; path=" + INGRESS + "/app/one/", "b=7"])
+        # HTTPS: "Secure" is kept, a "__Secure-" cookie keeps its name, and one
+        # renamed in plain HTTP is not shown
+        out = node("shim_harness.mjs", json.dumps({"flow": "cookies", "jar": jar + "; __Secure-csrf=9",
+                                                   "write": write}))
+        self.assertEqual(out["read"], "__Host-id=2; a=3; __Secure-csrf=9")
+        self.assertEqual(out["written"], ["__Secure-csrf=5; path=" + INGRESS + "/app/one/; Secure; SameSite=None",
+                                          "side_door.__Host-id=6; path=" + INGRESS + "/app/one/; secure",
+                                          "b=7; Secure"])
 
     def test_each_app_has_its_own_part_of_the_caches_and_databases(self):
         out = self.storage()

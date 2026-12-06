@@ -266,7 +266,9 @@ Behind the ingress, the app is not at `/` but under a path such as
 
 - rewrites redirections (`Location`) and the path of cookies, and drops the
   `Domain` of cookies (it names the app, not Home Assistant: the browser
-  would refuse them);
+  would refuse them). A cookie named `__Host-…` is kept by the browser only
+  at the path `/`: the browser gets it as `side_door.__Host-…`, and the app
+  under its own name;
 - rewrites, in HTML, CSS, JavaScript and JSON answers, a path starting with
   `/` found right after `href="`, `src="`, `action="`, `poster="`,
   `srcset="`, `url(`, `fetch("`, `;url=`, and the `import` of JavaScript
@@ -497,9 +499,10 @@ of your own network that you trust, never for a public website.
   kept in it stays there.
 - When Home Assistant is opened in plain HTTP (`http://` on the local
   network), the cookies an app reserves to HTTPS lose that mark, otherwise
-  nobody could log in to it. They then travel unencrypted between the browser
-  and Home Assistant, like the rest of that session. Over HTTPS nothing
-  changes.
+  nobody could log in to it, and one named `__Secure-…` is renamed as above
+  (`side_door.__Secure-…`). They then travel unencrypted between the browser
+  and Home Assistant, like the rest of that session. Over HTTPS these cookies
+  keep that mark.
 - The certificate of an `https://` app is checked when the app is given by a
   name (`https://app.example.com`) and not when it is given by an IP address
   (`https://192.168.1.1`), since devices of a local network often sign their

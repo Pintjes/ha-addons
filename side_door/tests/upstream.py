@@ -67,6 +67,11 @@ class App(BaseHTTPRequestHandler):
         elif path == "/cookie":
             self.answer(200, b"ok", [("Content-Type", "text/plain"),
                                      ("Set-Cookie", "S=1; Path=/; Domain=127.0.0.1; Secure; HttpOnly; SameSite=None; Partitioned")])
+        elif path == "/prefixed":
+            # Names a browser keeps only with "Secure" (and "Path=/" for "__Host-")
+            self.answer(200, b"ok", [("Content-Type", "text/plain"),
+                                     ("Set-Cookie", "__Secure-c=1; Path=/; Secure; HttpOnly"),
+                                     ("Set-Cookie", "__Host-h=2; Path=/; Secure")])
         elif path == "/graphql":
             # Its own address, plain and with the slashes escaped as JSON allows
             body = '{"u": "' + OWN + 'a", "v": "' + OWN.replace("/", "\\/") + 'b"}'

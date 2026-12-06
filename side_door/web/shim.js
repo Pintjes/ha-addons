@@ -577,10 +577,27 @@
   // Cookies the app writes in JavaScript. A path the app gives ("path=/")
   // is moved under the path of the app, as for the cookies of its answers;
   // a domain it gives is dropped (it is not the one of Home Assistant).
+  // Home Assistant opened in plain HTTP: "Secure" and "Partitioned" are
+  // dropped, "SameSite=None" becomes "Lax", as for the cookies of its answers.
+  // A name in "__Secure-" (plain HTTP) or "__Host-" (always) is kept by the
+  // browser under a name of Side Door, and read by the app under its own name
+  // (see njs/side_door.js).
+  var plainHttp = location.protocol === "http:";
   var cookieProperty = Object.getOwnPropertyDescriptor(Document.prototype, "cookie");
   if (cookieProperty && cookieProperty.set) {
     Object.defineProperty(document, "cookie", {
-      get: function () { return cookieProperty.get.call(document); },
+      get: function () {
+        var list = [];
+        String(cookieProperty.get.call(document)).split(";").forEach(function (cookie) {
+          var marked = /^\s*side_door\.(__(secure|host)-)/i.exec(cookie);
+          if (marked) {
+            if (!plainHttp && marked[2].toLowerCase() === "secure") return;
+            cookie = cookie.replace(/^(\s*)side_door\./i, "$1");
+          }
+          list.push(cookie.trim());
+        });
+        return list.join("; ");
+      },
       set: function (value) {
         value = String(value)
           .replace(/;\s*domain=[^;]*/ig, "")
@@ -588,6 +605,15 @@
             path = path.trim();
             return start + (path.charAt(0) === "/" && !under(path) ? base + path.slice(1) : path);
           });
+        if (plainHttp) {
+          value = value
+            .replace(/;\s*(secure|partitioned)(?=\s*(;|$))/ig, "")
+            .replace(/;\s*samesite=none/ig, "; SameSite=Lax");
+        }
+        var prefix = /^\s*__(secure|host)-/i.exec(value);
+        if (prefix && (plainHttp || prefix[1].toLowerCase() === "host")) {
+          value = "side_door." + value.replace(/^\s+/, "");
+        }
         cookieProperty.set.call(document, value);
       },
       configurable: true
