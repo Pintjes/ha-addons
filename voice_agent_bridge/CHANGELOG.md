@@ -4,6 +4,14 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.5.5] - 2026-12-06
+
+### Changed
+
+- **No comment after an action.** Claude says what it did in one short
+  sentence, without an explanation, a forecast or advice you did not ask for
+  (for example "it will take a while for the heating to stop").
+
 ## [1.5.4] - 2026-12-06
 
 ### Changed

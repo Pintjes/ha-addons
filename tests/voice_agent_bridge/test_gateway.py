@@ -331,6 +331,18 @@ class Helpers(unittest.TestCase):
         self.assertIn("two sentences at most", prompts.TEXT["en"]["system"])
         self.assertIn("deux phrases au plus", prompts.TEXT["fr"]["system"])
 
+    def test_no_comment_after_an_action(self):
+        """1.5.5: one short sentence after an action, nothing unasked; the other rules stay."""
+        import prompts
+        en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
+        self.assertIn("After an action, say what you did in one short sentence. No explanation, forecast or "
+                      "advice unless the user asks.", en.replace("\\\n", ""))
+        self.assertIn("Après une action, dis ce que tu as fait en une courte phrase. Pas d'explication, de "
+                      "prévision ni de conseil, sauf si l'utilisateur le demande.", fr)
+        # coherent with the short answers (details offered for a report) and "already as asked"
+        self.assertIn("Do you want the details?", en)
+        self.assertIn("If it is already as asked, say so and change nothing.", en)
+
     def test_finds_out_before_asking(self):
         """1.5.4: state first, Home Assistant before a question, instructions = general case."""
         import prompts
