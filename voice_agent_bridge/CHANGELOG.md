@@ -4,6 +4,25 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.6] - 2026-12-06
+
+### Changed
+
+- Faster answers: the answer is sent as soon as Claude Code gives its result;
+  the process ends in the background. A request that continues the same
+  conversation waits for that end first.
+- Instructions: the three tools loaded at once "need no ToolSearch", and any
+  other tool is still loaded with ToolSearch (the 1.7.5 wording could be read
+  as "do not search"). New general rules: when a search finds nothing useful,
+  search once more by domain before answering; never give a remembered value
+  as the current one.
+
+### Added
+
+- Log, "Timing" line: for each call to the model, the wait before its first
+  word and its writing time; for each tool, its arguments in short (secrets
+  masked).
+
 ## [1.7.5] - 2026-12-06
 
 ### Changed

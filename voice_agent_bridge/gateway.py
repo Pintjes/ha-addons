@@ -620,10 +620,14 @@ class Run:
         self.started = self.clock()
         self.ready_at = None  # first event of the CLI (tools connected)
         self.first_text_at = None
+        self.asked_at = None  # when the current call to the model was asked (start, or tool result)
         self.pass_started = None
-        self.passes: list[float] = []  # duration of each call to the model
+        self.pass_wait = 0.0
+        # each call to the model: (wait before its first token, writing time)
+        self.passes: list[tuple[float, float]] = []
         self.tool_started: dict[str, float] = {}
-        self.tool_times: list[tuple[str, float]] = []
+        self.tool_args: dict[str, str] = {}
+        self.tool_times: list[tuple[str, str, float]] = []  # (name, short arguments, duration)
         self.ended_at = None
 
     def _now(self) -> float:
@@ -632,15 +636,18 @@ class Run:
     def feed(self, ev: dict, on_text, state: dict):
         now = self._now()
         if self.ready_at is None:
-            self.ready_at = now
+            self.ready_at = self.asked_at = now
         self.session_id = ev.get("session_id") or self.session_id
         etype = ev.get("type")
         if etype == "stream_event":
             inner = ev.get("event", {})
             if inner.get("type") == "message_start":
+                # The API sends message_start when the model starts writing: the time before it
+                # is the wait (network, reading the prompt and the cache)
                 self.pass_started = now
+                self.pass_wait = now - self.asked_at if self.asked_at is not None else 0.0
             elif inner.get("type") == "message_stop" and self.pass_started is not None:
-                self.passes.append(now - self.pass_started)
+                self.passes.append((self.pass_wait, now - self.pass_started))
                 self.pass_started = None
             elif inner.get("type") == "content_block_start":
                 if self.streamed and inner.get("content_block", {}).get("type") == "text":
@@ -664,6 +671,9 @@ class Run:
                     self.tool_names[block.get("id") or ""] = name
                     self.pending[block.get("id") or ""] = name
                     self.tool_started[block.get("id") or ""] = now
+                    args = block.get("input")
+                    self.tool_args[block.get("id") or ""] = one_line(
+                        json.dumps(args, ensure_ascii=False) if args else "", 100)
         elif etype == "user":
             for block in (ev.get("message") or {}).get("content") or []:
                 if not isinstance(block, dict) or block.get("type") != "tool_result":
@@ -672,7 +682,9 @@ class Run:
                 start = self.tool_started.pop(block.get("tool_use_id") or "", None)
                 if start is not None:
                     name = self.tool_names.get(block.get("tool_use_id") or "", "?")
-                    self.tool_times.append((short_tool_name(name), now - start))
+                    args = self.tool_args.pop(block.get("tool_use_id") or "", "")
+                    self.tool_times.append((short_tool_name(name), args, now - start))
+                self.asked_at = now  # the model is asked again with this result
                 if block.get("is_error"):
                     name = self.tool_names.get(block.get("tool_use_id") or "", "?")
                     log.warning("Tool refused or failed: %s: %s", short_tool_name(name),
@@ -681,7 +693,8 @@ class Run:
             self.result = ev
 
     def timing_text(self) -> str:
-        """'total 6.5 s; start 0.8 s; passes 2.9 s, 0.9 s; tools ToolSearch 0.1 s; first words 5.6 s'."""
+        """'total 3.7 s; start 0.6 s; passes (wait+writing) 0.7+0.7 s, 0.6+0.1 s;
+        tools ha_call_service {"domain": "light"} 0.7 s; first words 3.3 s'."""
         def sec(value: float) -> str:
             return f"{value:.1f} s"
         end = self.ended_at if self.ended_at is not None else self._now()
@@ -689,9 +702,10 @@ class Run:
         if self.ready_at is not None:
             bits.append(f"start {sec(self.ready_at)}")
         if self.passes:
-            bits.append("passes " + ", ".join(sec(p) for p in self.passes))
+            bits.append("passes (wait+writing) " + ", ".join(f"{w:.1f}+{sec(d)}" for w, d in self.passes))
         if self.tool_times:
-            bits.append("tools " + ", ".join(f"{n} {sec(d)}" for n, d in self.tool_times))
+            bits.append("tools " + ", ".join(f"{n} {a} {sec(d)}" if a else f"{n} {sec(d)}"
+                                             for n, a, d in self.tool_times))
         if self.first_text_at is not None:
             bits.append(f"first words {sec(self.first_text_at)}")
         return "; ".join(bits)
@@ -781,9 +795,41 @@ def failure_message(run: Run) -> str:
     return friendly_error(run.raw_error())
 
 
+class Finishing:
+    """Claude Code processes that already gave their answer and are still ending, by session.
+
+    The answer is sent as soon as Claude Code reports its result; the process ends in the
+    background. A request that resumes the same conversation waits for that end first, so the
+    conversation it resumes is complete."""
+
+    WAIT = 10.0
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._items: dict[str, threading.Event] = {}
+
+    def start(self, session_id: str | None) -> threading.Event:
+        done = threading.Event()
+        if session_id:
+            with self._lock:
+                self._items[session_id] = done
+        return done
+
+    def wait(self, session_id: str | None):
+        with self._lock:
+            done = self._items.get(session_id or "")
+        if done is not None and not done.wait(self.WAIT):
+            log.warning("The previous Claude Code process of this conversation is still running")
+
+
+FINISHING = Finishing()
+
+
 def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_only: bool = False) -> Run:
     cmd = claude_command(prompt, resume, mcp_config, read_only=read_only)
     log.debug("Running: %s", " ".join(cmd[:3]) + " ...")
+    if resume:
+        FINISHING.wait(resume)
     workdir = DATA_DIR / "workspace"
     workdir.mkdir(exist_ok=True)
     run = Run()  # its clock starts here, before the process
@@ -794,6 +840,7 @@ def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_on
     timer = threading.Timer(OPTIONS["timeout"], proc.kill)
     timer.start()
     state: dict = {}
+    answered = False  # a successful result came: answer now, let the process end by itself
     try:
         for line in proc.stdout:
             try:
@@ -802,10 +849,28 @@ def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_on
                 continue
             if isinstance(ev, dict):
                 run.feed(ev, on_text, state)
-        proc.wait()
+                if run.result is not None and not run.failed:
+                    answered = True
+                    break
+        if not answered:
+            proc.wait()
     finally:
-        timer.cancel()
+        if not answered:
+            timer.cancel()
     run.ended_at = run._now()
+    if answered:
+        done = FINISHING.start(run.session_id)
+
+        def finish():
+            try:
+                proc.communicate()  # reads what is left, so the process never blocks on a pipe
+            except (OSError, ValueError):
+                pass
+            finally:
+                timer.cancel()
+                done.set()
+        threading.Thread(target=finish, daemon=True).start()
+        return run
     run.returncode = proc.returncode
     run.stderr = proc.stderr.read() if proc.stderr else ""
     return run

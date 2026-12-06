@@ -1752,23 +1752,150 @@ class FewerPasses(unittest.TestCase):
         def at(t, ev):
             clock[0] = 100.0 + t
             run.feed(ev, lambda piece: None, {})
-        at(0.8, {"type": "system", "subtype": "init", "session_id": "s1"})
-        at(0.9, {"type": "stream_event", "event": {"type": "message_start"}})
-        at(2.4, tool_use(HA + "ha_call_service", "t1"))
-        at(2.5, {"type": "stream_event", "event": {"type": "message_stop"}})
-        at(3.0, {"type": "user", "message": {"content": [
-            {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}})
-        at(3.1, {"type": "stream_event", "event": {"type": "message_start"}})
-        at(3.6, text_delta("Il fera 5 degrés."))
-        at(4.0, {"type": "stream_event", "event": {"type": "message_stop"}})
-        at(4.1, result(result="Il fera 5 degrés."))
-        run.ended_at = 4.2
-        self.assertEqual(run.timing_text(), "total 4.2 s; start 0.8 s; passes 1.6 s, 0.9 s; "
-                                            "tools ha_call_service 0.6 s; first words 3.6 s")
+        key = gateway.OPTIONS.get("anthropic_api_key")
+        gateway.OPTIONS["anthropic_api_key"] = "sk-ant-secret-value-123"
+        call = tool_use(HA + "ha_call_service", "t1")
+        call["message"]["content"][0]["input"] = {"domain": "weather", "service": "get_forecasts",
+                                                  "data": {"type": "daily"},
+                                                  "note": "sk-ant-secret-value-123"}
+        try:
+            at(0.6, {"type": "system", "subtype": "init", "session_id": "s1"})
+            at(1.3, {"type": "stream_event", "event": {"type": "message_start"}})
+            at(1.9, call)
+            at(2.0, {"type": "stream_event", "event": {"type": "message_stop"}})
+            at(2.7, {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]}})
+            at(3.3, {"type": "stream_event", "event": {"type": "message_start"}})
+            at(3.3, text_delta("Il fera 5 degrés."))
+            at(3.4, {"type": "stream_event", "event": {"type": "message_stop"}})
+            at(3.4, result(result="Il fera 5 degrés."))
+            run.ended_at = 3.4
+            text = run.timing_text()
+        finally:
+            gateway.OPTIONS["anthropic_api_key"] = key
+        self.assertTrue(text.startswith("total 3.4 s; start 0.6 s; passes (wait+writing) 0.7+0.7 s, "
+                                        "0.6+0.1 s; tools ha_call_service {\"domain\": \"weather\", "
+                                        "\"service\": \"get_forecasts\""), text)
+        self.assertIn(" 0.8 s; first words 3.3 s", text)
+        self.assertNotIn("secret-value", text)  # secrets masked in the arguments
         runner = Runner(([text_delta("Oui."), result(result="Oui.")], 0, ""))
         with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
             ask(runner)
         self.assertTrue(any("Timing: total" in line for line in logs.output))
+
+    def test_answer_at_result_process_ends_after(self):
+        """1.7.6: the answer goes as soon as the result comes; a resumed conversation waits
+        for the end of the previous process."""
+        release = threading.Event()
+        lines = [json.dumps({"type": "system", "subtype": "init", "session_id": "s-early"}),
+                 json.dumps(text_delta("C'est fait.")),
+                 json.dumps(result(result="C'est fait.", session_id="s-early"))]
+
+        class Out:
+            def __init__(self):
+                self.items = list(lines)
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                if self.items:
+                    return self.items.pop(0) + "\n"
+                release.wait(5)  # Claude Code still ending (summary, exit)
+                raise StopIteration
+
+            def read(self):
+                release.wait(5)
+                return ""
+
+        class Proc:
+            instances = []
+
+            def __init__(self, cmd, **kw):
+                self.cmd, self.stdout, self.stderr, self.returncode = cmd, Out(), None, None
+                Proc.instances.append(self)
+
+            def wait(self):
+                release.wait(5)
+                self.returncode = 0
+                return 0
+
+            def communicate(self):
+                release.wait(5)
+                self.returncode = 0
+                return "", ""
+
+            def kill(self):
+                pass
+
+        saved = dict(gateway.OPTIONS)
+        gateway.OPTIONS.update({"timeout": 30, "max_budget_usd": 0, "effort": ""})
+        try:
+            with mock.patch.object(gateway.subprocess, "Popen", Proc), \
+                    mock.patch.object(gateway, "claude_command", lambda p, r, m, read_only=False: ["claude", r or ""]):
+                started = time.monotonic()
+                run = gateway.run_once("prompt", None, Path("mcp.json"), lambda piece: None)
+                self.assertLess(time.monotonic() - started, 2)  # did not wait for the process
+                self.assertEqual(("".join(run.streamed), run.session_id, run.failed),
+                                 ("C'est fait.", "s-early", False))
+                waited = []
+
+                def resume():
+                    waited.append(gateway.run_once("suite", "s-early", Path("mcp.json"), lambda p: None))
+                th = threading.Thread(target=resume)
+                th.start()
+                time.sleep(0.3)
+                self.assertEqual(len(Proc.instances), 1)  # the next run waits for the end
+                release.set()
+                th.join(5)
+                self.assertEqual(len(Proc.instances), 2)
+                self.assertEqual(Proc.instances[1].cmd, ["claude", "s-early"])
+        finally:
+            release.set()
+            gateway.OPTIONS.clear()
+            gateway.OPTIONS.update(saved)
+
+    def test_answer_at_result_with_a_real_process(self):
+        script = ("import json, sys, time\n"
+                  "print(json.dumps({'type': 'system', 'subtype': 'init', 'session_id': 's-real'}), flush=True)\n"
+                  "print(json.dumps({'type': 'result', 'session_id': 's-real', 'is_error': False, "
+                  "'subtype': 'success', 'result': 'Oui.'}), flush=True)\n"
+                  "sys.stderr.write('x' * 200000)\n"  # more than a pipe holds: must not block
+                  "time.sleep(1.5)\n")
+        saved = dict(gateway.OPTIONS)
+        gateway.OPTIONS.update({"timeout": 30})
+        try:
+            with mock.patch.object(gateway, "claude_command",
+                                   lambda p, r, m, read_only=False: [sys.executable, "-c", script]):
+                started = time.monotonic()
+                run = gateway.run_once("prompt", None, Path("mcp.json"), lambda piece: None)
+                self.assertLess(time.monotonic() - started, 1.4)
+                self.assertEqual((run.session_id, run.failed), ("s-real", False))
+                gateway.FINISHING.wait("s-real")  # ends by itself, stderr drained
+                self.assertGreater(time.monotonic() - started, 1.4)
+        finally:
+            gateway.OPTIONS.clear()
+            gateway.OPTIONS.update(saved)
+
+    def test_failed_run_still_waits_for_the_process(self):
+        events = [json.dumps(result(is_error=True, subtype="error_during_execution"))]
+
+        class Proc:
+            def __init__(self, cmd, **kw):
+                self.stdout = iter([e + "\n" for e in events])
+                self.stderr = mock.Mock(read=lambda: "boom")
+                self.returncode = None
+
+            def wait(self):
+                self.returncode = 1
+                return 1
+
+            def kill(self):
+                pass
+        with mock.patch.object(gateway.subprocess, "Popen", Proc), \
+                mock.patch.object(gateway, "claude_command", lambda p, r, m, read_only=False: ["claude"]):
+            run = gateway.run_once("prompt", None, Path("mcp.json"), lambda piece: None)
+        self.assertEqual((run.returncode, run.stderr), (1, "boom"))  # the cause stays known
 
     def test_stream_or_block_in_the_log(self):
         def fake_claude(prompt, resume, mcp_config, on_text, runner=None, status=None, read_only=False):
@@ -1783,9 +1910,15 @@ class FewerPasses(unittest.TestCase):
     def test_prompt_names_the_data_field(self):
         en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
         self.assertIn("The fields of ha_call_service go in data, never in service_data.", en)
-        self.assertIn("call them without a tool search", en)
-        self.assertIn("Les champs de ha_call_service vont dans data, jamais dans service_data.", fr)
-        self.assertIn("appelle-les sans recherche d'outil", fr)
+        self.assertIn("These three need no ToolSearch; load any other tool with ToolSearch.", en)
+        self.assertIn("search once more by domain (domain_filter", en)
+        self.assertIn("Never give a remembered value as the current one.", en)
+        self.assertIn("vont dans data, jamais dans service_data.", fr)
+        self.assertIn("n'ont pas besoin de ToolSearch ; charge tout autre outil avec ToolSearch.", fr)
+        self.assertIn("cherche encore une fois par domaine (domain_filter", fr)
+        self.assertIn("Ne donne jamais une valeur retenue comme si elle", fr)
+        self.assertNotIn("without a tool search", en)  # 1.7.5 wording, ambiguous with ha_search
+        self.assertNotIn("Enghien", en + fr)  # general rules, nothing of an installation
         import mcp_proxy
         for name in mcp_proxy.ALWAYS_LOAD:  # the prompt names exactly the tools loaded at once
             self.assertIn(name, en.split("These three")[0])
