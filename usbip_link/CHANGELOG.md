@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.8] - 2026-12-06
+
+### Docs
+
+- License: article 3 shortened.
+- Wording of the 0.2.x entry on the stable OMR prefix made clearer.
+
 ## [0.4.7] - 2026-11-28
 
 ### Docs
@@ -172,7 +179,7 @@
 ### Changed
 
 - Presentation page: what sets the add-on apart from a client that attaches once at start,
-  and a section on the stable OMR prefix (the problem, how it works, its price).
+  and a section on the stable OMR prefix (the problem, how it works, what it changes).
 
 ## [0.2.2] - 2026-11-17
 
