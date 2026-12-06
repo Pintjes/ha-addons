@@ -62,6 +62,14 @@ configuration:
   spontaneous_max_per_hour:
     name: Domaestro parle en premier – maximum par heure
     description: Nombre maximum de prises de parole spontanées par heure. 0 = pas de limite.
+  speaker_position:
+    name: Position de la personne qui parle
+    description: >-
+      Désactivée par défaut. Donne à Claude la pièce de la personne qui parle, pour que
+      « allume la lumière » agisse dans cette pièce sans question : la pièce du
+      satellite, ou la borne Wi-Fi du téléphone. Il faut la ligne « Domaestro device: »
+      dans le prompt de l'agent (voir l'onglet Documentation). Seule la pièce part chez
+      Anthropic.
   history_days:
     name: Historique (jours)
     description: Durée de conservation des conversations dans le panneau des conversations.

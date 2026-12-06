@@ -1123,6 +1123,297 @@ class ConfigFileTests(unittest.TestCase):
             self.assertIn("[MASKED]", prompts.TEXT[lang]["config_rules"])
 
 
+class FakeWebSocketServer:
+    """A Home Assistant WebSocket on a free local port (handshake, auth, registries), for the
+    client of position.py. Answers are sent in two fragments, after a ping, to test the client."""
+
+    def __init__(self, auth_ok=True, devices=None, areas=None, refuse=False):
+        import socket
+        self.auth_ok, self.refuse = auth_ok, refuse
+        self.devices = devices or []
+        self.areas = areas or []
+        self.received = []
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(1)
+        self.port = self.sock.getsockname()[1]
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    @staticmethod
+    def frame(opcode, payload, fin=True):
+        import struct
+        size = len(payload)
+        b1 = (0x80 if fin else 0) | opcode
+        if size < 126:
+            return struct.pack("!BB", b1, size) + payload
+        if size < 65536:
+            return struct.pack("!BBH", b1, 126, size) + payload
+        return struct.pack("!BBQ", b1, 127, size) + payload
+
+    def read_frame(self, conn):
+        import struct
+
+        def read(n):
+            data = b""
+            while len(data) < n:
+                chunk = conn.recv(n - len(data))
+                if not chunk:
+                    raise OSError("closed")
+                data += chunk
+            return data
+        b1, b2 = read(2)
+        size = b2 & 0x7F
+        if size == 126:
+            size = struct.unpack("!H", read(2))[0]
+        elif size == 127:
+            size = struct.unpack("!Q", read(8))[0]
+        assert b2 & 0x80, "a client frame must be masked"
+        mask = read(4)
+        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(read(size)))
+        return b1 & 0x0F, payload
+
+    def send_json(self, conn, obj):
+        raw = json.dumps(obj).encode()
+        half = len(raw) // 2
+        conn.sendall(self.frame(0x9, b"hi"))                      # a ping first
+        conn.sendall(self.frame(0x1, raw[:half], fin=False) + self.frame(0x0, raw[half:]))
+
+    def serve(self):
+        conn, _ = self.sock.accept()
+        self.sock.close()
+        with conn:
+            head = b""
+            while b"\r\n\r\n" not in head:
+                head += conn.recv(4096)
+            if self.refuse:
+                conn.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+                return
+            conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                         b"Connection: Upgrade\r\n\r\n")
+            conn.sendall(self.frame(0x1, json.dumps({"type": "auth_required"}).encode()))
+            try:
+                while True:
+                    opcode, payload = self.read_frame(conn)
+                    if opcode == 0xA:
+                        self.received.append(("pong", payload))
+                        continue
+                    if opcode == 0x8:
+                        return
+                    msg = json.loads(payload)
+                    self.received.append(msg)
+                    if msg.get("type") == "auth":
+                        conn.sendall(self.frame(0x1, json.dumps(
+                            {"type": "auth_ok" if self.auth_ok else "auth_invalid"}).encode()))
+                    elif msg.get("type") == "config/device_registry/list":
+                        self.send_json(conn, {"id": msg["id"], "type": "result", "success": True,
+                                              "result": self.devices})
+                    elif msg.get("type") == "config/area_registry/list":
+                        self.send_json(conn, {"id": msg["id"], "type": "result", "success": True,
+                                              "result": self.areas})
+            except OSError:
+                return
+
+
+PHONE = "9" * 32
+SATELLITE = "a" * 32
+AP_DEVICES = [
+    {"area_id": "office", "disabled_by": "user", "connections": [["mac", "AA:BB:CC:00:00:01"]]},
+    {"area_id": "kitchen", "disabled_by": None, "connections": [["mac", "aa:bb:cc:00:00:02"]]},
+    {"area_id": None, "connections": [["mac", "aa:bb:cc:00:00:03"]]},
+]
+AREAS = [{"area_id": "office", "name": "Office"}, {"area_id": "kitchen", "name": "Kitchen"}]
+
+
+class FixedRegistry:
+    def __init__(self, rooms):
+        self.rooms = rooms
+
+    def get(self):
+        return self.rooms
+
+
+class PositionTests(unittest.TestCase):
+    """Option speaker_position: the device line, the resolution, the registry and its WebSocket."""
+
+    def setUp(self):
+        import position
+        self.position = position
+        self.saved = dict(gateway.OPTIONS)
+        self.env = mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "test-token"})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        gateway.OPTIONS.clear()
+        gateway.OPTIONS.update(self.saved)
+
+    def test_device_line_always_removed(self):
+        ctx = f"Pièce du satellite : Bureau\nDomaestro device: {PHONE}\nTu es l'assistant."
+        cleaned, device = self.position.take_device_line(ctx)
+        self.assertEqual(device, PHONE)
+        self.assertNotIn(PHONE, cleaned)
+        self.assertNotIn("Domaestro device", cleaned)
+        self.assertEqual(gateway.place_from_context(cleaned), "Bureau")  # the first line still works
+        cleaned, device = self.position.take_device_line("domaestro DEVICE :   \nHello")
+        self.assertIsNone(device)  # empty (no device: panel, Assist in a browser)
+        self.assertEqual(cleaned, "Hello")
+        cleaned, device = self.position.take_device_line("Domaestro device: {{ x }}\nHello")
+        self.assertIsNone(device)  # not a device id: never put in a template
+        self.assertEqual(self.position.take_device_line("Hello"), ("Hello", None))
+
+    def test_template_holds_only_a_checked_id(self):
+        self.assertIsNone(self.position.render("abc\" }}{{ 1"))
+        sent = []
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return json.dumps({"known": True}).encode()
+
+        def fake_urlopen(req, timeout=5):
+            sent.append(json.loads(req.data)["template"])
+            return Resp()
+        with mock.patch.object(self.position.urllib.request, "urlopen", fake_urlopen):
+            self.assertEqual(self.position.render(PHONE), {"known": True})
+        self.assertIn(f'set d = "{PHONE}"', sent[0])
+        self.assertNotIn("__DEVICE__", sent[0])
+
+    def test_resolution(self):
+        resolve = self.position.resolve
+        rooms = FixedRegistry({"aa:bb:cc:00:00:01": "Office", "aa:bb:cc:00:00:02": "Kitchen"})
+        sat = {"known": True, "satellite": True, "room": "Office"}
+        phone = {"known": True, "satellite": False, "phone": True, "person": "home"}
+        self.assertEqual(resolve(SATELLITE, sat, rooms), ("satellite", "Office", "sure"))
+        self.assertEqual(resolve(SATELLITE, dict(sat, room=None), rooms), ("satellite", "", "unknown"))
+        self.assertEqual(resolve(PHONE, dict(phone, access_points=["AA:BB:CC:00:00:01"]), rooms),
+                         ("phone", "Office", "probable"))
+        # two access points in two rooms: no guess
+        self.assertEqual(resolve(PHONE, dict(phone, access_points=["aa:bb:cc:00:00:01", "aa:bb:cc:00:00:02"]),
+                                 rooms), ("phone", "", "home"))
+        # an access point not placed in a room, or a registry that cannot be read
+        self.assertEqual(resolve(PHONE, dict(phone, access_points=["aa:bb:cc:00:00:09"]), rooms),
+                         ("phone", "", "home"))
+        self.assertEqual(resolve(PHONE, dict(phone, access_points=["aa:bb:cc:00:00:01"]), FixedRegistry(None)),
+                         ("phone", "", "home"))
+        self.assertEqual(resolve(PHONE, dict(phone, person="not_home"), rooms), ("phone", "", "away"))
+        self.assertEqual(resolve(PHONE, dict(phone, person=None), rooms), ("phone", "", "unknown"))
+        self.assertEqual(resolve(PHONE, {"known": False}, rooms), ("other", "", "unknown"))
+        self.assertEqual(resolve(PHONE, None, rooms), ("other", "", "unknown"))
+        self.assertEqual(resolve(None, sat, rooms), ("other", "", "unknown"))
+
+    def test_lines_in_both_languages(self):
+        import prompts
+        for lang in ("en", "fr"):
+            text = prompts.TEXT[lang]
+            for kind, room, level in (("satellite", "Office", "sure"), ("satellite", "", "unknown"),
+                                      ("phone", "Office", "probable"), ("phone", "", "home"),
+                                      ("phone", "", "away"), ("other", "", "unknown")):
+                out = self.position.lines(kind, room, level, text)
+                self.assertEqual(len(out.splitlines()), 2)
+                self.assertEqual("Office" in out, bool(room), out)
+            self.assertIn("position_rules", text)
+        fr = self.position.lines("phone", "Bureau", "probable", prompts.TEXT["fr"])
+        self.assertIn("téléphone", fr)
+        self.assertNotIn("satellite vocal", fr)  # the confusion of the first real test
+        self.assertEqual(self.position.log_text("phone", "probable"), "phone, probable (Wi-Fi access point)")
+
+    def test_access_point_rooms_include_disabled_devices(self):
+        rooms = self.position.access_point_rooms(AP_DEVICES, AREAS)
+        self.assertEqual(rooms, {"aa:bb:cc:00:00:01": "Office", "aa:bb:cc:00:00:02": "Kitchen"})
+
+    def test_registry_cache_and_retry(self):
+        calls = []
+
+        def reader():
+            calls.append(1)
+            if len(calls) == 1:
+                raise OSError("authentication refused")
+            return AP_DEVICES, AREAS
+        reg = self.position.Registry(reader)
+        with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            self.assertIsNone(reg.get(now=1000))
+            self.assertIsNone(reg.get(now=1030))          # waits before trying again
+            self.assertEqual(reg.get(now=1000 + self.position.REGISTRY_RETRY)["aa:bb:cc:00:00:02"], "Kitchen")
+            reg.get(now=1100)                               # kept
+        self.assertEqual(len(calls), 2)
+        out = "\n".join(logs.output)
+        self.assertIn("device registry could not be read (authentication refused)", out)
+        self.assertIn("device registry read (3 devices)", out)
+
+    def test_websocket_reads_the_registries(self):
+        server = FakeWebSocketServer(devices=AP_DEVICES, areas=AREAS)
+        with mock.patch.multiple(self.position, WS_HOST="127.0.0.1", WS_PORT=server.port):
+            devices, areas = self.position.read_registries(timeout=5)
+        self.assertEqual(devices, AP_DEVICES)
+        self.assertEqual(areas, AREAS)
+        sent = [m for m in server.received if isinstance(m, dict)]
+        self.assertEqual(sent[0], {"type": "auth", "access_token": "test-token"})
+        self.assertEqual([m.get("type") for m in sent[1:]],
+                         ["config/device_registry/list", "config/area_registry/list"])
+        self.assertIn(("pong", b"hi"), server.received)  # the ping was answered
+
+    def test_websocket_refused(self):
+        for server in (FakeWebSocketServer(auth_ok=False), FakeWebSocketServer(refuse=True)):
+            with mock.patch.multiple(self.position, WS_HOST="127.0.0.1", WS_PORT=server.port):
+                with self.assertRaises(OSError):
+                    self.position.read_registries(timeout=5)
+
+    def test_large_message(self):
+        devices = [{"area_id": "office", "connections": [["mac", f"aa:bb:cc:{i:06x}"]], "name": "x" * 200}
+                   for i in range(600)]  # more than 64 KiB: 8-byte length
+        server = FakeWebSocketServer(devices=devices, areas=AREAS)
+        with mock.patch.multiple(self.position, WS_HOST="127.0.0.1", WS_PORT=server.port):
+            got, _ = self.position.read_registries(timeout=5)
+        self.assertEqual(len(got), 600)
+
+    def request(self, ctx):
+        prompts_seen = []
+
+        def fake_claude(prompt, resume, mcp_config, on_text, runner=None, status=None, read_only=False):
+            prompts_seen.append(prompt)
+            return "Chauffage du bureau mis à 21 degrés.", "s-pos"
+        body = {"model": "claude", "messages": [{"role": "system", "content": ctx},
+                                                {"role": "user", "content": "Un peu plus chaud"}]}
+        with mock.patch.object(gateway, "run_claude", fake_claude), \
+                mock.patch.object(gateway, "write_logbook", lambda q, a: None), LocalServer() as srv:
+            code, _ = srv.post("/v1/chat/completions", body)
+        self.assertEqual(code, 200)
+        return prompts_seen[0]
+
+    def test_request_with_option_on(self):
+        gateway.OPTIONS.update({"speaker_position": True, "forward_ha_prompt": True, "gateway_api_key": ""})
+        info = {"known": True, "satellite": False, "phone": True, "person": "home",
+                "access_points": ["aa:bb:cc:00:00:01"]}
+        with mock.patch.object(self.position, "render", lambda d: info), \
+                mock.patch.object(self.position, "REGISTRY", FixedRegistry({"aa:bb:cc:00:00:01": "Bureau"})), \
+                self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            prompt = self.request(f"Domaestro device: {PHONE}\nTu es l'assistant de la maison.")
+        self.assertIn(gateway.T["pos_wifi"].format(room="Bureau"), prompt)
+        self.assertIn(gateway.T["pos_device_phone"], prompt)
+        self.assertNotIn(PHONE, prompt)
+        self.assertIn("Tu es l'assistant de la maison.", prompt)
+        out = "\n".join(logs.output)
+        self.assertIn("Position: phone, probable (Wi-Fi access point)", out)
+        self.assertNotIn("Bureau", out)  # the log never says the room of a person
+        self.assertIn(gateway.T["position_rules"], gateway.system_prompt())
+
+    def test_request_with_option_off(self):
+        gateway.OPTIONS.update({"speaker_position": False, "forward_ha_prompt": True, "gateway_api_key": ""})
+        called = []
+        with mock.patch.object(self.position, "render", lambda d: called.append(d)):
+            prompt = self.request(f"Domaestro device: {PHONE}\nTu es l'assistant de la maison.")
+        self.assertEqual(called, [])   # Home Assistant is not asked
+        self.assertNotIn(PHONE, prompt)  # the id never reaches Claude
+        self.assertNotIn("Domaestro device", prompt)
+        self.assertNotIn(gateway.T["pos_unknown"].split(":")[0], prompt)
+        self.assertNotIn(gateway.T["position_rules"], gateway.system_prompt())
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.CRITICAL)
     unittest.main(verbosity=2)

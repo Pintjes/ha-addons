@@ -4,6 +4,27 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-06
+
+### Added
+
+- **Position of the person speaking** option (in French « Position de la
+  personne qui parle »), off by default. Claude knows in which room the person
+  speaking is, so "turn on the light" acts in that room without a question, and
+  Claude says the room and the value of what it did. It needs one line in the
+  agent prompt, `Domaestro device: {{ current_device_id }}`, which the app always
+  removes before anything is sent to Claude.
+  - A voice satellite: its room, sure.
+  - A phone with the Home Assistant app, at home: the room of the Wi-Fi access
+    point it is connected to (UniFi Network), probable. The access point is
+    found in the device list of Home Assistant, even when its device is
+    disabled. The router tracker of the phone must be listed in the person.
+  - Anything else: unknown, and Claude asks for the room when it needs one.
+  - Only the room, its level and the kind of source go to Anthropic: never an
+    id, a MAC address or a name. Nothing is stored; the app log says the kind of
+    source and the level, never the room.
+  - Locks, garage doors, gates and alarms still need your explicit "yes".
+
 ## [1.5.5] - 2026-12-06
 
 ### Changed

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import config_files
 import memory
+import position
 import prompts
 
 OPTIONS_FILE = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
@@ -62,6 +63,7 @@ def load_options() -> dict:
         "spontaneous_speech": False,
         "spontaneous_quiet_hours": "22:00-07:00",
         "spontaneous_max_per_hour": 1,
+        "speaker_position": False,
         "history_days": 90,
         "log_level": "info",
     }
@@ -364,6 +366,8 @@ def system_prompt(with_memories: bool = True) -> str:
         parts.append(T["memory_rules"])
     if config_access_enabled():
         parts.append(T["config_rules"])
+    if position_enabled():
+        parts.append(T["position_rules"])
     if notes:
         parts.append(T["notes_header"] + "\n\n" + notes)
     if with_memories and memory_enabled():
@@ -398,8 +402,26 @@ def recent_exchanges() -> str:
     return (T["recent_header"] + "\n" + "\n".join(lines)) if lines else ""
 
 
-def build_prompt(text: str, ha_context: str, history: list[tuple[str, str]]) -> str:
+def position_enabled() -> bool:
+    """Option speaker_position: the room of the person speaking is given to Claude."""
+    return bool(OPTIONS.get("speaker_position", False))
+
+
+def speaker_position(device_id: str | None) -> tuple[str, str]:
+    """(lines for Claude, room of the satellite) for the device of the request. Nothing when the
+    option is off or the agent prompt has no 'Domaestro device:' line. Only the kind of source and
+    the level are written in the app log, never the room."""
+    if not position_enabled() or not device_id:
+        return "", ""
+    kind, room, level = position.resolve(device_id, position.render(device_id))
+    log.info("Position: %s", position.log_text(kind, level))
+    return position.lines(kind, room, level, T), room if kind == "satellite" else ""
+
+
+def build_prompt(text: str, ha_context: str, history: list[tuple[str, str]], where: str = "") -> str:
     lines = [local_now_header()]
+    if where:
+        lines.append(where)
     if ha_context and OPTIONS["forward_ha_prompt"]:
         lines.append(T["ha_context"] + "\n" + ha_context)
     recent = recent_exchanges()
@@ -1295,6 +1317,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         ha_context, turns = split_messages(body.get("messages", []))
+        # the device id never reaches Claude, whether the option is on or off
+        ha_context, device_id = position.take_device_line(ha_context)
         if not turns or turns[-1][0] != "user":
             self._json(400, {"error": {"message": "The last message must come from the user"}})
             return
@@ -1310,8 +1334,13 @@ class Handler(BaseHTTPRequestHandler):
         history = turns[:-1]
         prompt_id = hashlib.sha256(system_prompt(with_memories=False).encode()).hexdigest()
         resume = SESSIONS.get(history, prompt_id) if history else None
-        prompt = build_prompt(turns[-1][1], ha_context, [] if resume else history)
         log.info("Request: %s%s", turns[-1][1][:120], " (continued)" if resume else "")
+        try:
+            where, satellite_room = speaker_position(device_id)
+        except Exception:  # noqa: BLE001 - the position is a help, never a reason to fail
+            log.exception("Position failure")
+            where, satellite_room = "", ""
+        prompt = build_prompt(turns[-1][1], ha_context, [] if resume else history, where)
 
         stream = bool(body.get("stream"))
         model = body.get("model") or "claude"
@@ -1354,7 +1383,8 @@ class Handler(BaseHTTPRequestHandler):
         if session_id:
             SESSIONS.put(turns + [("assistant", text)], session_id, prompt_id)
         log.info("Answer: %s", text.strip()[:500])
-        HISTORY.add(session_id or cid, "assist", place_from_context(ha_context), turns[-1][1], text)
+        HISTORY.add(session_id or cid, "assist", place_from_context(ha_context) or satellite_room,
+                    turns[-1][1], text)
         threading.Thread(target=write_logbook, args=(turns[-1][1], text), daemon=True).start()
 
         if stream:
@@ -1398,6 +1428,9 @@ def main():
         log.info("Memory: off (saved facts are kept but not used)")
     log.info("Speaks first: %s", "on" if spontaneous_enabled() else "off")
     log.info("Configuration files: %s", "readable (closed list, read only)" if config_access_enabled() else "off")
+    log.info("Position of the person speaking: %s", "on" if position_enabled() else "off")
+    if position_enabled():  # says in the log at once whether the device registry can be read
+        threading.Thread(target=position.REGISTRY.get, daemon=True).start()
     threading.Thread(target=keep_hal_state, daemon=True).start()
     ensure_house_notes()
     Handler.mcp_config = write_mcp_config(start_ha_mcp())

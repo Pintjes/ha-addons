@@ -1,5 +1,5 @@
 name: Domaestro
-version: "1.5.5"
+version: "1.6.0"
 slug: voice_agent_bridge
 url: https://github.com/Pintjes/ha-addons
 description: >-
@@ -48,6 +48,7 @@ options:
   spontaneous_speech: false
   spontaneous_quiet_hours: "22:00-07:00"
   spontaneous_max_per_hour: 1
+  speaker_position: false
   history_days: 90
   recent_context: 20
   recent_context_hours: 24
@@ -74,6 +75,7 @@ schema:
   spontaneous_speech: bool
   spontaneous_quiet_hours: str?
   spontaneous_max_per_hour: int(0,60)
+  speaker_position: bool
   history_days: int(1,3650)
   recent_context: int(0,50)
   recent_context_hours: int(1,168)

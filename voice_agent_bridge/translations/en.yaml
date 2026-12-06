@@ -62,6 +62,13 @@ configuration:
   spontaneous_max_per_hour:
     name: Domaestro speaks first – maximum per hour
     description: Maximum number of spontaneous speeches per hour. 0 = no limit.
+  speaker_position:
+    name: Position of the person speaking
+    description: >-
+      Off by default. Gives Claude the room of the person speaking, so that "turn on
+      the light" acts in that room without a question: the room of the satellite, or
+      the Wi-Fi access point of the phone. Needs the line "Domaestro device:" in the
+      agent prompt (see the Documentation tab). Only the room is sent to Anthropic.
   history_days:
     name: History (days)
     description: How long the conversations stay in the conversation panel.

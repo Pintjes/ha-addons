@@ -18,6 +18,7 @@ answers and runs your home with the Home Assistant tools.
 - [Memory](#memory)
 - [Domaestro speaks first](#domaestro-speaks-first)
 - [Configuration files](#configuration-files)
+- [Position of the person speaking](#position-of-the-person-speaking)
 - [Conversation history](#conversation-history)
 - [Configuration](#configuration)
 - [Cost and speed](#cost-and-speed)
@@ -248,6 +249,72 @@ temperature?"*.
 - Claude reads at most 400 lines per call and asks for the next part when it
   needs it.
 
+## Position of the person speaking
+
+With **Position of the person speaking** on (off by default), Claude knows in
+which room the person speaking is, so *"turn on the light"* or *"a bit
+warmer"* acts in that room without a question. Claude then says what it did,
+with the room and the value (*"Office heating set to 21 degrees."*), so you can
+correct it at once (*"no, in the living room"*).
+
+1. Add this line to the **Prompt** of the agent (Extended OpenAI Conversation),
+   exactly as written:
+
+   ```jinja
+   Domaestro device: {{ current_device_id }}
+   ```
+
+   The app removes this line before anything is sent to Claude, whether the
+   option is on or off: the device id never leaves your home.
+2. Turn the option on. The app log then says at start whether the device list of
+   Home Assistant can be read (`Position: device registry read`).
+
+Where the room comes from:
+
+| Request from | Room | Level |
+|---|---|---|
+| A voice satellite | The room (area) of the satellite | sure |
+| A phone with the Home Assistant app, at home | The room of the Wi-Fi access point the phone is connected to (UniFi Network) | probable |
+| A phone away from home, the panel, Assist in a browser | — | unknown |
+
+For the Wi-Fi access point:
+
+- The person must list the router tracker of the phone in their **person**
+  (**Settings → People → the person → Track device**), besides the app tracker.
+  In the UniFi Network integration, the client trackers are **disabled by
+  default**: enable the one of the phone first.
+- Place each access point in its room (**Settings → Devices & services →
+  UniFi Network → the access point → room**). The device of the access point can
+  stay disabled: the app reads the device list of Home Assistant, where it keeps
+  its room.
+- If the trackers of a person are connected to access points in different rooms,
+  or the access point has no room, the position is unknown.
+- An access point usually covers more than one room, and a phone can stay a
+  few minutes on the previous access point after you move: place the access
+  point in the room where you most often speak to it, and say the room when it
+  matters (*"turn on the kitchen light"*). A room you name always wins.
+
+What Claude does with it:
+
+- Sure or probable: Claude acts in that room without asking. Unknown: when the
+  request needs a room, Claude asks which one, in one short question.
+- Locks, garage doors, gates and alarms: the position is never enough, your
+  explicit "yes" stays required.
+- Claude is told never to say where you are unless you ask why it chose a room,
+  and never to say or look up where anyone else is. This is an instruction, not a
+  lock: Claude still has the Home Assistant tools that read every state.
+
+Privacy:
+
+- Only two short lines go to Anthropic with the request: the kind of device
+  (satellite, phone, other) and the room with its level and kind of source (for
+  example *"Office (probable, Wi-Fi access point of the phone)"*). Never a device
+  id, a MAC address, a person's name or an entity id.
+- Nothing is stored: the position is not in the history, the logbook or the
+  memory. The app log only says the kind of source and the level (`Position:
+  phone, probable (Wi-Fi access point)`), never the room.
+- Only the person speaking is located, at the time of the request.
+
 ## Conversation history
 
 The app adds a **Claude** panel to the sidebar (tick **Show in sidebar** on
@@ -310,6 +377,7 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 | Domaestro speaks first | off | Automations can make Claude speak on a satellite (see [Domaestro speaks first](#domaestro-speaks-first)). |
 | Domaestro speaks first – quiet hours | `22:00-07:00` | No spontaneous speech in this range (empty = none). |
 | Domaestro speaks first – maximum per hour | 1 | Spontaneous speeches per hour (0 = no limit). |
+| Position of the person speaking | off | Claude knows the room of the person speaking: room of the satellite, or Wi-Fi access point of the phone (see [Position of the person speaking](#position-of-the-person-speaking)). |
 | History (days) | 90 | How long conversations stay in the panel. |
 | Recent exchanges | 20 | Last exchanges of every channel given to Claude with each request (0 = off). |
 | Recent exchanges (hours) | 24 | Only exchanges from the last hours. |

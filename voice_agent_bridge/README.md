@@ -52,6 +52,9 @@ time, cost and tokens of each request.
   on a satellite when something happens, with quiet hours and a limit per hour.
 - Follow-up questions: when Claude asks you something, the satellite keeps
   listening for your answer.
+- Position of the person speaking (option, off by default): "turn on the light"
+  acts in your room, the room of the satellite or of the Wi-Fi access point of
+  your phone. Only the room is sent to Anthropic.
 - Read configuration files (option, off by default): Claude can read your YAML
   files to diagnose a problem. Read only, closed list, `secrets.yaml` never read,
   values that look secret masked.
