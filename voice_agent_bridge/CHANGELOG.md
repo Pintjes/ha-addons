@@ -4,6 +4,21 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.5.4] - 2026-12-06
+
+### Changed
+
+- **Claude finds out by itself instead of asking.** Three general rules, so
+  that you do not have to write an instruction for each case:
+  - it reads the current state before acting, and says so when it is already
+    as asked, without changing anything;
+  - it looks in Home Assistant before asking (the entities of the room, their
+    attributes, the automations that use them), and asks only when Home
+    Assistant cannot answer;
+  - the instructions and saved facts describe the general case: when a rule
+    does not fit a room, Claude uses what exists in that room, acts and says it.
+    Safety rules (locks, doors, garage, alarm, vehicle) stay strict.
+
 ## [1.5.3] - 2026-12-06
 
 ### Fixed

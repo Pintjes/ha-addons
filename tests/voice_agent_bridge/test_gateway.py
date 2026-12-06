@@ -331,6 +331,21 @@ class Helpers(unittest.TestCase):
         self.assertIn("two sentences at most", prompts.TEXT["en"]["system"])
         self.assertIn("deux phrases au plus", prompts.TEXT["fr"]["system"])
 
+    def test_finds_out_before_asking(self):
+        """1.5.4: state first, Home Assistant before a question, instructions = general case."""
+        import prompts
+        en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
+        for phrase in ("read the current state", "change nothing", "Look in Home Assistant before asking",
+                       "describe the general case", "Safety rules (locks, doors, garage, alarm, vehicle) stay strict"):
+            self.assertIn(phrase, en)
+        for phrase in ("regarde l'état actuel", "sans rien changer", "Cherche dans Home Assistant avant de demander",
+                       "décrivent le cas général",
+                       "règles de sécurité (serrures, portes, garage, alarme, véhicule) restent strictes"):
+            self.assertIn(phrase, fr)
+        # the explicit "yes" before unlocking stays
+        self.assertIn('explicit confirmation', en)
+        self.assertIn("confirmation explicite", fr)
+
 
 class LocalServer:
     """The gateway HTTP server on a free local port."""
