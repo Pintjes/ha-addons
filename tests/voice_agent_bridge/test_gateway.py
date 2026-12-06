@@ -326,6 +326,11 @@ class Helpers(unittest.TestCase):
         self.assertIn("end your answer with it", prompts.TEXT["en"]["system"])
         self.assertIn("termine ta réponse par elle", prompts.TEXT["fr"]["system"])
 
+    def test_answers_are_short_everywhere(self):
+        import prompts
+        self.assertIn("two sentences at most", prompts.TEXT["en"]["system"])
+        self.assertIn("deux phrases au plus", prompts.TEXT["fr"]["system"])
+
 
 class LocalServer:
     """The gateway HTTP server on a free local port."""

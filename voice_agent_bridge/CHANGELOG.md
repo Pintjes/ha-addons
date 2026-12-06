@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   question mark. Claude could ask a question and then add a sentence, and the
   satellite stopped listening. Claude is now told to ask one question and to
   end its answer with it.
+- **Shorter answers.** Claude now answers in two sentences at most, the
+  essentials first, also in the panel. For a report or a list it gives the
+  overall picture and asks whether you want the details.
 - Documentation: Extended OpenAI Conversation 2.0.3 (not 3.x). It asks for the
   whole answer at once, so the satellite starts speaking when Claude has
   finished, not before: the README and the documentation no longer say
