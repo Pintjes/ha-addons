@@ -4,6 +4,16 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] - 2026-12-06
+
+### Changed
+
+- **New icon and logo**: you talk to your home, and your home answers. The
+  same icon is shown in the panel.
+- **New description**: talk with your home your way, powered by Claude, by
+  voice on your Assist satellites or by typing or speaking in the panel or in
+  Assist. No change to how the app works.
+
 ## [1.5.0] - 2026-12-05
 
 ### Added
