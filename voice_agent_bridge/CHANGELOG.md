@@ -4,6 +4,31 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-06
+
+### Added
+
+- **House preferences**: how Domaestro behaves, for the whole house ("from now
+  on, don't comment after an action"). Claude saves one when you ask for it, or
+  when you answer yes to "Do you want me to remember it?" after you corrected how
+  it behaves. One preference per subject: a new one replaces the older one.
+  - Never about safety: a preference that speaks of locks, doors, gates, the
+    garage, the alarm, vehicles, the read-only mode or the budget is refused,
+    and the explicit "yes" before unlocking, opening or disarming always stays.
+  - Your house instructions win: when a preference contradicts them, Claude
+    follows the instructions and says so in one sentence.
+  - Sent with every request after the house instructions, then a fixed safety
+    sentence, then the saved facts. At most 30 preferences of 300 characters.
+  - New **Preferences** tab in the 🧠 Memory window: add, edit, forget. Facts
+    can now be edited there too.
+  - Follows the existing **Memory** option; no new option. Domaestro speaks
+    first cannot save one.
+
+### Changed
+
+- Memory: **Forget everything** in the Facts tab deletes the facts only, not the
+  preferences. Facts saved before 1.7.0 stay facts.
+
 ## [1.6.0] - 2026-12-06
 
 ### Added

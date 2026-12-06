@@ -48,6 +48,9 @@ time, cost and tokens of each request.
 - Memory: say *"remember that…"* and Claude keeps the fact for later conversations;
   ask *"what did we talk about yesterday?"* and it searches the history. Every saved
   fact is shown, and can be forgotten, in the panel.
+- House preferences: say *"from now on, don't comment after an action"* and
+  Domaestro behaves that way for the whole house. Never about safety; your house
+  instructions win. Edit them in the panel.
 - Domaestro speaks first (off by default): your automations can make Claude speak
   on a satellite when something happens, with quiet hours and a limit per hour.
 - Follow-up questions: when Claude asks you something, the satellite keeps

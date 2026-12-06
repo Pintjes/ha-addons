@@ -15,7 +15,7 @@ answers and runs your home with the Home Assistant tools.
 - [Installation](#installation)
 - [Connect it to Assist](#connect-it-to-assist)
 - [Instructions](#instructions)
-- [Memory](#memory)
+- [Memory](#memory) and [house preferences](#house-preferences)
 - [Domaestro speaks first](#domaestro-speaks-first)
 - [Configuration files](#configuration-files)
 - [Position of the person speaking](#position-of-the-person-speaking)
@@ -161,8 +161,33 @@ at most 200 facts of 500 characters each.
 
 The facts stay in the app's data folder (`memory.jsonl`), included in the app's
 backups. The app log only says that a fact was added or deleted, never its text.
-With **Memory** off, Claude no longer reads or saves facts, but nothing is
-deleted: turn it on again and they come back.
+With **Memory** off, Claude no longer reads or saves facts or preferences, but
+nothing is deleted: turn it on again and they come back.
+
+### House preferences
+
+A preference says how Domaestro behaves, for the whole house: *"From now on,
+don't comment after an action"*, *"say temperatures without decimals"*. A fact is
+information about the home; a preference is a rule of behaviour.
+
+- Ask for it and Claude saves it, then confirms in one sentence.
+- When you correct how it behaves, Claude may end its answer with *"Do you want
+  me to remember it?"*. It saves the preference only if you answer yes, and asks
+  at most once per subject in a conversation.
+- A new preference on the same subject as an older one replaces it, so there is
+  one preference per subject.
+- Preferences never touch safety. One that speaks of locks, doors, gates, the
+  garage, the alarm, vehicles, the read-only mode or the budget is refused. The
+  explicit "yes" before unlocking, opening or disarming always stays.
+- Your house instructions win. When a preference contradicts them, Claude follows
+  the instructions and says so in one sentence.
+- Claude reads them with every request, after the house instructions and before
+  the saved facts. At most 30 preferences of 300 characters each.
+- The **Preferences** tab of the **🧠 Memory** window lists them. You can add,
+  edit, forget one, or forget them all. A change made there applies from the next
+  request; a preference saved by voice applies at once.
+- They are kept in `memory.jsonl` with the facts and follow the **Memory** option.
+  When Domaestro speaks first, it cannot save a preference.
 
 ## Domaestro speaks first
 
@@ -372,7 +397,7 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 | Home Assistant tool modules | `all` | Limit the ha-mcp modules (advanced). |
 | Instructions file | | Path in the Home Assistant config folder (File editor). |
 | Logbook | on | Write each exchange in the Home Assistant logbook. |
-| Memory | on | Claude remembers what you ask it to remember and can search earlier conversations (see [Memory](#memory)). |
+| Memory | on | Claude remembers the facts and the house preferences you ask it to keep, and can search earlier conversations (see [Memory](#memory)). |
 | Read configuration files | off | Claude can read a closed list of YAML files, read only, secrets masked (see [Configuration files](#configuration-files)). |
 | Domaestro speaks first | off | Automations can make Claude speak on a satellite (see [Domaestro speaks first](#domaestro-speaks-first)). |
 | Domaestro speaks first – quiet hours | `22:00-07:00` | No spontaneous speech in this range (empty = none). |

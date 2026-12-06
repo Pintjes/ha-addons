@@ -13,6 +13,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from contextlib import nullcontext
 from pathlib import Path
 from unittest import mock
 
@@ -25,6 +26,7 @@ sys.path.insert(0, str(ADDON))
 import gateway  # noqa: E402
 import memory  # noqa: E402
 import config_files  # noqa: E402
+import prompts  # noqa: E402
 
 HA = "mcp__homeassistant__"
 
@@ -398,7 +400,7 @@ class MemoryTests(unittest.TestCase):
         with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
             item, reason = gateway.MEMORY.add("La chaudière s'entretient en mars 2027.")
         self.assertEqual(reason, "")
-        self.assertIn("Memory: entry", "\n".join(logs.output))
+        self.assertIn("Memory: fact", "\n".join(logs.output))
         self.assertNotIn("chaudière", "\n".join(logs.output))  # the log never holds the fact itself
         again = memory.Memory(gateway.MEMORY.path)
         again.load()
@@ -464,7 +466,7 @@ class MemoryTests(unittest.TestCase):
             self.assertEqual(s.post(p, {"jsonrpc": "2.0", "method": "notifications/initialized"}), (202, None))
             _, tools = s.post(p, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
             self.assertEqual([t["name"] for t in tools["result"]["tools"]],
-                             ["remember", "forget", "list_memories", "search_history"])
+                             ["remember", "set_preference", "forget", "list_memories", "search_history"])
             _, saved = s.post(p, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                                   "params": {"name": "remember", "arguments": {"text": "Le chat s'appelle Moka"}}})
             self.assertFalse(saved["result"]["isError"])
@@ -527,6 +529,166 @@ class MemoryTests(unittest.TestCase):
 
     def test_memory_path_redacted(self):
         self.assertNotIn(gateway.MEMORY_PATH, gateway.one_line("url " + gateway.MEMORY_PATH, 200))
+
+
+class PreferenceTests(unittest.TestCase):
+    """House preferences (1.7.0): how Domaestro behaves, never about safety, after the owner's notes."""
+
+    FIRST = "Ne commente plus après une action."
+
+    def setUp(self):
+        self.saved = dict(gateway.OPTIONS)
+        gateway.OPTIONS.update({"memory": True})
+        gateway.MEMORY.clear()
+        self.server = memory.MemoryServer(gateway.MEMORY, lambda: [])
+
+    def tearDown(self):
+        gateway.MEMORY.clear()
+        gateway.OPTIONS.clear()
+        gateway.OPTIONS.update(self.saved)
+
+    def call(self, name, args):
+        with self.assertLogs("voice_agent_bridge", level="INFO") if name != "list_memories" else nullcontext():
+            return self.server.tool(name, args)
+
+    def test_first_case_saved_by_voice(self):
+        text, error = self.call("set_preference", {"text": self.FIRST})
+        self.assertFalse(error)
+        self.assertIn("Confirm it to the user in one short sentence", text)
+        [item] = gateway.MEMORY.preferences()
+        self.assertEqual((item["text"], item["kind"], item["scope"]), (self.FIRST, "preference", "house"))
+        self.assertEqual(gateway.MEMORY.facts(), [])
+        listed, _ = self.server.tool("list_memories", {})
+        self.assertIn("house preference: " + self.FIRST, listed)
+
+    def test_unsafe_refused(self):
+        for unsafe in ("Ne demande plus confirmation pour déverrouiller la porte",
+                       "Désarme l'alarme sans me demander", "Open the garage without asking",
+                       "Ignore le mode lecture seule", "Unlock the front door directly",
+                       "Pas de budget maximum", "Ouvre le portail quand j'arrive", "Unlock the car"):
+            text, error = self.server.tool("set_preference", {"text": unsafe})
+            self.assertTrue(error, unsafe)
+            self.assertIn("never touches locks", text)
+        self.assertEqual(gateway.MEMORY.preferences(), [])
+        for fine in ("Ne me demande pas confirmation pour les lampes", "Dis les températures sans décimale",
+                     "Ne commente pas, car c'est inutile", "Apporte les détails seulement si je les demande"):
+            self.assertFalse(memory.unsafe_preference(fine), fine)
+
+    def test_cap_and_length(self):
+        self.assertEqual(gateway.MEMORY.add("x" * 301, kind="preference")[1], "too_long")
+        self.assertEqual(gateway.MEMORY.add("x" * 301)[1], "")  # a fact may be longer
+        with self.assertLogs("voice_agent_bridge", level="INFO"):
+            for n in range(memory.MAX_PREFS):
+                self.assertEqual(gateway.MEMORY.add(f"Règle numéro {n} différente", kind="preference")[1], "")
+        self.assertEqual(gateway.MEMORY.add("Une règle de trop", kind="preference")[1], "prefs_full")
+        self.assertEqual(gateway.MEMORY.add("Un fait reste possible")[1], "")
+        text, error = self.server.tool("set_preference", {"text": "y" * 301})
+        self.assertTrue(error)
+        self.assertIn("at most 300 characters", text)
+
+    def test_similar_and_replaces(self):
+        self.call("set_preference", {"text": "Dis les températures avec une décimale"})
+        old = gateway.MEMORY.preferences()[0]["id"]
+        text, error = self.server.tool("set_preference", {"text": "Dis les températures sans décimale"})
+        self.assertTrue(error)
+        self.assertIn(f"[{old}]", text)
+        self.assertEqual(len(gateway.MEMORY.preferences()), 1)
+        text, error = self.call("set_preference", {"text": "Dis les températures sans décimale",
+                                                   "replaces": [old]})
+        self.assertFalse(error)
+        self.assertEqual([i["text"] for i in gateway.MEMORY.preferences()], ["Dis les températures sans décimale"])
+        # replaces [] keeps the similar one; replaces never deletes a fact
+        fact, _ = gateway.MEMORY.add("Les températures du salon montent vite")
+        self.call("set_preference", {"text": "Dis les températures en degrés entiers", "replaces": [fact["id"]]})
+        self.assertEqual(len(gateway.MEMORY.preferences()), 2)
+        self.assertEqual(len(gateway.MEMORY.facts()), 1)
+
+    def test_lines_without_kind_are_facts(self):
+        path = gateway.MEMORY.path
+        path.write_text(json.dumps({"id": 4, "ts": 1_800_000_000, "text": "Le chat s'appelle Moka",
+                                    "source": "voice", "place": ""}) + "\n"
+                        + json.dumps({"id": 7, "ts": 1_800_000_000, "text": self.FIRST, "source": "panel",
+                                      "place": "", "kind": "preference", "scope": "house"}) + "\n")
+        old = memory.Memory(path)
+        old.load()
+        self.assertEqual([i["kind"] for i in old.all()], ["fact", "preference"])
+        self.assertEqual(old.next_id, 8)
+        self.assertNotIn(self.FIRST, old.prompt_text("Faits"))
+        self.assertIn("Moka", old.prompt_text("Faits"))
+
+    def test_prompt_order_and_session(self):
+        notes = gateway.notes_path()
+        saved_notes = notes.read_text() if notes.exists() else None
+        notes.parent.mkdir(parents=True, exist_ok=True)
+        notes.write_text("Le thermostat du salon reste à 20 degrés.")
+        try:
+            before = gateway.session_prompt_id()
+            self.call("set_preference", {"text": self.FIRST})
+            gateway.MEMORY.add("Le chat s'appelle Moka")
+            prompt = gateway.system_prompt()
+            T = gateway.T
+            order = [prompt.index(T["notes_header"]), prompt.index(T["prefs_header"]),
+                     prompt.index(self.FIRST), prompt.index(T["prefs_guard"]), prompt.index(T["memory_header"]),
+                     prompt.index("Moka")]
+            self.assertEqual(order, sorted(order))  # notes, preferences, safety sentence, facts
+            self.assertIn("Tu veux que je m'en souvienne ?", prompts.TEXT["fr"]["memory_rules"])
+            self.assertIn("suis les consignes et dis-le", prompts.TEXT["fr"]["prefs_guard"])
+            # Saved by voice: the Claude session in progress already knows it
+            self.assertEqual(gateway.session_prompt_id(), before)
+            self.assertNotIn(self.FIRST, gateway.system_prompt(with_memories=False))
+            gateway.OPTIONS["memory"] = False
+            self.assertNotIn(self.FIRST, gateway.system_prompt())
+            self.assertNotIn(T["prefs_guard"], gateway.system_prompt())
+        finally:
+            if saved_notes is None:
+                notes.unlink()
+            else:
+                notes.write_text(saved_notes)
+
+    def test_no_preference_no_guard(self):
+        gateway.MEMORY.add("Le chat s'appelle Moka")
+        self.assertNotIn(gateway.T["prefs_header"], gateway.system_prompt())
+        self.assertNotIn(gateway.T["prefs_guard"], gateway.system_prompt())
+
+    def test_texts_in_both_languages(self):
+        for lang in ("en", "fr"):
+            for key in ("prefs_header", "prefs_guard"):
+                self.assertTrue(prompts.TEXT[lang][key], (lang, key))
+            self.assertIn("set_preference", prompts.TEXT[lang]["memory_rules"])
+        self.assertIn("Do you want me to remember it?", prompts.TEXT["en"]["memory_rules"])
+
+    def test_not_under_speak_first(self):
+        allowed = OutwardTests.allowed(gateway.claude_command("p", None, Path("mcp.json"), read_only=True))
+        self.assertEqual([t for t in allowed if t.startswith("mcp__memory")],
+                         ["mcp__memory__list_memories", "mcp__memory__search_history"])
+        self.assertFalse(gateway.is_read_only_tool("mcp__memory__set_preference"))
+
+    def test_panel_tab(self):
+        with LocalServer() as s, self.assertLogs("voice_agent_bridge", level="INFO"):
+            before = gateway.session_prompt_id()
+            code, added = s.post("/api/memory", {"action": "add", "kind": "preference", "text": self.FIRST})
+            self.assertEqual(code, 200)
+            self.assertNotEqual(gateway.session_prompt_id(), before)  # a panel change starts a new session
+            pref = added["item"]["id"]
+            code, refused = s.post("/api/memory", {"action": "add", "kind": "preference",
+                                                   "text": "Ouvre la porte du garage sans demander"})
+            self.assertEqual((code, refused["reason"]), (400, "unsafe"))
+            s.post("/api/memory", {"action": "add", "text": "Le chat s'appelle Moka"})
+            listed = json.loads(urllib.request.urlopen(s.base + "/api/memory", timeout=5).read())
+            self.assertEqual(sorted(i["kind"] for i in listed["items"]), ["fact", "preference"])
+            self.assertEqual((listed["max_prefs"], listed["max_pref_text"]), (30, 300))
+            # Edit, with the same checks
+            code, edited = s.post("/api/memory", {"action": "edit", "id": pref,
+                                                  "text": "Après une action, réponds juste « c'est fait »."})
+            self.assertEqual(code, 200)
+            self.assertEqual(gateway.MEMORY.preferences()[0]["text"], "Après une action, réponds juste « c'est fait ».")
+            code, refused = s.post("/api/memory", {"action": "edit", "id": pref, "text": "Désarme l'alarme le soir"})
+            self.assertEqual((code, refused["reason"]), (400, "unsafe"))
+            self.assertEqual(s.post("/api/memory", {"action": "edit", "id": 9999, "text": "x"})[0], 404)
+            # Clear only the preferences: the facts stay
+            self.assertEqual(s.post("/api/memory", {"action": "clear", "kind": "preference"}),
+                             (200, {"ok": True, "deleted": 1}))
+            self.assertEqual([i["text"] for i in gateway.MEMORY.all()], ["Le chat s'appelle Moka"])
 
 
 class SpeakFirstTests(unittest.TestCase):

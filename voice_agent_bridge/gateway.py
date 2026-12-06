@@ -371,10 +371,23 @@ def system_prompt(with_memories: bool = True) -> str:
     if notes:
         parts.append(T["notes_header"] + "\n\n" + notes)
     if with_memories and memory_enabled():
-        saved = MEMORY.prompt_text(T["memory_header"])
-        if saved:
-            parts.append(saved)
+        # Preferences after the owner's notes (the notes win), then the fixed safety sentence,
+        # then the facts. Like the facts, they stay out of the session identity: a preference
+        # saved by voice is already known to the Claude session that saved it.
+        for saved in (MEMORY.preferences_text(T["prefs_header"], T["prefs_guard"]),
+                      MEMORY.prompt_text(T["memory_header"])):
+            if saved:
+                parts.append(saved)
     return "\n\n".join(parts)
+
+
+PANEL_REVISION = [0]  # bumped when the panel changes a preference: the next request starts a new session
+
+
+def session_prompt_id() -> str:
+    """Identity of the system prompt for resuming a Claude session."""
+    return hashlib.sha256((system_prompt(with_memories=False)
+                           + f"\n{PANEL_REVISION[0]}").encode()).hexdigest()
 
 
 def _clip(text: str, size: int = 200) -> str:
@@ -1117,7 +1130,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/memory":
             if self._ingress_only():
                 self._json(200, {"enabled": memory_enabled(), "items": MEMORY.all(),
-                                 "max_items": memory.MAX_ITEMS, "max_text": memory.MAX_TEXT})
+                                 "max_items": memory.MAX_ITEMS, "max_text": memory.MAX_TEXT,
+                                 "max_prefs": memory.MAX_PREFS, "max_pref_text": memory.MAX_PREF_TEXT})
             return
         if path == MEMORY_PATH:
             # The memory MCP server answers POST only (no server-sent event stream)
@@ -1221,23 +1235,35 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, answer)
 
     def _memory_panel(self):
-        """Panel: add, delete one or delete every saved fact."""
+        """Panel: add, change, delete one, or delete every saved fact or preference."""
         if not self._ingress_only():
             return
         body = self._body()
         if body is None:
             return
-        action = body.get("action") if isinstance(body, dict) else None
+        if not isinstance(body, dict):
+            body = {}
+        action = body.get("action")
+        kind = memory.PREFERENCE if body.get("kind") == memory.PREFERENCE else memory.FACT
+        prefs_before = [(i["id"], i["text"]) for i in MEMORY.preferences()]
         if action == "add":
-            item, reason = MEMORY.add(str(body.get("text") or ""), "panel")
+            item, reason = MEMORY.add(str(body.get("text") or ""), "panel", kind=kind)
             self._json(200 if item else 400, {"ok": bool(item), "item": item, "reason": reason})
+        elif action == "edit":
+            item, reason = MEMORY.update(body.get("id"), str(body.get("text") or ""))
+            self._json(200 if item else (404 if reason == "not_found" else 400),
+                       {"ok": bool(item), "item": item, "reason": reason})
         elif action == "delete":
             gone = MEMORY.forget([body.get("id")])
             self._json(200 if gone else 404, {"ok": bool(gone)})
         elif action == "clear":
-            self._json(200, {"ok": True, "deleted": MEMORY.clear()})
+            self._json(200, {"ok": True, "deleted": MEMORY.clear(kind)})
         else:
             self._json(400, {"error": "Unknown action"})
+            return
+        if [(i["id"], i["text"]) for i in MEMORY.preferences()] != prefs_before:
+            # A preference changed in the panel: the Claude sessions in progress do not know it
+            PANEL_REVISION[0] += 1
 
     def do_POST(self):
         path = self.path.split("?")[0].rstrip("/")
@@ -1332,7 +1358,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_text(body, text)
             return
         history = turns[:-1]
-        prompt_id = hashlib.sha256(system_prompt(with_memories=False).encode()).hexdigest()
+        prompt_id = session_prompt_id()
         resume = SESSIONS.get(history, prompt_id) if history else None
         log.info("Request: %s%s", turns[-1][1][:120], " (continued)" if resume else "")
         try:
@@ -1423,7 +1449,8 @@ def main():
     SPEAK_LIMIT.restore(HISTORY.since(0, 100_000), time.time())
     MEMORY.load()
     if memory_enabled():
-        log.info("Memory: on, %d saved fact(s)", len(MEMORY.all()))
+        log.info("Memory: on, %d saved fact(s), %d house preference(s)",
+                 len(MEMORY.facts()), len(MEMORY.preferences()))
     else:
         log.info("Memory: off (saved facts are kept but not used)")
     log.info("Speaks first: %s", "on" if spontaneous_enabled() else "off")
