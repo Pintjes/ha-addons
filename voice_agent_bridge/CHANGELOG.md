@@ -4,6 +4,20 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.5.3] - 2026-12-06
+
+### Fixed
+
+- **The satellite keeps listening after a question.** Extended OpenAI
+  Conversation keeps the microphone open only when the answer ends with a
+  question mark. Claude could ask a question and then add a sentence, and the
+  satellite stopped listening. Claude is now told to ask one question and to
+  end its answer with it.
+- Documentation: Extended OpenAI Conversation 2.0.3 (not 3.x). It asks for the
+  whole answer at once, so the satellite starts speaking when Claude has
+  finished, not before: the README and the documentation no longer say
+  otherwise.
+
 ## [1.5.2] - 2026-12-06
 
 ### Fixed

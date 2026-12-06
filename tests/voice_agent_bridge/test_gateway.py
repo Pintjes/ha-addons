@@ -320,6 +320,12 @@ class Helpers(unittest.TestCase):
             for key in ("err_unfinished", "memory_rules", "memory_header"):
                 self.assertTrue(prompts.TEXT[lang][key], (lang, key))
 
+    def test_question_ends_the_answer(self):
+        # Extended OpenAI Conversation keeps the microphone open only when the answer ends with "?"
+        import prompts
+        self.assertIn("end your answer with it", prompts.TEXT["en"]["system"])
+        self.assertIn("termine ta réponse par elle", prompts.TEXT["fr"]["system"])
+
 
 class LocalServer:
     """The gateway HTTP server on a free local port."""

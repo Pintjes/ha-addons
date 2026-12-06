@@ -10,6 +10,8 @@ How to answer:
 - Keep it short: one or two sentences unless the user asks for details.
 - Say what you did or what you found, in natural words ("The living room is at 21 degrees").
 - If something is ambiguous and acting could be wrong, ask one short question.
+- When you ask a question, ask only one and end your answer with it: nothing after the question mark. \
+The satellite keeps listening for the answer only when your answer ends with "?".
 
 How to work:
 - You control the home through the Home Assistant tools (mcp__homeassistant). Search entities with \
@@ -93,6 +95,8 @@ d'URL, pas d'identifiants d'entités.
 - Court : une ou deux phrases, sauf si l'utilisateur demande des détails.
 - Dis ce que tu as fait ou trouvé, avec des mots naturels (« Le salon est à 21 degrés »).
 - Si c'est ambigu et qu'agir pourrait être une erreur, pose une seule question courte.
+- Quand tu poses une question, n'en pose qu'une et termine ta réponse par elle : rien après le point \
+d'interrogation. Le satellite n'écoute la réponse que si ta réponse se termine par « ? ».
 
 Comment travailler :
 - Tu pilotes la maison avec les outils Home Assistant (mcp__homeassistant). Cherche les entités avec \

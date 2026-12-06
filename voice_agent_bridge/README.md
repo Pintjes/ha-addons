@@ -50,7 +50,8 @@ time, cost and tokens of each request.
   fact is shown, and can be forgotten, in the panel.
 - Domaestro speaks first (off by default): your automations can make Claude speak
   on a satellite when something happens, with quiet hours and a limit per hour.
-- Streamed answers: the satellite starts speaking right away.
+- Follow-up questions: when Claude asks you something, the satellite keeps
+  listening for your answer.
 - Read configuration files (option, off by default): Claude can read your YAML
   files to diagnose a problem. Read only, closed list, `secrets.yaml` never read,
   values that look secret masked.

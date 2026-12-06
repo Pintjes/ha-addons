@@ -39,7 +39,7 @@ answers and runs your home with the Home Assistant tools.
                                                       ▼
                                           ha-mcp ──▶ Home Assistant (states, history,
                                                       services, automations…)
- Satellite ◀── text-to-speech ◀── streamed answer ◀──┘
+ Satellite ◀── text-to-speech ◀────── answer ◀───────┘
 ```
 
 The app runs the official Claude Code CLI in non-interactive mode. Claude
@@ -47,15 +47,21 @@ reaches your home through [ha-mcp](https://github.com/homeassistant-ai/ha-mcp),
 started inside the app with the app's own Home Assistant access: you do
 not create a long-lived access token.
 
-The answer is streamed, so the satellite starts speaking before Claude has
+The app can stream its answer, but Extended OpenAI Conversation 2.0.3 asks for
+the whole answer at once: the satellite starts speaking when Claude has
 finished. A follow-up question in the same conversation continues the same
 Claude session.
+
+When Claude asks you a question, the satellite keeps listening for your answer:
+Extended OpenAI Conversation asks Home Assistant to keep the microphone open
+when the answer ends with a question mark, and Claude is told to end with its
+question.
 
 ## What you need
 
 - Home Assistant OS or Supervised (apps).
 - [Extended OpenAI Conversation](https://github.com/jekalmin/extended_openai_conversation)
-  3.x (HACS). It is the bridge between Assist and this app.
+  2.0.3 (HACS). It is the bridge between Assist and this app.
 - An **Anthropic API key** from the Claude Console (pay per use). This is the
   recommended way.
 
