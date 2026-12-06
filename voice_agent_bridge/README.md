@@ -39,18 +39,19 @@ intents first and do not reach Claude.
 **3. Everything in one panel.**
 A **Claude** panel in the sidebar shows every conversation, whatever the source
 (a satellite and its room, the panel, Assist in the app), Claude on the left, you
-on the right. Type or tap the microphone to talk from there, and edit the
-**instructions** that tell Claude your rooms, words and rules. The log shows the
+on the right. Type or tap the microphone to talk from there. The **Memory** window
+gathers, in order of weight, the **general instructions** that tell Claude your
+rooms, words and rules, its **behaviour** and its **memories**. The log shows the
 time, cost and tokens of each request.
 
 ## Also
 
 - Memory: say *"remember that…"* and Claude keeps the fact for later conversations;
-  ask *"what did we talk about yesterday?"* and it searches the history. Every saved
-  fact is shown, and can be forgotten, in the panel.
-- House preferences: say *"from now on, don't comment after an action"* and
-  Domaestro behaves that way for the whole house. Never about safety; your house
-  instructions win. Edit them in the panel.
+  ask *"what did we talk about yesterday?"* and it searches the history. Every
+  memory is shown, and can be forgotten, in the panel.
+- Behaviour: say *"from now on, don't comment after an action"* and Domaestro
+  behaves that way for the whole house. Never about safety; your general
+  instructions win. Edit it in the panel.
 - Domaestro speaks first (off by default): your automations can make Claude speak
   on a satellite when something happens, with quiet hours and a limit per hour.
 - Follow-up questions: when Claude asks you something, the satellite keeps

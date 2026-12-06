@@ -650,6 +650,25 @@ class PreferenceTests(unittest.TestCase):
             self.assertIn("set_preference", prompts.TEXT[lang]["memory_rules"])
         self.assertIn("Do you want me to remember it?", prompts.TEXT["en"]["memory_rules"])
 
+    def test_memory_window_tabs(self):
+        html = (Path(gateway.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('id="notesbtn"', html)  # the old Instructions button is gone
+        tabs = [html.index(f'id="{t}"') for t in ("memtabnotes", "memtabprefs", "memtabfacts")]
+        self.assertEqual(tabs, sorted(tabs))  # general instructions, behaviour, memories
+        for info in ("infonotes", "infoprefs", "infofacts"):
+            self.assertIn(f'<button class="info" id="{info}"', html)  # a button: click and touch
+        for text in ("General instructions", "Behaviour", "Memories", "Consignes générales", "Comportement",
+                     "Souvenirs", "Written by the owner. Always followed",
+                     "Écrites par le propriétaire. Toujours suivies",
+                     "Never about safety.", "Jamais sur la sécurité.",
+                     "Information, not rules.", "Des informations, pas des règles."):
+            self.assertIn(text, html)
+        self.assertNotIn('"Faits"', html)
+        self.assertNotIn('"Préférences"', html)
+        # Claude confirms a saved preference with the panel's word.
+        self.assertIn("Noted for my behaviour", prompts.TEXT["en"]["memory_rules"])
+        self.assertIn("Noté pour mon comportement", prompts.TEXT["fr"]["memory_rules"])
+
     def test_closing_and_fixed_safety_rule(self):
         en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
         # The yes stays for unlocking, opening and disarming; closing or locking never needs one.

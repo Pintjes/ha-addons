@@ -80,8 +80,15 @@
   .memitem .meta { color: var(--muted); font-size: 12px; }
   .memitem button { flex: none; }
   .memitem input { width: 100%; box-sizing: border-box; font: inherit; }
-  .memtabs { display: flex; gap: 6px; }
+  .memtabs { display: flex; gap: 10px; flex-wrap: wrap; }
+  .memtabs .tab { display: inline-flex; align-items: center; gap: 4px; }
   .memtabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.info { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--divider); background: transparent;
+         color: var(--muted); font: italic 600 13px Georgia, serif; cursor: pointer; padding: 0; flex: none; }
+  button.info[aria-expanded="true"] { color: var(--text); border-color: var(--accent); }
+  .infobox { background: var(--card); border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 12px;
+         font-size: 13px; color: var(--text); }
+  .infobox[hidden], .sheet textarea[hidden], .memlist[hidden], .sheet .bar[hidden], button[hidden] { display: none; }
   .sheet .bar { max-width: none; width: 100%; }
 </style>
 </head>
@@ -90,30 +97,27 @@
   <img src="icon.png" alt="">
   <div><h1>Domaestro</h1><div class="sub" id="sub"></div></div>
   <div class="grow"></div>
-  <button class="flat" id="notesbtn"><span class="ico">✏️</span><span class="lbl" id="noteslbl"></span></button>
   <button class="flat" id="membtn"><span class="ico">🧠</span><span class="lbl" id="memlbl"></span></button>
   <select id="pipeline" title=""></select>
   <button class="flat" id="newconv"><span class="ico">＋</span><span class="lbl" id="newlbl"></span></button>
   <button class="flat" id="clearbtn"><span class="ico">🗑</span><span class="lbl" id="clearlbl"></span></button>
 </header>
 <div id="feed"><div class="wrap" id="list"></div></div>
-<div id="notes" class="overlay" hidden>
-  <div class="sheet">
-    <div class="sheethead"><div><b id="notestitle"></b><div class="sub" id="notespath"></div></div>
-      <div class="grow"></div>
-      <button class="flat" id="notescancel"></button><button class="flat primary" id="notessave"></button></div>
-    <textarea id="notestext" spellcheck="true"></textarea>
-    <div class="hint" id="noteshint"></div>
-  </div>
-</div>
 <div id="mem" class="overlay" hidden>
   <div class="sheet">
     <div class="sheethead"><div><b id="memtitle"></b><div class="sub" id="memsub"></div></div>
       <div class="grow"></div>
+      <button class="flat" id="notescancel"></button><button class="flat primary" id="notessave"></button>
       <button class="flat" id="memclear"></button><button class="flat" id="memclose"></button></div>
-    <div class="memtabs"><button class="flat on" id="memtabfacts"></button><button class="flat" id="memtabprefs"></button></div>
-    <div class="memlist" id="memlist"></div>
-    <div class="bar"><input id="meminput" autocomplete="off"><button class="flat primary" id="memadd"></button></div>
+    <div class="memtabs">
+      <span class="tab"><button class="flat on" id="memtabnotes"></button><button class="info" id="infonotes" aria-expanded="false">i</button></span>
+      <span class="tab"><button class="flat" id="memtabprefs"></button><button class="info" id="infoprefs" aria-expanded="false">i</button></span>
+      <span class="tab"><button class="flat" id="memtabfacts"></button><button class="info" id="infofacts" aria-expanded="false">i</button></span>
+    </div>
+    <div class="infobox" id="meminfo" role="note" hidden></div>
+    <textarea id="notestext" spellcheck="true"></textarea>
+    <div class="memlist" id="memlist" hidden></div>
+    <div class="bar" id="membar" hidden><input id="meminput" autocomplete="off"><button class="flat primary" id="memadd"></button></div>
     <div class="hint" id="memhint"></div>
   </div>
 </div>
@@ -127,7 +131,7 @@
 </footer>
 <script>
 const T = {
-  en: { notes: "Instructions", save: "Save", cancel: "Cancel", saved: "Saved: Claude uses it from the next request.", unsaved: "Unsaved changes: close anyway?",
+  en: { notes: "General instructions", save: "Save", cancel: "Cancel", saved: "Saved: Claude uses it from the next request.", unsaved: "Unsaved changes: close anyway?",
         sub: "Conversation history", placeholder: "Type a request", send: "Send", mic: "Talk",
         newconv: "New conversation", empty: "No conversation yet. Say the wake word to a satellite or type below.",
         local: "Home Assistant", assist: "Assist", thinking: "Claude is thinking", listening: "Listening…",
@@ -138,20 +142,23 @@ const T = {
         appmic: "Microphone of the Home Assistant app: the exchange will appear here.",
         clear: "Clear", clearask: "Delete every conversation from this page (all channels) and start a new conversation?",
         cleared: "Conversations cleared: the next request starts from scratch.",
-        hal: "Domaestro speaks first", memory: "Memory", memsub: "What Claude remembers between conversations. Say \"remember that…\" or add a fact below.",
-        memoff: "Memory is off in the app configuration: these facts are kept but not used.",
-        memempty: "Nothing remembered yet.", memadd: "Add", memplaceholder: "A fact to remember",
-        memdel: "Forget", memclear: "Forget everything", memclose: "Close",
-        memclearask: "Delete every remembered fact? This cannot be undone.", memdelask: "Forget this fact?",
+        hal: "Domaestro speaks first", memory: "Memory", memsub: "What Domaestro follows, how it behaves and what it remembers, in that order.",
+        memoff: "Memory is off in the app configuration: this tab is kept but not used.",
+        memempty: "Nothing remembered yet.", memadd: "Add", memplaceholder: "Something to remember, for example: the boiler service is in March",
+        memdel: "Forget", memclear: "Forget all memories", memclose: "Close",
+        memclearask: "Delete every memory? This cannot be undone.", memdelask: "Forget this memory?",
         memreason: { secret: "Refused: it looks like a code or a password.", full: "The memory is full: forget something first.",
-                     too_long: "Too long: keep it short.", duplicate: "Already remembered.", empty: "",
-                     unsafe: "Refused: a preference never touches locks, doors, gates, garage, alarm, vehicles, read-only mode or budget.",
-                     prefs_full: "30 preferences already: forget one first.", not_found: "It no longer exists." },
-        memfacts: "Facts", memprefs: "Preferences", memedit: "Edit", memsave: "Save", memcancel: "Cancel",
-        prefsub: "How Domaestro behaves, for the whole house. Say \"from now on…\" or add a preference below. The house instructions win; safety rules never change.",
-        prefempty: "No preference yet.", prefplaceholder: "A preference, for example: don't comment after an action",
-        prefclear: "Forget all preferences", prefclearask: "Delete every preference? This cannot be undone.", prefdelask: "Forget this preference?" },
-  fr: { notes: "Consignes", save: "Enregistrer", cancel: "Annuler", saved: "Enregistré : Claude l'utilise dès la prochaine demande.", unsaved: "Modifications non enregistrées : fermer quand même ?",
+                     too_long: "Too long: keep it short.", duplicate: "Already saved.", empty: "",
+                     unsafe: "Refused: behaviour never touches locks, doors, gates, garage, alarm, vehicles, read-only mode or budget.",
+                     prefs_full: "30 behaviour rules already: forget one first.", not_found: "It no longer exists." },
+        memfacts: "Memories", memprefs: "Behaviour", memedit: "Edit", memsave: "Save", memcancel: "Cancel",
+        prefempty: "Nothing taught yet. Say \"from now on…\" or add a rule below.", prefplaceholder: "A behaviour, for example: don't comment after an action",
+        prefclear: "Forget all behaviour", prefclearask: "Delete every behaviour rule? This cannot be undone.", prefdelask: "Forget this behaviour rule?",
+        infonotes: "Written by the owner. Always followed; wins over behaviour and memories.",
+        infoprefs: "How Domaestro behaves, taught by voice or text. Never about safety.",
+        infofacts: "What Domaestro remembers about the home and its people. Information, not rules.",
+        info: "About this tab" },
+  fr: { notes: "Consignes générales", save: "Enregistrer", cancel: "Annuler", saved: "Enregistré : Claude l'utilise dès la prochaine demande.", unsaved: "Modifications non enregistrées : fermer quand même ?",
         sub: "Historique des conversations", placeholder: "Saisir une demande", send: "Envoyer", mic: "Parler",
         newconv: "Nouvelle conversation", empty: "Aucune conversation pour l'instant. Parle à un satellite ou écris ci-dessous.",
         local: "Home Assistant", assist: "Assist", thinking: "Claude réfléchit", listening: "J'écoute…",
@@ -162,19 +169,22 @@ const T = {
         appmic: "Micro de l'appli Home Assistant : l'échange apparaîtra ici.",
         clear: "Effacer", clearask: "Supprimer toutes les conversations de cette page (tous canaux) et démarrer une nouvelle conversation ?",
         cleared: "Conversations effacées : la prochaine demande repart de zéro.",
-        hal: "Domaestro parle en premier", memory: "Mémoire", memsub: "Ce que Claude retient d'une conversation à l'autre. Dis « retiens que… » ou ajoute un fait ci-dessous.",
-        memoff: "La mémoire est désactivée dans la configuration de l'app : ces faits sont gardés mais pas utilisés.",
-        memempty: "Rien n'est retenu pour l'instant.", memadd: "Ajouter", memplaceholder: "Un fait à retenir",
-        memdel: "Oublier", memclear: "Tout oublier", memclose: "Fermer",
-        memclearask: "Effacer tous les faits retenus ? C'est définitif.", memdelask: "Oublier ce fait ?",
+        hal: "Domaestro parle en premier", memory: "Mémoire", memsub: "Ce que Domaestro suit, comment il se comporte et ce qu'il a retenu, dans cet ordre.",
+        memoff: "La mémoire est désactivée dans la configuration de l'app : cet onglet est gardé mais pas utilisé.",
+        memempty: "Rien n'est retenu pour l'instant.", memadd: "Ajouter", memplaceholder: "Une chose à retenir, par exemple : l'entretien de la chaudière est en mars",
+        memdel: "Oublier", memclear: "Oublier tous les souvenirs", memclose: "Fermer",
+        memclearask: "Effacer tous les souvenirs ? C'est définitif.", memdelask: "Oublier ce souvenir ?",
         memreason: { secret: "Refusé : cela ressemble à un code ou à un mot de passe.", full: "La mémoire est pleine : oublie d'abord quelque chose.",
-                     too_long: "Trop long : fais court.", duplicate: "Déjà retenu.", empty: "",
-                     unsafe: "Refusé : une préférence ne touche jamais aux serrures, portes, portails, garage, alarme, véhicules, mode lecture seule ou budget.",
-                     prefs_full: "Déjà 30 préférences : oublie-en d'abord une.", not_found: "Cet élément n'existe plus." },
-        memfacts: "Faits", memprefs: "Préférences", memedit: "Modifier", memsave: "Enregistrer", memcancel: "Annuler",
-        prefsub: "Comment Domaestro se comporte, pour toute la maison. Dis « désormais… » ou ajoute une préférence ci-dessous. Les consignes de la maison l'emportent ; les règles de sécurité ne changent jamais.",
-        prefempty: "Aucune préférence pour l'instant.", prefplaceholder: "Une préférence, par exemple : ne commente plus après une action",
-        prefclear: "Oublier toutes les préférences", prefclearask: "Effacer toutes les préférences ? C'est définitif.", prefdelask: "Oublier cette préférence ?" },
+                     too_long: "Trop long : fais court.", duplicate: "Déjà enregistré.", empty: "",
+                     unsafe: "Refusé : le comportement ne touche jamais aux serrures, portes, portails, garage, alarme, véhicules, mode lecture seule ou budget.",
+                     prefs_full: "Déjà 30 règles de comportement : oublies-en d'abord une.", not_found: "Cet élément n'existe plus." },
+        memfacts: "Souvenirs", memprefs: "Comportement", memedit: "Modifier", memsave: "Enregistrer", memcancel: "Annuler",
+        prefempty: "Rien n'a encore été appris. Dis « désormais… » ou ajoute une règle ci-dessous.", prefplaceholder: "Un comportement, par exemple : ne commente plus après une action",
+        prefclear: "Oublier tout le comportement", prefclearask: "Effacer toutes les règles de comportement ? C'est définitif.", prefdelask: "Oublier cette règle de comportement ?",
+        infonotes: "Écrites par le propriétaire. Toujours suivies ; passent avant le comportement et les souvenirs.",
+        infoprefs: "Comment Domaestro se comporte, appris à la voix ou par écrit. Jamais sur la sécurité.",
+        infofacts: "Ce que Domaestro a retenu sur la maison et ses habitants. Des informations, pas des règles.",
+        info: "À propos de cet onglet" },
 };
 let L = T.en, lang = "en";
 const $ = (id) => document.getElementById(id);
@@ -478,35 +488,30 @@ async function syncLocal() {
   if (added) refresh();
 }
 
-// ---------- Instructions (house notes) ----------
-let notesOrig = "";
-async function openNotes() {
-  try {
-    const r = await fetch("api/notes", { cache: "no-store" }); const d = await r.json();
-    notesOrig = d.text || ""; $("notestext").value = notesOrig; $("notespath").textContent = d.path || "";
-    $("noteshint").textContent = ""; $("notes").hidden = false; $("notestext").focus();
-  } catch (e) { setHint(L.error); }
-}
-function closeNotes() {
-  if ($("notestext").value !== notesOrig && !confirm(L.unsaved)) return;
-  $("notes").hidden = true;
+// ---------- Memory window: general instructions (house notes), behaviour, memories ----------
+let notesOrig = "", notesPath = "";
+function notesDirty() { return !$("mem").hidden && $("notestext").value !== notesOrig; }
+async function loadNotes() {
+  const r = await fetch("api/notes", { cache: "no-store" }); const d = await r.json();
+  notesOrig = d.text || ""; notesPath = d.path || ""; $("notestext").value = notesOrig;
 }
 async function saveNotes() {
   const text = $("notestext").value;
   try {
     const r = await fetch("api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
     if (!r.ok) throw new Error((await r.json()).error || r.status);
-    notesOrig = text; $("notes").hidden = true; setHint(L.saved); setTimeout(() => setHint(""), 4000);
-  } catch (e) { $("noteshint").textContent = L.error + ": " + e.message; }
+    notesOrig = text; memoryHint(L.saved);
+  } catch (e) { memoryHint(L.error + ": " + e.message); }
 }
-$("notesbtn").onclick = openNotes;
-$("notescancel").onclick = closeNotes;
+function closeMemory() {
+  if (notesDirty() && !confirm(L.unsaved)) return;
+  $("mem").hidden = true;
+}
 $("notessave").onclick = saveNotes;
+$("notescancel").onclick = () => { $("notestext").value = notesOrig; memoryHint(notesPath); };
 $("notestext").onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveNotes(); }
-                                    if (e.key === "Escape") closeNotes(); };
-$("notes").onclick = (e) => { if (e.target.id === "notes") closeNotes(); };
+                                    if (e.key === "Escape") closeMemory(); };
 
-// ---------- Memory ----------
 async function memoryCall(body) {
   const r = await fetch("api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   let d = {}; try { d = await r.json(); } catch (e) {}
@@ -514,20 +519,34 @@ async function memoryCall(body) {
 }
 function memoryHint(t) { $("memhint").textContent = t || ""; }
 function reasonText(r) { return (L.memreason[r] !== undefined ? L.memreason[r] : "") || L.error; }
-let memKind = "fact";  // tab shown: "fact" or "preference"
+let memKind = "notes";  // tab shown: "notes", "preference" or "fact"
+let memEnabled = true, infoShown = "";
+const TABS = { notes: ["memtabnotes", "infonotes"], preference: ["memtabprefs", "infoprefs"], fact: ["memtabfacts", "infofacts"] };
 function memoryTexts() {
-  const prefs = memKind === "preference";
-  $("memtabfacts").textContent = L.memfacts; $("memtabprefs").textContent = L.memprefs;
-  $("memtabfacts").classList.toggle("on", !prefs); $("memtabprefs").classList.toggle("on", prefs);
+  const notes = memKind === "notes", prefs = memKind === "preference";
+  $("memtabnotes").textContent = L.notes; $("memtabprefs").textContent = L.memprefs; $("memtabfacts").textContent = L.memfacts;
+  for (const [kind, [tab, info]] of Object.entries(TABS)) {
+    $(tab).classList.toggle("on", kind === memKind);
+    $(info).title = L.info; $(info).setAttribute("aria-label", L.info + " " + $(tab).textContent);
+    $(info).setAttribute("aria-expanded", String(kind === infoShown));
+  }
+  $("meminfo").hidden = !infoShown; $("meminfo").textContent = infoShown ? L[TABS[infoShown][1]] : "";
+  $("memsub").textContent = !notes && !memEnabled ? L.memoff : L.memsub;
+  $("notestext").hidden = !notes; $("notessave").hidden = !notes; $("notescancel").hidden = !notes;
+  $("memlist").hidden = notes; $("membar").hidden = notes; $("memclear").hidden = notes;
+  $("notessave").textContent = L.save; $("notescancel").textContent = L.cancel;
   $("memclear").textContent = prefs ? L.prefclear : L.memclear;
   $("meminput").placeholder = prefs ? L.prefplaceholder : L.memplaceholder;
 }
+function toggleInfo(kind) { infoShown = infoShown === kind ? "" : kind; memoryTexts(); }
+for (const kind of Object.keys(TABS)) $(TABS[kind][1]).onclick = () => toggleInfo(kind);
 async function loadMemory() {
   const r = await fetch("api/memory", { cache: "no-store" }); const d = await r.json();
+  memEnabled = d.enabled !== false;
   const prefs = memKind === "preference";
   const box = $("memlist"); box.textContent = "";
   memoryTexts();
-  $("memsub").textContent = !d.enabled ? L.memoff : (prefs ? L.prefsub : L.memsub);
+  if (memKind === "notes") return;
   const items = (d.items || []).filter((it) => (it.kind || "fact") === memKind);
   if (!prefs) items.reverse();  // facts: newest first; preferences: in the order Claude reads them
   if (!items.length) { const p = document.createElement("div"); p.className = "empty"; p.style.marginTop = "20px"; p.textContent = prefs ? L.prefempty : L.memempty; box.appendChild(p); }
@@ -568,12 +587,19 @@ function editMemory(row, txt, it) {
   input.focus();
 }
 async function openMemory() {
-  try { await loadMemory(); memoryHint(""); $("meminput").value = ""; $("mem").hidden = false; $("meminput").focus(); }
-  catch (e) { setHint(L.error); }
+  try {
+    memKind = "notes"; infoShown = "";
+    await loadNotes(); await loadMemory(); memoryHint(notesPath); $("meminput").value = "";
+    $("mem").hidden = false; $("notestext").focus();
+  } catch (e) { setHint(L.error); }
 }
 async function showMemoryTab(kind) {
-  memKind = kind; memoryHint(""); $("meminput").value = "";
-  try { await loadMemory(); } catch (e) { memoryHint(L.error); }
+  if (kind === memKind) return;
+  if (memKind === "notes" && notesDirty() && !confirm(L.unsaved)) return;
+  if (memKind === "notes") $("notestext").value = notesOrig;
+  memKind = kind; infoShown = "";
+  memoryHint(kind === "notes" ? notesPath : ""); $("meminput").value = "";
+  try { await loadMemory(); (kind === "notes" ? $("notestext") : $("meminput")).focus(); } catch (e) { memoryHint(L.error); }
 }
 async function addMemory() {
   const text = $("meminput").value.trim(); if (!text) return;
@@ -584,17 +610,18 @@ async function addMemory() {
   } catch (e) { memoryHint(L.error + ": " + e.message); }
 }
 $("membtn").onclick = openMemory;
-$("memtabfacts").onclick = () => showMemoryTab("fact");
+$("memtabnotes").onclick = () => showMemoryTab("notes");
 $("memtabprefs").onclick = () => showMemoryTab("preference");
-$("memclose").onclick = () => { $("mem").hidden = true; };
+$("memtabfacts").onclick = () => showMemoryTab("fact");
+$("memclose").onclick = closeMemory;
 $("memadd").onclick = addMemory;
-$("meminput").onkeydown = (e) => { if (e.key === "Enter") addMemory(); if (e.key === "Escape") $("mem").hidden = true; };
+$("meminput").onkeydown = (e) => { if (e.key === "Enter") addMemory(); if (e.key === "Escape") closeMemory(); };
 $("memclear").onclick = async () => {
   if (!confirm(memKind === "preference" ? L.prefclearask : L.memclearask)) return;
   try { const res = await memoryCall({ action: "clear", kind: memKind }); if (!res.ok) throw new Error(""); memoryHint(""); loadMemory(); }
   catch (e) { memoryHint(L.error); }
 };
-$("mem").onclick = (e) => { if (e.target.id === "mem") $("mem").hidden = true; };
+$("mem").onclick = (e) => { if (e.target.id === "mem") closeMemory(); };
 
 // ---------- UI ----------
 function setHint(t) { $("hint").textContent = t || ""; }
@@ -603,11 +630,10 @@ function applyTexts() {
   $("sub").textContent = L.sub; $("input").placeholder = L.placeholder; $("send").title = L.send;
   $("mic").title = L.mic; $("newlbl").textContent = L.newconv; $("newconv").title = L.newconv;
   $("clearlbl").textContent = L.clear; $("clearbtn").title = L.clear;
-  $("noteslbl").textContent = L.notes; $("notesbtn").title = L.notes;
   $("memlbl").textContent = L.memory; $("membtn").title = L.memory; $("memtitle").textContent = L.memory;
   $("memadd").textContent = L.memadd; $("memclose").textContent = L.memclose;
   memoryTexts();
-  $("notestitle").textContent = L.notes; $("notessave").textContent = L.save; $("notescancel").textContent = L.cancel; $("pipeline").title = L.pipeline;
+  $("pipeline").title = L.pipeline;
   const empty = list.querySelector(".empty"); if (empty) empty.textContent = L.empty;
 }
 $("send").onclick = sendText;

@@ -4,6 +4,19 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.2] - 2026-12-06
+
+### Changed
+
+- Panel: the **Instructions** button is gone. The **🧠 Memory** window now has
+  three tabs, in order of weight: **General instructions** (the house notes),
+  **Behaviour** (formerly Preferences) and **Memories** (formerly Facts). The
+  General instructions tab works even with the Memory option off.
+- Each tab has an **ⓘ** with a short note on what it holds, shown on click or
+  tap.
+- After saving a house preference, Claude confirms it as its behaviour ("Noted
+  for my behaviour: …"), the word used by the panel.
+
 ## [1.7.1] - 2026-12-06
 
 ### Fixed

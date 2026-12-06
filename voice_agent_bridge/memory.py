@@ -370,7 +370,7 @@ class MemoryServer:
             item, reason = self.memory.add(text, "voice", self.place, PREFERENCE, replaces)
             if item:
                 return (f"Preference saved as [{item['id']}], for the whole house. Confirm it to the user "
-                        "in one short sentence."), False
+                        "in one short sentence that calls it your behaviour."), False
             if reason == "too_long":
                 reason = "pref_too_long"
             return REASONS[reason], reason != "duplicate"

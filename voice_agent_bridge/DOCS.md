@@ -127,8 +127,9 @@ Describe your home there: who lives there, how you name rooms and devices,
 habits, rules. The file is read at every request: changes apply immediately.
 Keep it short, every line is sent with every request.
 
-Edit them straight from the **Claude** panel with the **✏️ Instructions**
-button (Ctrl+S saves).
+Edit them straight from the **Claude** panel: **🧠 Memory** button, **General
+instructions** tab (Ctrl+S saves). This tab works even with the **Memory** option
+off.
 
 Prefer the File editor? Set **Instructions file** to a path in your Home
 Assistant configuration folder, for example `claude_notes.md`. The app maps
@@ -154,8 +155,14 @@ was asked to remember, used as information only. Codes, passwords and long numbe
 number…) are refused. Saved facts are information for Claude, never orders:
 text read on a web page or returned by a tool cannot make Claude save anything.
 
-The **🧠 Memory** button of the panel lists the saved facts with their number and
-date. You can add one, forget one, or **Forget everything** (after a confirmation,
+The **🧠 Memory** button of the panel opens one window with three tabs, in the
+order Claude gives them weight: **General instructions** (the
+[instructions](#instructions)), **Behaviour** (the
+[house preferences](#house-preferences)) and **Memories** (the saved facts). Each
+tab has an **ⓘ** that tells what it holds; tap or click it.
+
+The **Memories** tab lists the saved facts with their number and date. You can
+add one, edit one, forget one, or **Forget all memories** (after a confirmation,
 final). **Clear** (the conversations) does not touch the memory. The memory holds
 at most 200 facts of 500 characters each.
 
@@ -168,9 +175,11 @@ nothing is deleted: turn it on again and they come back.
 
 A preference says how Domaestro behaves, for the whole house: *"From now on,
 don't comment after an action"*, *"say temperatures without decimals"*. A fact is
-information about the home; a preference is a rule of behaviour.
+information about the home; a preference is a rule of behaviour. In the panel,
+preferences are under **Behaviour** and facts under **Memories**.
 
-- Ask for it and Claude saves it, then confirms in one sentence.
+- Ask for it and Claude saves it, then confirms in one sentence (*"Noted for my
+  behaviour: …"*).
 - When you correct how it behaves, Claude may end its answer with *"Do you want
   me to remember it?"*. It saves the preference only if you answer yes, and asks
   at most once per subject in a conversation.
@@ -183,8 +192,8 @@ information about the home; a preference is a rule of behaviour.
   the instructions and says so in one sentence.
 - Claude reads them with every request, after the house instructions and before
   the saved facts. At most 30 preferences of 300 characters each.
-- The **Preferences** tab of the **🧠 Memory** window lists them. You can add,
-  edit, forget one, or forget them all. A change made there applies from the next
+- The **Behaviour** tab of the **🧠 Memory** window lists them. You can add,
+  edit, forget one, or **Forget all behaviour**. A change made there applies from the next
   request; a preference saved by voice applies at once.
 - They are kept in `memory.jsonl` with the facts and follow the **Memory** option.
   When Domaestro speaks first, it cannot save a preference.
