@@ -4,6 +4,36 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-07
+
+### Added
+
+- Actions for later. "Turn the heating down in an hour", "close the shutters at
+  22:00", "switch it off in 10 minutes": Domaestro plans the action, says what
+  will happen and when, and runs it at that time. Claude has no way to wait, so
+  the gateway keeps the list (in the data folder of the app, so it survives a
+  restart) and makes the Home Assistant call itself, through the same single
+  place as every other write. Say "what is planned?" to hear the list and
+  "cancel" (one, or all) to remove actions. Each action done, failed or too late
+  is written in the log and as a logbook entry.
+- Limits: 20 actions planned at the same time, from 5 seconds to 24 hours ahead.
+  An action that fell due while the app was stopped is still done at the start
+  if it is less than 10 minutes late; after that it is dropped, and the log and
+  the logbook say so. An action is never run twice and never retried.
+- Safety: unlocking, opening (doors, covers, valves), disarming and scenes are
+  planned only after the explicit yes of the user, as for an immediate action.
+  Services that run scripts, automations or commands, restart or reconfigure
+  Home Assistant, toggles, and "all entities" targets are refused. Nothing can be
+  planned in read-only mode, and actions already planned do not run while it
+  is on.
+
+### Changed
+
+- Instructions: when a part of the request cannot be done as asked (for
+  example a delay that cannot be planned, or a return to the previous value),
+  Domaestro no longer does that part at another time or corrects it on its own.
+  It says what it cannot do and asks what to do, and it does not do a part that
+  only makes sense with it (a temporary change it could not undo).
 ## [1.7.8] - 2026-12-07
 
 ### Fixed

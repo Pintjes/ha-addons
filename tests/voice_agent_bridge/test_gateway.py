@@ -27,6 +27,7 @@ import gateway  # noqa: E402
 import memory  # noqa: E402
 import config_files  # noqa: E402
 import prompts  # noqa: E402
+import scheduler  # noqa: E402
 
 HA = "mcp__homeassistant__"
 
@@ -2082,6 +2083,279 @@ class FewerPasses(unittest.TestCase):
             relay.server_close()
             up.shutdown()
             up.server_close()
+
+
+class PlannedActions(unittest.TestCase):
+    """1.8.0: actions for later (scheduler.py): planned, kept in a file, run at their time."""
+
+    NOW = 1_800_000_000.0  # a fixed clock
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(dir=TMP))
+        self.clock = [self.NOW]
+        self.calls, self.notes = [], []
+        self.exec_error = None
+        self.s = self.make()
+
+    def make(self):
+        def execute(domain, service, body):
+            self.calls.append((domain, service, body))
+            return self.exec_error
+        return scheduler.Schedule(self.dir / "scheduled.json", execute, self.notes.append,
+                                  clock=lambda: self.clock[0])
+
+    HEAT = {"domain": "climate", "service": "set_temperature", "entity_id": "climate.salon",
+            "data": {"temperature": 19.5}, "in_seconds": 300, "label": "Chauffage à 19,5 °C"}
+
+    def test_planned_and_run_at_its_time(self):
+        item, reason = self.s.add(dict(self.HEAT))
+        self.assertEqual((reason, item["id"], item["due"]), ("", 1, self.NOW + 300))
+        self.clock[0] = self.NOW + 299
+        self.assertFalse(self.s.step(block=False))
+        self.assertEqual(self.calls, [])
+        self.clock[0] = self.NOW + 301
+        with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            self.assertTrue(self.s.step(block=False))
+        self.assertEqual(self.calls, [("climate", "set_temperature",
+                                       {"temperature": 19.5, "entity_id": "climate.salon"})])
+        self.assertEqual(self.s.all(), [])  # run once, then gone
+        self.assertFalse(self.s.step(block=False))
+        self.assertEqual(len(self.calls), 1)
+        self.assertTrue(any("Planned action [1] done" in line and "climate.set_temperature climate.salon"
+                            in line for line in logs.output))
+        self.assertEqual(self.notes, ["Planned action done: Chauffage à 19,5 °C"])
+
+    def test_several_entities_and_a_time_of_day(self):
+        at = "2026-12-07T22:00"
+        self.clock[0] = scheduler.parse_at("2026-12-07T13:00")
+        item, reason = self.s.add({"domain": "light", "service": "turn_off", "at": at, "label": "x",
+                                   "entity_id": ["light.a", "light.b"]})
+        self.assertEqual(reason, "")
+        self.assertEqual(item["due"], scheduler.parse_at(at))  # local time of the home
+        self.assertEqual(scheduler.fold_time(item["due"], self.clock[0]), "22:00")
+        self.clock[0] = item["due"]
+        self.s.step(block=False)
+        self.assertEqual(self.calls[0][2], {"entity_id": ["light.a", "light.b"]})
+
+    def test_refusals(self):
+        def reason(**kw):
+            args = dict(self.HEAT)
+            args.update(kw)
+            return self.s.add(args)[1]
+        self.assertEqual(reason(in_seconds=2), "too_soon")
+        self.assertEqual(reason(in_seconds=25 * 3600), "too_far")
+        self.assertEqual(reason(in_seconds=-60), "past")
+        self.assertEqual(reason(in_seconds=None, at=None), "no_time")
+        self.assertEqual(reason(in_seconds=None, at="demain soir"), "bad_time")
+        self.assertEqual(reason(domain="Climate;"), "bad_call")
+        self.assertEqual(reason(entity_id="not an entity"), "bad_call")
+        self.assertEqual(reason(data={"entity_id": "climate.x"}), "bad_call")
+        self.assertEqual(reason(entity_id="all"), "all")
+        self.assertEqual(reason(service="toggle"), "toggle")
+        self.assertEqual(reason(data={"x": "y" * 3000}), "too_big")
+        for domain in ("script", "automation", "shell_command", "homeassistant", "hassio"):
+            self.assertEqual(reason(domain=domain), "denied")
+        self.assertEqual(self.s.all(), [])  # none of them was kept
+
+    def test_unlock_open_disarm_need_the_yes(self):
+        for domain, service in (("lock", "unlock"), ("alarm_control_panel", "alarm_disarm"),
+                                ("cover", "open_cover"), ("cover", "set_cover_position"),
+                                ("scene", "turn_on")):
+            args = {"domain": domain, "service": service, "entity_id": f"{domain}.x", "in_seconds": 600,
+                    "label": "x"}
+            self.assertEqual(self.s.add(dict(args))[1], "needs_yes", (domain, service))
+            self.assertEqual(self.s.add(dict(args, confirmed="yes"))[1], "needs_yes")  # a real true only
+            self.assertEqual(self.s.add(dict(args, confirmed=True))[1], "")
+        # Closing and locking need nothing
+        self.assertEqual(self.s.add({"domain": "lock", "service": "lock", "entity_id": "lock.x",
+                                     "in_seconds": 600, "label": "x"})[1], "")
+        self.assertEqual(self.s.add({"domain": "cover", "service": "close_cover", "entity_id": "cover.x",
+                                     "in_seconds": 600, "label": "x"})[1], "")
+
+    def test_limit_of_actions(self):
+        for n in range(scheduler.MAX_ITEMS):
+            self.assertEqual(self.s.add(dict(self.HEAT, in_seconds=60 + n))[1], "")
+        self.assertEqual(self.s.add(dict(self.HEAT))[1], "full")
+
+    def test_kept_across_a_restart(self):
+        self.s.add(dict(self.HEAT))
+        self.s.add(dict(self.HEAT, in_seconds=900, label="Plus tard"))
+        again = self.make()  # the app restarts: a new object reads the file
+        again.load()
+        self.assertEqual([(i["id"], i["label"]) for i in again.all()],
+                         [(1, "Chauffage à 19,5 °C"), (2, "Plus tard")])
+        item, _ = again.add(dict(self.HEAT))
+        self.assertEqual(item["id"], 3)  # numbers keep going
+        self.clock[0] = self.NOW + 301
+        self.assertTrue(again.step(block=False))
+        self.assertEqual(len(self.calls), 1)
+        (self.dir / "scheduled.json").write_text("not json")
+        broken = self.make()
+        broken.load()  # an unreadable file: nothing planned, no crash
+        self.assertEqual(broken.all(), [])
+
+    def test_late_after_a_stop(self):
+        self.s.add(dict(self.HEAT))
+        self.s.add(dict(self.HEAT, in_seconds=1000, label="Trop tard"))
+        again = self.make()
+        again.load()
+        self.clock[0] = self.NOW + 300 + 120  # restarted 2 minutes after the first one was due
+        with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
+            self.assertTrue(again.step(block=False))
+            self.assertFalse(again.step(block=False))
+        self.assertEqual(len(self.calls), 1)  # short delay: run at the start
+        self.assertTrue(any("120 s late" in line or "(120 s late)" in line for line in logs.output))
+        self.clock[0] = self.NOW + 1000 + scheduler.CATCH_UP + 60  # stopped for a long time
+        with self.assertLogs("voice_agent_bridge", level="WARNING") as logs:
+            self.assertTrue(again.step(block=False))
+        self.assertEqual(len(self.calls), 1)  # dropped, not run
+        self.assertTrue(any("dropped" in line and "late" in line for line in logs.output))
+        self.assertIn("Planned action not done, too late: Trop tard", self.notes)
+        self.assertEqual(again.all(), [])
+
+    def test_failure_is_logged_and_never_run_twice(self):
+        self.s.add(dict(self.HEAT))
+        self.exec_error = "connection refused"
+        self.clock[0] = self.NOW + 400
+        with self.assertLogs("voice_agent_bridge", level="ERROR") as logs:
+            self.s.step(block=False)
+        self.assertTrue(any("failed" in line and "connection refused" in line for line in logs.output))
+        self.assertFalse(self.s.step(block=False))
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.notes, ["Planned action failed: Chauffage à 19,5 °C"])
+
+    def test_list_and_cancel(self):
+        self.s.add(dict(self.HEAT, in_seconds=900, label="B"))
+        self.s.add(dict(self.HEAT, in_seconds=300, label="A"))
+        self.s.add(dict(self.HEAT, in_seconds=600, label="C"))
+        server = scheduler.ScheduleServer(self.s)
+        text, err = server.tool("list_scheduled", {})
+        self.assertFalse(err)
+        lines = text.split("\n")
+        self.assertEqual([line.split(": ")[1] for line in lines], ["A", "C", "B"])  # by time
+        self.assertTrue(lines[0].startswith("[2] "))
+        self.assertEqual(server.tool("cancel_scheduled", {"ids": [2, 9]}), ("Cancelled: [2].", False))
+        self.assertEqual([i["id"] for i in self.s.all()], [3, 1])  # by time
+        self.assertTrue(server.tool("cancel_scheduled", {"ids": [9]})[1])
+        self.assertEqual(server.tool("cancel_scheduled", {"all": True}), ("Cancelled: [1], [3].", False))
+        self.assertEqual(server.tool("list_scheduled", {}), ("Nothing is planned.", False))
+        self.assertEqual(self.calls, [])
+
+    def test_tools_over_mcp_and_read_only(self):
+        allowed = [True]
+        server = scheduler.ScheduleServer(self.s, lambda: allowed[0])
+        listed = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        self.assertEqual([t["name"] for t in listed["result"]["tools"]],
+                         ["schedule_action", "list_scheduled", "cancel_scheduled"])
+        call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": {"name": "schedule_action", "arguments": dict(self.HEAT)}}
+        answer = server.handle(call)["result"]
+        self.assertFalse(answer["isError"])
+        self.assertIn("Planned as [1]", answer["content"][0]["text"])
+        self.assertIn("Do not do it now", answer["content"][0]["text"])
+        self.assertIsNone(server.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+        allowed[0] = False  # read-only mode
+        refused = server.handle(call)["result"]
+        self.assertTrue(refused["isError"])
+        self.assertIn("read-only", refused["content"][0]["text"])
+        self.assertEqual(len(self.s.all()), 1)
+        self.assertTrue(server.tool("cancel_scheduled", {"all": True})[1])
+        self.assertEqual(len(self.s.all()), 1)
+
+    def test_the_loop_wakes_up_for_a_new_action(self):
+        saved = scheduler.MIN_DELAY
+        scheduler.MIN_DELAY = 0
+        real = scheduler.Schedule(self.dir / "real.json", lambda d, s, b: self.calls.append((d, s, b)))
+        thread = threading.Thread(target=real.run, daemon=True)
+        try:
+            thread.start()
+            time.sleep(0.2)  # the loop is waiting (up to 30 s) with nothing planned
+            real.add(dict(self.HEAT, in_seconds=0.4))
+            deadline = time.monotonic() + 5
+            while not self.calls and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertEqual(len(self.calls), 1)
+        finally:
+            scheduler.MIN_DELAY = saved
+            real.stop()
+            thread.join(3)
+
+    def test_every_write_goes_through_outward(self):
+        seen = []
+        with mock.patch.object(gateway, "outward", lambda kind, target, body=None, timeout=10:
+                               seen.append((kind, target, body))):
+            self.assertIsNone(gateway.run_planned("climate", "set_temperature",
+                                                  {"entity_id": "climate.salon", "temperature": 19.5}))
+            gateway.OPTIONS["read_only"] = True
+            try:
+                self.assertEqual(gateway.run_planned("light", "turn_off", {}), "read-only mode")
+            finally:
+                gateway.OPTIONS["read_only"] = False
+        self.assertEqual(seen, [("ha", "services/climate/set_temperature",
+                                 {"entity_id": "climate.salon", "temperature": 19.5})])
+        source = (ADDON / "scheduler.py").read_text(encoding="utf-8")
+        for word in ("urllib", "requests", "subprocess", "socket", "http.client"):
+            self.assertNotIn(word, source)  # it writes to Home Assistant through execute() only
+
+    def test_wiring_and_read_only_mode(self):
+        saved = dict(gateway.OPTIONS)
+        try:
+            gateway.OPTIONS.update({"read_only": False, "memory": True, "web_search": False})
+            config = gateway.write_mcp_config("http://127.0.0.1:1/mcp-x")
+            servers = json.loads(config.read_text())["mcpServers"]
+            self.assertIn("scheduler", servers)
+            self.assertTrue(servers["scheduler"]["url"].endswith(gateway.SCHEDULE_PATH))
+            read_servers = json.loads(config.with_name(gateway.READ_MCP_CONFIG).read_text())["mcpServers"]
+            self.assertNotIn("scheduler", read_servers)  # not in Speak first requests
+            cmd = gateway.claude_command("p", None, config)
+            self.assertIn("mcp__scheduler", cmd)
+            cmd_read = gateway.claude_command("p", None, config, read_only=True)
+            self.assertNotIn("mcp__scheduler", cmd_read)
+            self.assertIn(prompts.TEXT["en"]["schedule_rules"].split("\n")[0], gateway.system_prompt())
+            # Read-only mode of the app: nothing to plan with, nothing in the prompt
+            gateway.OPTIONS["read_only"] = True
+            config = gateway.write_mcp_config("http://127.0.0.1:1/mcp-x")
+            self.assertNotIn("scheduler", json.loads(config.read_text())["mcpServers"])
+            self.assertNotIn("mcp__scheduler", gateway.claude_command("p", None, config))
+            self.assertNotIn("schedule_action", gateway.system_prompt())
+            with LocalServer() as srv:
+                code, _ = srv.post(gateway.SCHEDULE_PATH, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+                self.assertEqual(code, 404)
+        finally:
+            gateway.OPTIONS.clear()
+            gateway.OPTIONS.update(saved)
+            gateway.write_mcp_config("http://127.0.0.1:1/mcp-x")
+        self.assertNotIn(gateway.SCHEDULE_PATH, gateway.redact(f"url http://x{gateway.SCHEDULE_PATH}"))
+
+    def test_http_endpoint(self):
+        with LocalServer() as srv:
+            code, body = srv.post(gateway.SCHEDULE_PATH, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+            self.assertEqual(code, 200)
+            self.assertEqual(len(body["result"]["tools"]), 3)
+            code, _ = srv.post("/schedule-wrong", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+            self.assertNotEqual(code, 200)
+
+    def test_prompts(self):
+        for lang in ("en", "fr"):
+            rules = prompts.TEXT[lang]["schedule_rules"]
+            for name in ("mcp__scheduler", "schedule_action", "list_scheduled", "cancel_scheduled",
+                         "confirmed true"):
+                self.assertIn(name, rules)
+        en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
+        self.assertIn("If a part of the request cannot be done as asked (for example a delay or a return "
+                      "to the previous value that you cannot plan), do not do that part at another time "
+                      "and do not correct it on your own.", en)
+        self.assertIn("ne la fais pas à un autre moment et ne la corrige pas de toi-même", fr)
+        self.assertIn("a temporary change you could not undo", en)
+        self.assertIn("never do now what the user wants later", prompts.TEXT["en"]["schedule_rules"])
+        self.assertIn("ne fais jamais maintenant ce que l'utilisateur veut pour plus tard",
+                      prompts.TEXT["fr"]["schedule_rules"])
+        # The safety rule is unchanged, and still named in the new text
+        self.assertIn("Never unlock, open or disarm a lock, garage door, gate, alarm, vehicle or pool cover "
+                      "without an explicit confirmation", en)
+        self.assertIn("explicit yes rule", prompts.TEXT["en"]["schedule_rules"])
+        for text in (en, fr, prompts.TEXT["en"]["schedule_rules"], prompts.TEXT["fr"]["schedule_rules"]):
+            self.assertNotIn("Enghien", text)
 
 
 if __name__ == "__main__":

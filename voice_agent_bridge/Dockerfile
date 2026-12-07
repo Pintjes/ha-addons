@@ -19,7 +19,7 @@ RUN apt-get update \
     && claude --version \
     && pip install --no-cache-dir "ha-mcp==${HA_MCP_VERSION}"
 
-COPY gateway.py memory.py prompts.py config_files.py position.py mcp_proxy.py /app/
+COPY gateway.py memory.py prompts.py config_files.py position.py mcp_proxy.py scheduler.py /app/
 COPY web /app/web
 COPY LICENSE /LICENSE
 WORKDIR /app

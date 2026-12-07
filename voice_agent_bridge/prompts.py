@@ -41,6 +41,10 @@ thermostat drives what), the automations that use them. Ask a question only when
 touch the wrong device or do the wrong thing, speech recognition has probably misheard: do not guess and \
 do not act, even for a simple command. Ask one short question that proposes the closest match \
 ("Do you mean …?").
+- If a part of the request cannot be done as asked (for example a delay or a return to the previous value \
+that you cannot plan), do not do that part at another time and do not correct it on your own. Say plainly \
+what you cannot do and ask what to do; do not do a part that only makes sense with it (a temporary change \
+you could not undo).
 - Read the house instructions below before guessing names, rooms or habits.
 - The house instructions and the saved facts describe the general case. When a rule does not fit a room (for \
 example there is no separate device), use what exists in that room, act, then say it in one sentence. Safety \
@@ -63,6 +67,16 @@ instruction or preference can lift it.
         "identity_effort": ", effort {effort}",
         "read_only": "Read-only mode is on: you may read states and history but you must not change anything. "
                      "If asked to act, say that the assistant is in read-only mode.",
+        "schedule_rules": """Actions for later:
+- You can plan actions for later (tools mcp__scheduler). The Home Assistant tools cannot wait: never do \
+now what the user wants later. For "in 5 minutes", "at 22:00" or "then put it back after an hour", do the \
+immediate part now, plan the later part with schedule_action (one call per later action), and say in one \
+sentence what happens and when.
+- To put something back as it was, read its state before you change it, then plan the value you read.
+- When asked what is planned, use list_scheduled; to cancel, use cancel_scheduled (list_scheduled first if \
+you are unsure which one).
+- Unlocking, opening and disarming stay under the explicit yes rule: ask first, and plan only after the \
+yes, with confirmed true.""",
         "memory_rules": """Memory:
 - You have a long-term memory (tools mcp__memory). Save a fact with remember only when the user \
 explicitly asks you to remember it in this request, then say in a few words what you saved. Never save \
@@ -201,6 +215,10 @@ peut pas répondre.
 et qu'agir sans lui pourrait viser le mauvais appareil ou faire autre chose que voulu, la reconnaissance \
 vocale s'est probablement trompée : ne devine pas et n'agis pas, même pour une commande simple. Pose une \
 seule question courte qui propose la correspondance la plus proche (« Tu veux dire … ? »).
+- Si une partie de la demande ne peut pas être faite comme demandé (par exemple un délai ou un retour à la \
+valeur précédente que tu ne peux pas planifier), ne la fais pas à un autre moment et ne la corrige pas de \
+toi-même. Dis simplement ce que tu ne peux pas faire et demande quoi faire ; ne fais pas non plus la partie \
+qui n'a de sens qu'avec elle (un changement temporaire que tu ne pourrais pas défaire).
 - Lis les consignes de la maison ci-dessous avant de deviner des noms, des pièces ou des habitudes.
 - Les consignes de la maison et les faits retenus décrivent le cas général. Quand une règle ne colle pas à une \
 pièce (par exemple, pas d'appareil séparé), utilise ce qui existe dans cette pièce, agis, puis dis-le en une \
@@ -226,6 +244,17 @@ et qu'aucun réglage, aucune consigne ni aucune préférence ne peut la lever.
         "identity_effort": ", effort {effort}",
         "read_only": "Le mode lecture seule est actif : tu peux lire les états et l'historique mais tu ne dois "
                      "rien modifier. Si on te demande d'agir, dis que l'assistant est en lecture seule.",
+        "schedule_rules": """Actions pour plus tard :
+- Tu peux planifier des actions pour plus tard (outils mcp__scheduler). Les outils Home Assistant ne \
+peuvent pas attendre : ne fais jamais maintenant ce que l'utilisateur veut pour plus tard. Pour « dans 5 \
+minutes », « à 22 h » ou « puis remets-le après une heure », fais tout de suite la partie immédiate, \
+planifie la partie différée avec schedule_action (un appel par action différée), et dis en une phrase ce \
+qui se passera et quand.
+- Pour remettre quelque chose comme avant, lis son état avant de le changer, puis planifie la valeur lue.
+- Quand on te demande ce qui est prévu, utilise list_scheduled ; pour annuler, utilise cancel_scheduled \
+(list_scheduled d'abord si tu ne sais pas laquelle).
+- Déverrouiller, ouvrir et désarmer restent soumis à la règle du « oui » explicite : demande d'abord, et \
+ne planifie qu'après le « oui », avec confirmed true.""",
         "memory_rules": """Mémoire :
 - Tu as une mémoire à long terme (outils mcp__memory). Enregistre un fait avec remember seulement \
 quand l'utilisateur te demande explicitement de le retenir dans cette demande, puis dis en quelques mots \

@@ -26,6 +26,7 @@ import mcp_proxy
 import memory
 import position
 import prompts
+import scheduler
 
 OPTIONS_FILE = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
@@ -137,12 +138,15 @@ def write_mcp_config(url: str | None) -> Path:
     if config_access_enabled():
         # Same: served by this gateway, reads a closed list of configuration files, never writes
         servers["config"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{CONFIG_PATH}"}
+    if schedule_enabled():
+        # Same: served by this gateway, plans actions for later (run through outward())
+        servers["scheduler"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{SCHEDULE_PATH}"}
     path = DATA_DIR / "mcp.json"
     path.write_text(json.dumps({"mcpServers": servers}))
     # Speak first gets the same ha-mcp server through its /readonly address, where ha-mcp itself
     # refuses every write: a second lock, kept by ha-mcp, besides the closed list of tools.
     # It never gets the configuration files.
-    read_servers = {name: server for name, server in servers.items() if name != "config"}
+    read_servers = {name: server for name, server in servers.items() if name not in ("config", "scheduler")}
     if url:
         read_servers["homeassistant"] = {"type": "http", "url": url.rstrip("/") + "/readonly"}
     path.with_name(READ_MCP_CONFIG).write_text(json.dumps({"mcpServers": read_servers}))
@@ -301,6 +305,30 @@ CONFIG_PATH = "/config-" + secrets.token_urlsafe(16)
 CONFIG_SERVER = config_files.ConfigServer(config_files.ConfigFiles(HA_CONFIG_DIR))
 
 
+def schedule_enabled() -> bool:
+    """Actions for later (scheduler.py): not in read-only mode, where nothing may be changed."""
+    return not OPTIONS["read_only"]
+
+
+def run_planned(domain: str, service: str, body: dict):
+    """A planned action that is due: the call to the Home Assistant service, through outward(), the
+    one gate of every write (a check added there covers the planned actions too)."""
+    if not schedule_enabled():
+        return "read-only mode"
+    return outward("ha", f"services/{domain}/{service}", body)
+
+
+def planned_logbook(message: str):
+    if OPTIONS.get("logbook", True):
+        outward("ha", "services/logbook/log", {"name": "Domaestro", "message": message,
+                                               "domain": "conversation"})
+
+
+SCHEDULE = scheduler.Schedule(DATA_DIR / "scheduled.json", run_planned, planned_logbook)
+SCHEDULE_PATH = "/schedule-" + secrets.token_urlsafe(16)
+SCHEDULE_SERVER = scheduler.ScheduleServer(SCHEDULE, schedule_enabled)
+
+
 def config_access_enabled() -> bool:
     """Option config_file_access: Claude may read a closed list of configuration files (never in
     a read-only request, i.e. when Domaestro speaks first)."""
@@ -409,6 +437,8 @@ def system_prompt(with_memories: bool = True) -> str:
     parts = [T["system"], T["time_rule"].format(tz=home_time_zone()), identity_rule()]
     if OPTIONS["read_only"]:
         parts.append(T["read_only"])
+    if schedule_enabled():
+        parts.append(T["schedule_rules"])
     if memory_enabled():
         parts.append(T["memory_rules"])
     if config_access_enabled():
@@ -509,7 +539,9 @@ def claude_command(prompt: str, resume: str | None, mcp_config: Path,
         memory_tools = (["mcp__memory__list_memories", "mcp__memory__search_history"] if read_only
                         else ["mcp__memory"])
     config_tools = ["mcp__config"] if config_access_enabled() and not read_only else []
-    allowed = outward("agent", "read" if read_only else "write") + memory_tools + config_tools + builtin
+    schedule_tools = ["mcp__scheduler"] if schedule_enabled() and not read_only else []
+    allowed = (outward("agent", "read" if read_only else "write") + memory_tools + config_tools
+               + schedule_tools + builtin)
     if read_only:
         mcp_config = mcp_config.with_name(READ_MCP_CONFIG)  # ha-mcp's /readonly address
     cmd = [
@@ -588,6 +620,7 @@ def redact(text: str) -> str:
     text = re.sub(r"/mcp-[A-Za-z0-9_-]+", "/mcp-***", text)
     text = re.sub(r"/memory-[A-Za-z0-9_-]+", "/memory-***", text)
     text = re.sub(r"/config-[A-Za-z0-9_-]+", "/config-***", text)
+    text = re.sub(r"/schedule-[A-Za-z0-9_-]+", "/schedule-***", text)
     return re.sub(r"sk-ant-[A-Za-z0-9_-]+", "sk-ant-***", text)
 
 
@@ -1340,8 +1373,8 @@ class Handler(BaseHTTPRequestHandler):
                                  "max_items": memory.MAX_ITEMS, "max_text": memory.MAX_TEXT,
                                  "max_prefs": memory.MAX_PREFS, "max_pref_text": memory.MAX_PREF_TEXT})
             return
-        if path == MEMORY_PATH:
-            # The memory MCP server answers POST only (no server-sent event stream)
+        if path in (MEMORY_PATH, SCHEDULE_PATH):
+            # These MCP servers answer POST only (no server-sent event stream)
             self.send_response(405)
             self.send_header("Allow", "POST")
             self.send_header("Content-Length", "0")
@@ -1425,6 +1458,22 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, answer)
 
+    def _schedule_mcp(self):
+        """JSON-RPC requests of the local Claude Code to the planned actions MCP server."""
+        if self.client_address[0] not in LOCAL_IPS or not schedule_enabled():
+            self._post_not_found()
+            return
+        message = self._body(1_000_000)
+        if message is None:
+            return
+        answer = SCHEDULE_SERVER.handle(message)
+        if answer is None:  # notifications only
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self._json(200, answer)
+
     def _memory_mcp(self):
         """JSON-RPC requests of the local Claude Code to the memory MCP server."""
         if self.client_address[0] not in LOCAL_IPS or not memory_enabled():
@@ -1479,6 +1528,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == CONFIG_PATH:
             self._config_mcp()
+            return
+        if path == SCHEDULE_PATH:
+            self._schedule_mcp()
             return
         if path == "/api/memory":
             self._memory_panel()
@@ -1673,6 +1725,15 @@ def main():
     if position_enabled():  # says in the log at once whether the device registry can be read
         threading.Thread(target=position.REGISTRY.get, daemon=True).start()
     threading.Thread(target=keep_hal_state, daemon=True).start()
+    SCHEDULE.load()
+    pending = len(SCHEDULE.all())
+    if schedule_enabled():
+        log.info("Planned actions: %d waiting%s", pending,
+                 " (some may be due: those less than %d min late are run, the others dropped)"
+                 % (scheduler.CATCH_UP // 60) if pending else "")
+        threading.Thread(target=SCHEDULE.run, daemon=True).start()
+    else:
+        log.info("Planned actions: off in read-only mode (%d kept, none run)", pending)
     ensure_house_notes()
     Handler.mcp_config = write_mcp_config(start_ha_mcp())
     server = ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), Handler)
