@@ -1776,7 +1776,7 @@ class FewerPasses(unittest.TestCase):
         self.assertTrue(text.startswith("total 3.4 s; start 0.6 s; passes (wait+writing) 0.7+0.7 s, "
                                         "0.6+0.1 s; tools ha_call_service {\"domain\": \"weather\", "
                                         "\"service\": \"get_forecasts\""), text)
-        self.assertIn(" 0.8 s; first words 3.3 s", text)
+        self.assertIn(" 0.8 s; first words 3.4 s", text)  # said at the end of the last call to the model
         self.assertNotIn("secret-value", text)  # secrets masked in the arguments
         runner = Runner(([text_delta("Oui."), result(result="Oui.")], 0, ""))
         with self.assertLogs("voice_agent_bridge", level="INFO") as logs:
@@ -1922,6 +1922,77 @@ class FewerPasses(unittest.TestCase):
         import mcp_proxy
         for name in mcp_proxy.ALWAYS_LOAD:  # the prompt names exactly the tools loaded at once
             self.assertIn(name, en.split("These three")[0])
+
+    def test_only_the_final_answer_is_said(self):
+        """1.7.8: words written just before a tool call are never said; the answer still is."""
+        def msg(kind, **extra):
+            ev = {"type": kind}
+            ev.update(extra)
+            return {"type": "stream_event", "event": ev}
+
+        def block_start(kind):
+            return msg("content_block_start", content_block={"type": kind})
+        events = [
+            msg("message_start"),
+            block_start("text"), text_delta("The house notes give the sensor name, "), text_delta("so I'll read it."),
+            block_start("tool_use"), tool_use(HA + "ha_get_state", "t1"),
+            msg("message_delta", delta={"stop_reason": "tool_use"}), msg("message_stop"),
+            msg("message_start"),
+            block_start("text"), text_delta("Il fait 19,4 degrés"), text_delta(" dans ton bureau."),
+            msg("message_delta", delta={"stop_reason": "end_turn"}), msg("message_stop"),
+            result(result="Il fait 19,4 degrés dans ton bureau.")]
+        spoken = []
+        run = gateway.Run()
+        state = {}
+        for ev in events:
+            before = len(spoken)
+            run.feed(ev, spoken.append, state)
+            if ev["type"] == "stream_event" and ev["event"]["type"] == "content_block_delta":
+                self.assertEqual(len(spoken), before)  # held until the end of the call to the model
+        self.assertEqual("".join(spoken), "Il fait 19,4 degrés dans ton bureau.")
+        self.assertEqual("".join(run.streamed), "Il fait 19,4 degrés dans ton bureau.")
+        self.assertNotIn("house notes", "".join(spoken))
+        # The tool_use block alone (no stop_reason) is enough to know
+        spoken2 = []
+        run2 = gateway.Run()
+        for ev in [msg("message_start"), block_start("text"), text_delta("Je regarde."),
+                   block_start("tool_use"), msg("message_stop"),
+                   msg("message_start"), block_start("text"), text_delta("C'est fait."), msg("message_stop"),
+                   result(result="C'est fait.")]:
+            run2.feed(ev, spoken2.append, {})
+        self.assertEqual("".join(spoken2), "C'est fait.")
+        # Two text blocks in the answer keep their space; a dropped comment leaves no space behind
+        spoken3 = []
+        run3 = gateway.Run()
+        st = {}
+        for ev in [msg("message_start"), block_start("text"), text_delta("Je lis."), block_start("tool_use"),
+                   msg("message_stop"), msg("message_start"), block_start("text"), text_delta("Fait."),
+                   block_start("text"), text_delta("Autre."), msg("message_stop"), result(result="x")]:
+            run3.feed(ev, spoken3.append, st)
+        self.assertEqual("".join(spoken3), "Fait. Autre.")
+
+    def test_comment_before_a_tool_not_in_the_history(self):
+        """The text sent to the speaker, the history and the logbook is the final answer only."""
+        events = [{"type": "stream_event", "event": {"type": "message_start"}},
+                  text_delta("I'll read the sensor."),
+                  tool_use(HA + "ha_get_state", "t1"),
+                  {"type": "stream_event", "event": {"type": "message_stop"}},
+                  {"type": "stream_event", "event": {"type": "message_start"}},
+                  text_delta("19 degrés."),
+                  {"type": "stream_event", "event": {"type": "message_stop"}},
+                  result(result="19 degrés.")]
+        text, _, spoken = ask(Runner((events, 0, "")))
+        self.assertEqual((text, spoken), ("19 degrés.", "19 degrés."))
+
+    def test_unknown_word_is_asked_not_guessed(self):
+        en, fr = prompts.TEXT["en"]["system"], prompts.TEXT["fr"]["system"]
+        self.assertIn("When a word of the request matches no room, device or action you know", en)
+        self.assertIn("do not guess and do not act, even for a simple command", en)
+        self.assertIn('("Do you mean …?")', en)
+        self.assertIn("Quand un mot de la demande ne correspond à aucune pièce", fr)
+        self.assertIn("ne devine pas et n'agis pas, même pour une commande simple", fr)
+        self.assertIn("« Tu veux dire … ? »", fr)
+        self.assertNotIn("Enghien", en + fr)  # general rule, nothing of an installation
 
     def test_state_times_and_simple_commands(self):
         """1.7.7: an unchanged state is not stale; a simple command acts without reading first."""

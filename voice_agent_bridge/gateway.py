@@ -606,7 +606,12 @@ class Run:
     """What one `claude -p` run produced."""
 
     def __init__(self):
-        self.streamed: list[str] = []
+        self.streamed: list[str] = []  # what was said (sent to the speaker)
+        # Text of the call to the model in progress, held until it is known whether a tool call
+        # follows: words written just before a tool call ("I'll read the sensor") are not an
+        # answer and are never said (see settle)
+        self.held: list[str] = []
+        self.message_tool = False  # the call to the model in progress uses a tool
         self.session_id = None
         self.result = None
         self.returncode = None
@@ -633,6 +638,19 @@ class Run:
     def _now(self) -> float:
         return self.clock() - self.started
 
+    def settle(self, on_text, state: dict):
+        """End of a call to the model: say its text, unless it only came before a tool call."""
+        held, self.held = self.held, []
+        if held and self.message_tool:
+            log.debug("Words before a tool call, not said: %s", one_line("".join(held), 120))
+            state["gap"] = False
+            return
+        for piece in held:
+            self.streamed.append(piece)
+            if self.first_text_at is None:
+                self.first_text_at = self._now()
+            on_text(piece)
+
     def feed(self, ev: dict, on_text, state: dict):
         now = self._now()
         if self.ready_at is None:
@@ -646,11 +664,21 @@ class Run:
                 # is the wait (network, reading the prompt and the cache)
                 self.pass_started = now
                 self.pass_wait = now - self.asked_at if self.asked_at is not None else 0.0
-            elif inner.get("type") == "message_stop" and self.pass_started is not None:
-                self.passes.append((self.pass_wait, now - self.pass_started))
-                self.pass_started = None
+                self.held, self.message_tool = [], False
+                state["gap"] = False
+            elif inner.get("type") == "message_stop":
+                if self.pass_started is not None:
+                    self.passes.append((self.pass_wait, now - self.pass_started))
+                    self.pass_started = None
+                self.settle(on_text, state)
+            elif inner.get("type") == "message_delta":
+                if (inner.get("delta") or {}).get("stop_reason") == "tool_use":
+                    self.message_tool = True
             elif inner.get("type") == "content_block_start":
-                if self.streamed and inner.get("content_block", {}).get("type") == "text":
+                kind = (inner.get("content_block") or {}).get("type") or ""
+                if "tool_use" in kind:
+                    self.message_tool = True
+                elif kind == "text" and (self.streamed or self.held):
                     state["gap"] = True
             elif inner.get("type") == "content_block_delta":
                 delta = inner.get("delta", {})
@@ -659,13 +687,11 @@ class Run:
                     if state.get("gap"):
                         piece = " " + piece.lstrip()
                         state["gap"] = False
-                    self.streamed.append(piece)
-                    if self.first_text_at is None:
-                        self.first_text_at = now
-                    on_text(piece)
+                    self.held.append(piece)  # said at the end of this call to the model (settle)
         elif etype == "assistant":
             for block in (ev.get("message") or {}).get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
+                    self.message_tool = True
                     name = block.get("name") or "?"
                     self.tools.append(name)
                     self.tool_names[block.get("id") or ""] = name
@@ -690,6 +716,7 @@ class Run:
                     log.warning("Tool refused or failed: %s: %s", short_tool_name(name),
                                 one_line(tool_result_text(block.get("content")), 300))
         elif etype == "result":
+            self.settle(on_text, state)  # a stream that ended without message_stop
             self.result = ev
 
     def timing_text(self) -> str:

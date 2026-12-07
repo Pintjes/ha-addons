@@ -4,6 +4,25 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.7.8] - 2026-12-07
+
+### Fixed
+
+- Only the answer is said. The words Claude writes just before reading a
+  sensor or acting ("I'll read the sensor…", sometimes in another language)
+  were sent with the answer; they are now held back until the call to the
+  model ends, and dropped when a tool call follows. The history and the
+  logbook keep the answer only. The answer itself is now sent at the end of
+  the last call to the model, not word by word.
+
+### Changed
+
+- Instructions: when a word of the request matches no room, device or action
+  Domaestro knows (a likely misrecognition), and acting without it could touch
+  the wrong device or do the wrong thing, it no longer guesses or acts, even
+  for a simple command: it asks one short question that proposes the closest
+  match.
+
 ## [1.7.7] - 2026-12-06
 
 ### Changed
