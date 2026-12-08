@@ -31,7 +31,7 @@ def advice_of(row, **ctx):
 base = {"id": "0x4D", "name": "Prise demo", "area": "Cave", "available": False, "battery": False, "since": 1000.0}
 wifi = advice_of(dict(base, network="wifi"))
 assert wifi == advice.t("Check its power") and "Thread" not in wifi, wifi
-assert advice_of(dict(base, network="thread")) == advice.t("Unreachable")
+assert advice_of(dict(base, network="thread")) == advice.t("Unreachable: Thread diagnostic to do")
 
 # (2) one lock around the comparison with the previous values
 w = open(os.path.join(MG, "watcher.py"), encoding="utf-8").read()
@@ -49,12 +49,11 @@ for key in ("Recovery of {node}: back, fail-safe not closed (it expires by itsel
 
 # (4) the network note when the prefix is still published but no longer imposed
 P = "fd00:aaaa:bbbb:1::/64"
-# the page note (2.41.0) is short and has no prefix; the event of the watcher still carries it
 still = advice.t("OMR prefix {p} still published, no longer imposed: the other border routers (Google TV…) can publish "
                  "their prefixes again and the network change its prefix", p=P)
 assert "{p}" not in still and P in still
 a = open(os.path.join(MG, "advice.py"), encoding="utf-8").read()
-assert 'omr.get("current") == omr.get("wanted")' in a and "The fixed network address is no longer imposed" in a
+assert 'omr.get("current") == omr.get("wanted")' in a and "still published, no longer imposed" in a
 assert 'omr.get("current") == omr.get("wanted")' in w and 't("OMR prefix {p} still published, no longer imposed"' in w
 
 # (5) kind of the device in the offline event

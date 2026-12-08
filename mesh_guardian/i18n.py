@@ -83,21 +83,80 @@ FR = {
     "{n} h ago": "il y a {n} h",
     "{n} d ago": "il y a {n} j",
     "Comes back with {parent}": "Revient avec {parent}",
+    "its parent {parent} is unavailable too": "son parent {parent} est aussi indisponible",
     "Power cut in {area}?": "Coupure de courant dans {area} ?",
+    "{n} other mains-powered nodes of the room dropped at the same time": "{n} autres nodes sur secteur de la pièce sont tombées au même moment",
     "Remove the battery for 10s": "Retirer la pile 10 s",
     "Unplug it for 10s": "Débrancher 10 s",
+    "it did not come back after the recovery pings": "pas revenue après les pings de récupération",
     "Check its batteries": "Vérifier les piles",
     "Check its power": "Vérifier l'alimentation",
+    "Offline: cause unknown, the recovery attempt looks for it": "Hors ligne : cause inconnue, la tentative de récupération la cherche",
     "Answers now and then: unplug it for 10s": "Répond par intermittence : débrancher 10 s",
     "Answers now and then: remove the battery for 10s": "Répond par intermittence : retirer la pile 10 s",
+    "Answers now and then: try the recovery attempt": "Répond par intermittence : lancer la tentative de récupération",
+    "Thread diagnostic under way": "Diagnostic Thread en cours",
+    "Unreachable: Thread diagnostic to do": "Injoignable : diagnostic Thread à faire",
+    "it did not come back after the recovery pings; nothing proves yet that it is stuck: the recovery attempt asks the mesh for it":
+        "pas revenue après les pings de récupération ; rien ne prouve encore qu'elle est figée : la tentative de récupération interroge le maillage",
     "Weak Wi-Fi signal with {ap}": "Signal Wi-Fi faible avec {ap}",
     "Weak Wi-Fi signal": "Signal Wi-Fi faible",
+    "{rssi} dBm: move the node or an access point closer": "{rssi} dBm : rapprocher la node ou une borne",
+    "Find a new link: {name}, {signal} now": "Rechercher un nouveau lien : {name}, {signal} maintenant",
+    "it hears {name} better than its parent": "elle entend {name} mieux que son parent",
+    "Find a new link: {name}, {signal} {ago}": "Rechercher un nouveau lien : {name}, {signal} {ago}",
+    "it had a good link with {name} {ago}": "elle avait un bon lien avec {name} {ago}",
+    "Find a new link ({n} router in the room)": "Rechercher un nouveau lien ({n} routeur dans la pièce)",
+    "Find a new link ({n} routers in the room)": "Rechercher un nouveau lien ({n} routeurs dans la pièce)",
+    "routers of {area} it could attach to": "routeurs de {area} auxquels elle peut se rattacher",
+    "Find a new link ({n} router on the floor)": "Rechercher un nouveau lien ({n} routeur à l'étage)",
+    "Find a new link ({n} routers on the floor)": "Rechercher un nouveau lien ({n} routeurs à l'étage)",
+    "routers of the same floor it could attach to": "routeurs du même étage auxquels elle peut se rattacher",
     "Find a new link": "Rechercher un nouveau lien",
+    "it attaches again and picks the best parent it hears": "elle se rattache et choisit le meilleur parent qu'elle entend",
+    "Move the node: the router of the room does not hear it well": "Déplacer la node : le routeur de la pièce ne l'entend pas bien",
+    "Move the node: none of the {n} routers of the room hears it well": "Déplacer la node : aucun des {n} routeurs de la pièce ne l'entend bien",
     "Add a router in {area}": "Ajouter un routeur dans {area}",
+    "no better parent found by the search of {when}": "aucun meilleur parent trouvé par la recherche du {when}",
+    "this node loses its parent each time": "cette node perd son parent à chaque fois",
+    " · {n} node depends on it": " · {n} node en dépend",
+    " · {n} nodes depend on it": " · {n} nodes en dépendent",
     "Add a router between {a} and {b}": "Ajouter un routeur entre {a} et {b}",
+    "weak link with {peer}: a router has no parent to change, it needs a closer router": "lien faible avec {peer} : un routeur n'a pas de parent à changer, il lui faut un routeur plus proche",
+    "Weak link with {peer}, kept by Thread: nothing to do while it works":
+        "Lien faible avec {peer}, gardé par Thread : rien à faire tant qu'il fonctionne",
+    "Weak link with {peer}, kept by Thread: check near {x}": "Lien faible avec {peer}, gardé par Thread : vérifier près de {x}",
+    "what {a} hears from {b} is not given by the nodes": "ce que {a} entend de {b} n'est pas donné par les nodes",
+    "which direction is weak is not given by the nodes": "le sens faible n'est pas donné par les nodes",
+    "{a} hears {b} poorly ({signal})": "{a} entend mal {b} ({signal})",
+    "{a} hears {b} well ({signal})": "{a} entend bien {b} ({signal})",
+    "this path costs {d}, the one through {alt} as much: Thread keeps it":
+        "ce chemin coûte {d}, celui par {alt} autant : Thread le garde",
+    "this path costs {d}, the one through {alt} {c}: Thread keeps the lowest":
+        "ce chemin coûte {d}, celui par {alt} {c} : Thread garde le moins coûteux",
+    "Thread keeps this path": "Thread garde ce chemin",
+    "Thread keeps this path (the cost through the other routers is not known)":
+        "Thread garde ce chemin (le coût par les autres routeurs n'est pas connu)",
+    "it hears {alt} well: no router is missing": "elle entend bien {alt} : aucun routeur ne manque",
     "{a} and {b}": "{a} et {b}",
+    "strong signal with a low quality: look for 2.4 GHz interference near {x} (Wi-Fi access point, Wi-Fi channel overlapping the Thread channel)":
+        "signal fort mais qualité basse : chercher une interférence 2,4 GHz près de {x} (point d'accès Wi-Fi, canal Wi-Fi qui chevauche le canal Thread)",
+    "low signal: bring {a} and {b} closer or clear the way between them":
+        "signal bas : rapprocher {a} et {b} ou dégager le passage entre eux",
+    "look near {x} for 2.4 GHz interference (Wi-Fi access point, Wi-Fi channel overlapping the Thread channel) or an obstacle":
+        "chercher près de {x} une interférence 2,4 GHz (point d'accès Wi-Fi, canal Wi-Fi qui chevauche le canal Thread) ou un obstacle",
+    "if outages or slow answers appear: {todo}": "si des pannes ou des réponses lentes apparaissent : {todo}",
+    "Restarts ({n}× in 24h): update its firmware": "Redémarre ({n}× en 24 h) : mettre à jour son firmware",
+    "last restart: {reason}": "dernier redémarrage : {reason}",
+    "Restarts ({n}× in 24h): check its power": "Redémarre ({n}× en 24 h) : vérifier son alimentation",
+    "no reason reported by the node": "aucune raison indiquée par la node",
+    " · {n} node goes through it": " · {n} node passe par lui",
+    " · {n} nodes go through it": " · {n} nodes passent par lui",
+    "{name} is offline: check its power and its network": "{name} est hors ligne : vérifier son alimentation et son réseau",
     "{names} detached in the last 24h, the last time at {t}": "{names} : décroché dans les dernières 24 h, la dernière fois à {t}",
     "{names} detached in the last 24h": "{names} : décroché dans les dernières 24 h",
+    "{name} detaches ({n}× in 24h): check its power and its network": "{name} décroche ({n}× en 24 h) : vérifier son alimentation et son réseau",
+    "Announced on the fabric, unknown to the Matter Server: {ids}": "Annoncée sur le fabric, inconnue du Matter Server : {ids}",
     "{node}: {action}": "{node} : {action}",
     "{parent} restarts ({n}× in 24h): finding a new link could improve the situation":
         "{parent} redémarre ({n}× en 24 h) : rechercher un nouveau lien pourrait améliorer la situation",
@@ -216,6 +275,10 @@ FR = {
     "Recovery of {node}: ArmFailSafe refused ({res})": "Récupération de {node} : ArmFailSafe refusé ({res})",
     "Recovery of {node}: ConnectNetwork refused ({res})": "Récupération de {node} : ConnectNetwork refusé ({res})",
     "OMR prefix {p} still published, no longer imposed": "Préfixe OMR {p} encore publié, plus imposé",
+    "OMR prefix {p} still published, no longer imposed: the other border routers (Google TV…) can publish "
+    "their prefixes again and the network change its prefix":
+        "Préfixe OMR {p} encore publié, plus imposé : les autres border routers (Google TV…) peuvent republier "
+        "leurs préfixes et le réseau changer de préfixe",
     "Thread leader: {before} → {after}": "Leader Thread : {before} → {after}",
     "Thread partitions: {before} → {after}": "Partitions Thread : {before} → {after}",
     "Border router {name}: detach ({d}s)": "Border router {name} : décrochage ({d} s)",
@@ -340,6 +403,14 @@ FR = {
     "{name}: USB/IP link cut ({server})": "{name} : lien USB/IP coupé ({server})",
     "{server} does not answer": "{server} ne répond pas",
     # USB/IP Link: latency of the link that carries the radio
+    "USB/IP link to {server} slow: {avg} ms on average (worst {max} ms), the radio of the border router "
+    "can drop: check the network between Home Assistant and that computer (Wi-Fi, cable, load)":
+        "Lien USB/IP vers {server} lent : {avg} ms en moyenne (pire {max} ms), la radio du border router "
+        "peut décrocher : vérifier le réseau entre Home Assistant et cet ordinateur (Wi-Fi, câble, charge)",
+    "USB/IP link to {server} with peaks: {max} ms at worst for {avg} ms on average, the radio of the border "
+    "router can drop: check the network between Home Assistant and that computer (Wi-Fi, cable, load)":
+        "Lien USB/IP vers {server} avec des pics : jusqu'à {max} ms pour {avg} ms en moyenne, la radio du border "
+        "router peut décrocher : vérifier le réseau entre Home Assistant et cet ordinateur (Wi-Fi, câble, charge)",
     # Thread Anchor: pause, catch-up, takeover, proposal
     "Thread Anchor is stopped": "Thread Anchor est arrêté",
     "Thread Anchor stopped: OMR prefix {p} still published, no longer imposed":
@@ -359,10 +430,26 @@ FR = {
     "Sweep skipped: {why}": "Balayage sauté : {why}",
     "Catch-up after the cut: every node that dropped is back": "Rattrapage après la coupure : toutes les nodes tombées sont revenues",
     "Catch-up after the cut: {n} nodes pinged ({names})": "Rattrapage après la coupure : {n} nodes relancées ({names})",
+    "The other border routers (Google TV…) took over the OMR prefix: {fav} instead of {wanted}; "
+    "{n} node took it, it comes back to {wanted} with the border router of Home Assistant":
+        "Les autres border routers (Google TV…) ont repris la main sur le préfixe OMR : {fav} au lieu de {wanted} ; "
+        "{n} node l'a pris, elle reviendra sur {wanted} avec le border router de Home Assistant",
+    "The other border routers (Google TV…) took over the OMR prefix: {fav} instead of {wanted}; "
+    "{n} nodes took it, they come back to {wanted} with the border router of Home Assistant":
+        "Les autres border routers (Google TV…) ont repris la main sur le préfixe OMR : {fav} au lieu de {wanted} ; "
+        "{n} nodes l'ont pris, elles reviendront sur {wanted} avec le border router de Home Assistant",
+    "Recovery of lost nodes paused while {why}: the nodes that drop meanwhile are pinged once it is back":
+        "Récupération des nodes perdues en pause, cause : {why} ; les nodes qui tombent entre-temps seront relancées à son retour",
     "Fixed OMR prefix {p} back in place on the border router":
         "Préfixe OMR imposé {p} de nouveau en place sur le border router",
     "Fixed OMR prefix {p} no longer in place on the border router (now: {cur})":
         "Préfixe OMR imposé {p} plus en place sur le border router (actuellement : {cur})",
+    "Fixed OMR prefix {p} no longer in place on the border router (now: {cur}): the other border "
+    "routers (Google TV…) can publish their prefixes again and the network change its prefix":
+        "Préfixe OMR imposé {p} plus en place sur le border router (actuellement : {cur}) : les autres border "
+        "routers (Google TV…) peuvent republier leurs préfixes et le réseau changer de préfixe",
+    "{name}: USB/IP link cut since {at}, the radio it carries is out":
+        "{name} : lien USB/IP coupé depuis {at}, la radio qu'il porte est hors service",
     # alive test of the recovery attempt, announcement in a node's place (trial)
     "{node}: alive test: {radio}; {ping}": "{node} : test de vie : {radio} ; {ping}",
     "heard on the radio by {who} {ago} ago": "entendue à la radio par {who} il y a {ago}",
@@ -394,6 +481,10 @@ FR = {
     "{node}: still not announcing itself on the prefix of the network after 24 h, announcement in its place withdrawn":
         "{node} : ne s'annonce toujours pas elle-même sur le préfixe du réseau après 24 h, annonce à sa place retirée",
     # Thread diagnostic by Thread Anchor (recovery attempt)
+    "Network stack stuck: last resort, cut its power for 10s (your call)":
+        "Pile réseau figée : dernier recours, couper son alimentation 10 s (à toi de décider)",
+    "Only has the old address prefix: a remedy on the border router is possible":
+        "N'a que l'ancien préfixe d'adresse : un remède sur le border router est possible",
     "no answer from Thread Anchor": "pas de réponse de Thread Anchor",
     "Thread diagnostic ({where}) failed: {why}": "Diagnostic Thread ({where}) impossible : {why}",
     "answers through the mesh ({ms} ms)": "répond par le maillage ({ms} ms)",
@@ -414,6 +505,18 @@ FR = {
         "à distance : couper son alimentation 10 s est le dernier recours, à toi de décider",
     "{node}: recovery attempt not sent: stayed on the old prefix {prefix}, its new address is not known":
         "{node} : tentative de récupération non envoyée : restée sur l'ancien préfixe {prefix}, sa nouvelle adresse n'est pas connue",
+    "Stayed on an old address prefix, no longer used on the network":
+        "Restée sur un ancien préfixe d'adresse, plus utilisé sur le réseau",
+    "heard by {name} {m} min ago ({rssi} dBm)": "entendue par {name} il y a {m} min ({rssi} dBm)",
+    "Alive but unreachable: try the recovery attempt": "Vivante mais injoignable : lancer la tentative de récupération",
+    "{alive}: it has power and its radio works, it cannot be reached at its address (announcement or prefix out of date)":
+        "{alive} : elle a du courant et sa radio fonctionne, mais elle est injoignable à son adresse (annonce ou préfixe périmé)",
+    "Stayed on the old address prefix after {br} changed it at {at}":
+        "Restée sur l'ancien préfixe d'adresse après le changement fait par {br} à {at}",
+    "{prefix}: its new address is not known, no command reaches it until it announces itself again":
+        "{prefix} : sa nouvelle adresse n'est pas connue, aucune commande ne l'atteint tant qu'elle ne s'annonce pas à nouveau",
+    "The border routers changed the address prefix {n}× in 24h: each time every node must take a new address, the ones that do not follow drop":
+        "Les border routers ont changé le préfixe d'adresse {n}× en 24 h : à chaque fois, toutes les nodes doivent prendre une nouvelle adresse, celles qui ne suivent pas décrochent",
     "{node}: reset from a distance, to pair again": "{node} : réinitialisée à distance, à appairer à nouveau",
     "{node}: removed from Home Assistant": "{node} : supprimée de Home Assistant",
     "{what} failed, started again: {err}": "{what} en échec, relancé : {err}",
@@ -437,59 +540,6 @@ FR = {
     'Thread nodes unreachable from Home Assistant: no route to the Thread network ({bad} nodes)': "{bad} nodes Thread injoignables : pas de route depuis Home Assistant",
     '; border routers on another network: {names}': " ; border routers sur un autre sous-réseau : {names}",
     'Thread nodes reachable again': 'Nodes Thread de nouveau joignables',
-    # advice and notes of the page (2.41.0): short, no technical word
-    "USB/IP link slow ({avg} ms). Check the network between Home Assistant and {server}.": "Lien USB/IP lent ({avg} ms). Vérifier le réseau entre Home Assistant et {server}.",
-    "USB/IP link unsteady (up to {max} ms). Check the network between Home Assistant and {server}.": "Lien USB/IP instable (jusqu'à {max} ms). Vérifier le réseau entre Home Assistant et {server}.",
-    "The fixed network address is no longer imposed. Other border routers can change it again.": "L'adresse réseau fixe n'est plus imposée. D'autres border routers peuvent la changer à nouveau.",
-    "The fixed network address is not in place. Other border routers can change it again.": "L'adresse réseau fixe n'est pas en place. D'autres border routers peuvent la changer à nouveau.",
-    "Another border router imposed its own network address. {n} node took it; it returns to the fixed one.": "Un autre border router a imposé sa propre adresse réseau. {n} node l'a prise ; elle revient à l'adresse fixe.",
-    "Another border router imposed its own network address. {n} nodes took it; they return to the fixed one.": "Un autre border router a imposé sa propre adresse réseau. {n} nodes l'ont prise ; elles reviennent à l'adresse fixe.",
-    "Recovery paused: {why}. Nodes that drop meanwhile are pinged afterwards.": "Récupération en pause : {why}. Les nodes qui décrochent entre-temps seront testées ensuite.",
-    "The network address changed {n}× in 24 h. Each time, nodes that do not follow drop.": "L'adresse réseau a changé {n}× en 24 h. À chaque fois, les nodes qui ne suivent pas décrochent.",
-    "Unknown device {ids}. The network lists it, Home Assistant does not.": "Appareil inconnu {ids}. Le réseau le connaît, Home Assistant non.",
-    " {n} node depends on it.": " {n} node en dépend.",
-    " {n} nodes depend on it.": " {n} nodes en dépendent.",
-    "{name} is offline. Check its power and its network.": "{name} est hors ligne. Vérifier son alimentation et son réseau.",
-    "USB/IP link cut since {at}. The radio of {name} is out.": "Lien USB/IP coupé depuis {at}. La radio de {name} est hors service.",
-    "Stuck: last resort": "Bloquée : dernier recours",
-    "Cut its power for 10 s.": "Couper son alimentation 10 s.",
-    "Look for Wi-Fi devices or obstacles near it or near {peer}.": "Chercher des appareils Wi-Fi ou des obstacles près d'elle ou près de {peer}.",
-    "{name} detached {n}× in 24 h. Check its power and its network.": "{name} a décroché {n}× en 24 h. Vérifier son alimentation et son réseau.",
-    "On an old network address": "Sur une ancienne adresse réseau",
-    "A fix on the border router is possible.": "Une correction sur le border router est possible.",
-    "Move the node or the access point closer.": "Rapprocher la node ou le point d'accès.",
-    "Restarts often": "Redémarre souvent",
-    "No command reaches it until it reconnects.": "Aucune commande ne l'atteint avant sa reconnexion.",
-    "It hears {name} better than its parent.": "Elle entend {name} mieux que son parent.",
-    "Move the node": "Déplacer la node",
-    "No better link found on {when}: the routers of the room hear it poorly.": "Aucun meilleur lien trouvé le {when} : les routeurs de la pièce l'entendent mal.",
-    "No better link found on {when}.": "Aucun meilleur lien trouvé le {when}.",
-    "Weak signal with {peer}": "Signal faible avec {peer}",
-    "{n}× in 24 h. Update its firmware.": "{n}× en 24 h. Mettre à jour son firmware.",
-    "Alive but unreachable": "En vie mais injoignable",
-    "It has power but its address is out of date: try the recovery attempt.": "Elle est alimentée mais son adresse est périmée : essayer la tentative de récupération.",
-    "It had a good link with {name} {ago}.": "Elle avait un bon lien avec {name} {ago}.",
-    "{parent} is unreliable": "{parent} n'est pas fiable",
-    "No other router is heard well.": "Aucun autre routeur n'est bien entendu.",
-    "{n}× in 24 h, no reason given. Check its power.": "{n}× en 24 h, sans raison donnée. Vérifier son alimentation.",
-    "Its parent is unavailable too.": "Son parent est aussi indisponible.",
-    "{n} router in {area} it can attach to.": "{n} routeur dans {area} auquel elle peut se rattacher.",
-    "{n} routers in {area} it can attach to.": "{n} routeurs dans {area} auxquels elle peut se rattacher.",
-    "It restarted {n}× in 24 h and drops this node: try “Find a new link”.": "Il a redémarré {n}× en 24 h et lâche cette node : essayer « Rechercher un nouveau lien ».",
-    "It detached {n}× in 24 h and drops this node: try “Find a new link”.": "Il a décroché {n}× en 24 h et lâche cette node : essayer « Rechercher un nouveau lien ».",
-    "{n} other mains nodes dropped together.": "{n} autres nodes sur secteur ont décroché en même temps.",
-    "{n} router on its floor it can attach to.": "{n} routeur sur son étage auquel elle peut se rattacher.",
-    "{n} routers on its floor it can attach to.": "{n} routeurs sur son étage auxquels elle peut se rattacher.",
-    "It attaches again to the best parent it hears.": "Elle se rattache au meilleur parent qu'elle entend.",
-    "It dropped {n}× in 24 h.": "Elle a décroché {n}× en 24 h.",
-    "It did not come back after the recovery pings.": "Elle n'est pas revenue après les pings de récupération.",
-    "Recovery attempt under way": "Tentative de récupération en cours",
-    "Unreachable": "Injoignable",
-    "Try the recovery attempt: it asks the mesh whether it is stuck.": "Essayer la tentative de récupération : elle demande au réseau si la node est bloquée.",
-    "Answers now and then": "Répond de temps en temps",
-    "Try the recovery attempt.": "Essayer la tentative de récupération.",
-    "Offline: cause unknown": "Hors ligne : cause inconnue",
-    "The recovery attempt looks for it.": "La tentative de récupération la cherche.",
 }
 
 

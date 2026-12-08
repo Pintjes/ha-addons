@@ -4,6 +4,13 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.1] - 2026-12-08
+
+### Changed
+
+- **Back to the 2.40.30 page, advice and documentation.** The simpler page of 2.41.0 is withdrawn: at start, while the app connects to the Matter Server, it showed node ids instead of names and 
+ever as last contact. Nothing else changes: this version is the 2.40.30 code.
+
 ## [2.41.0] - 2026-12-08
 
 ### Changed

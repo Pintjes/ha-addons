@@ -116,9 +116,8 @@ other = {"id": "0x36", "name": "Prise Voisine", "area": "Cave", "network": "thre
 ctx = {"now": now, "tried": {}, "forced": {}, "weak_since": {}, "unstable": {}, "history": lambda rid: [],
        "gave_up": set(), "ghosts": [], "omr_changes": 3}
 notes = advice.advise([row, other], [], ctx)
-# 2.41.0: short advice, no prefix, no border router name (the cause stays in the event)
-assert row["advice"] == t("On an old network address")
-assert OLD not in row["advice_detail"] and "Routeur tiers A" not in row["advice_detail"]
+assert row["advice"] == t("Stayed on the old address prefix after {br} changed it at {at}", br="Routeur tiers A", at="06:17")
+assert OLD in row["advice_detail"]
 assert any(lvl == "warn" and "3" in txt for lvl, txt in notes), notes
 ctx["omr_changes"] = 1
 assert not any(lvl == "warn" for lvl, _ in advice.advise([dict(row)], [], ctx))
@@ -198,7 +197,7 @@ ctx = {"now": now, "tried": {}, "forced": {}, "weak_since": {}, "unstable": {}, 
        "usb_links": {"server": "192.168.1.10", "server_ok": False,
                      "devices": [{"name": "ZBT-2", "attached": False, "since": at, "error": None}]}}
 notes = advice.advise([], [], ctx)
-assert notes == [("bad", t("USB/IP link cut since {at}. The radio of {name} is out.", name="ZBT-2", at="06:17")
+assert notes == [("bad", t("{name}: USB/IP link cut since {at}, the radio it carries is out", name="ZBT-2", at="06:17")
                   + " (" + t("{server} does not answer", server="192.168.1.10") + ")")], notes
 ctx["usb_links"]["devices"][0]["attached"] = True
 assert advice.advise([], [], ctx) == []
@@ -249,7 +248,7 @@ ctx = {"now": 5000, "tried": {}, "forced": {}, "weak_since": {}, "unstable": {},
        "gave_up": set(), "ghosts": [], "omr_changes": 0, "usb_links": {"server": "s", "devices": [], "omr": err},
        "omr_fixed_off": 4990}
 notes = advice.advise([], [], ctx)
-assert len(notes) == 1 and notes[0][0] == "bad" and "404" in notes[0][1] and P not in notes[0][1], notes   # 2.41.0: no prefix in the note
+assert len(notes) == 1 and notes[0][0] == "bad" and "404" in notes[0][1] and P in notes[0][1], notes
 ctx["usb_links"]["omr"] = gap
 assert advice.advise([], [], ctx) == []
 ctx["omr_fixed_off"] = 4900
