@@ -61,27 +61,14 @@
   .sheet .advice.warn svg { color: var(--acc-txt) !important; }
   .verdict h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25; }
   .verdict p { margin: 4px 0 0; color: var(--mut); }
-  .facts { display: grid; grid-template-columns: repeat(4, auto); gap: 8px 22px; margin-top: 16px; justify-content: start; }
+  .facts { display: grid; grid-template-columns: repeat(3, auto); gap: 8px 22px; margin-top: 16px; justify-content: start; }
   .facts div > span { display: block; font-size: 12px; color: var(--mut); }
   .facts div b { font-size: 16px; font-weight: 600; }
   .score { border-left: 1px solid var(--line); }
   .score .big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
   .score .big b { font-size: 34px; font-weight: 600; letter-spacing: -.02em; }
-  .score .big .lab { font-weight: 600; }
-  .score .trend { font-size: 12px; color: var(--mut); }
-  .parts { margin-top: 10px; display: grid; gap: 5px; }
-  .part { display: grid; grid-template-columns: 96px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; }
-  .part .bar { position: relative; height: 6px; border-radius: 3px; background: var(--line); }
-  .part .bar i { position: absolute; left: 0; top: 0; }
-  .part .bar u { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--txt); opacity: .55; border-radius: 1px; }
-  .legend24 { display: inline-flex; align-items: center; gap: 5px; }
-  .legend24 u { display: inline-block; width: 2px; height: 11px; background: var(--txt); opacity: .55; }
-  .part .bar i { display: block; height: 100%; border-radius: 3px; background: var(--acc); }
-  .part.low .bar i { background: var(--warn); }
-  .part .bar b { position: absolute; top: 0; height: 100%; }
-  .part .bar b.gain { background: var(--ok); }
-  .part .bar b.loss { background: var(--bad); opacity: .85; }
-  .part span:last-child { text-align: right; }
+  .score .big .lab { font-size: 26px; font-weight: 600; }
+  .score .lab.ok { color: var(--ok); } .score .lab.warn { color: var(--warn); } .score .lab.bad { color: var(--bad); }
 
   .todo { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 10px; }
   .issue { display: flex; gap: 12px; padding: 12px 14px; text-align: left; width: 100%; border-left-width: 4px; }
@@ -97,35 +84,16 @@
   button.open { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }
   .issue .what { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 
-  /* border router cards: one grid, same width, same three lines (name and badge; role; state) */
-  .brs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 8px; }
-  .br { padding: 10px 12px; display: flex; gap: 10px; align-items: flex-start; cursor: pointer; min-width: 0; }
-  .br .ic { margin-top: 1px; }
-  .br .brx { flex: 1; min-width: 0; display: grid; gap: 2px; }
-  .br .brn { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .br .brn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* the line of the fixed network prefix: the whole width of the card, under a thin rule */
-  .br { flex-wrap: wrap; }
-  .br .ancl { flex-basis: 100%; display: flex; align-items: center; gap: 2px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; }
-  .br .ancv { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-  .br .ancv i, .facts .ancv i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  .br .ancv.ok, .facts .ancv.ok { color: var(--ok); } .br .ancv.warn, .facts .ancv.warn { color: var(--warn); }
-  /* a state in the facts (automatic recovery): dot and word as on the line of the imposed prefix */
+  /* a state in the facts (automatic recovery): a dot and a word */
   .facts .ancv { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
-  .br .brp { color: var(--mut); display: inline-flex; }
-  .br small { color: var(--mut); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* small "i" (the info icon of the page, muted): its text on hover */
-  .tipi { display: inline-flex; vertical-align: -2px; margin-left: 4px; color: var(--mut); cursor: help; }
-  .tipi svg { width: 1em; height: 1em; }
-  .sheet .anc p { margin: 4px 0; }
+  .facts .ancv i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .facts .ancv.ok { color: var(--ok); } .facts .ancv.warn { color: var(--warn); }
 
   .st { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 6px; border-radius: 999px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
   .st.ok { background: var(--ok-soft); } .st.ok svg { color: var(--ok); }
   .st.bad { background: var(--bad-soft); } .st.bad svg { color: var(--bad); }
   .st.warn { background: var(--warn-soft); } .st.warn svg { color: var(--warn); }
   .st.ic { padding: 4px; }
-  .sig { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .sig.ok svg { color: var(--ok); } .sig.warn svg { color: var(--warn); } .sig.bad svg { color: var(--bad); }
   .old, .old * { color: var(--mut) !important; }   /* a value the node gave too long ago: never shown as current */
 
   .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
@@ -138,35 +106,12 @@
   .list { overflow: visible; }
   .list .row:last-child { border-radius: 0 0 var(--r) var(--r); }
   .cols, .row { display: grid; gap: 12px; align-items: center; padding: 0 16px;
-    grid-template-columns: var(--gt, minmax(190px, 2fr) 128px minmax(190px, 1.7fr) 150px 92px 118px minmax(150px, 1.8fr)); }
+    grid-template-columns: minmax(180px, 2fr) 128px 105px 110px minmax(190px, 2.4fr) 72px; }
   .list { position: relative; }
-  .colset { position: absolute; top: 4px; right: 6px; width: 30px; height: 30px; border-radius: 8px; border: 0; background: none;
-    color: var(--mut); cursor: pointer; display: grid; place-items: center; z-index: 2; }
-  .colset:hover, .colset[aria-expanded="true"] { background: var(--acc-soft); color: var(--acc-txt); }
-  .colmenu { position: absolute; top: 38px; right: 6px; z-index: 3; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-    box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 8px 4px; min-width: 230px; max-height: 60vh; overflow: auto; display: none; }
-  .colmenu.on { display: block; }
-  .colmenu label { display: flex; align-items: center; gap: 10px; padding: 6px 12px; min-height: 34px; cursor: pointer; border-radius: 6px; }
-  .colmenu label:hover { background: var(--acc-soft); }
-  .colmenu label.fixed { opacity: .55; cursor: default; }
-  .colmenu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 8px; }
-  .colmenu .reset { all: unset; cursor: pointer; display: block; padding: 6px 12px; color: var(--acc-txt); font-size: 13px; }
-  body:not(.narrow) .cols, body:not(.narrow) .row { min-width: var(--minw, 0); }
-  .tools { position: relative; }
-  .tools .colset { position: static; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); flex: none; }
-  .tools .colmenu { top: calc(100% + 6px); right: 0; }
+  body:not(.narrow) .cols, body:not(.narrow) .row { min-width: 880px; }
   .pw { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .bat-ok { color: var(--ok); } .bat-warn { color: var(--warn); } .bat-bad { color: var(--bad); }
   .scroll { overflow-x: auto; border-radius: var(--r); }
-  body.narrow .colset, body.narrow .colmenu { display: none; }
-  .st + .rl { display: block; font-size: 12px; color: var(--mut); margin-top: 3px; padding-left: 4px; }
-  .cols [draggable="true"] { cursor: grab; }
-  .cols .drop { box-shadow: inset 2px 0 var(--acc); }
-  .colmenu .drop { box-shadow: inset 0 2px var(--acc); }
-  .dragging { opacity: .45; }
-  .colmenu .grip { color: var(--mut); cursor: grab; font-size: 12px; letter-spacing: -2px; }
-  .row > .x0 { font-variant-numeric: tabular-nums; }
-  body.narrow .row > .x0 { display: none; }
   .cols { min-height: 38px; font-size: 12px; font-weight: 600; color: var(--mut); border-bottom: 1px solid var(--line); }
   .cols button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; min-height: 38px; border-radius: 4px; }
   .cols button:hover, .cols button.on { color: var(--txt); }
@@ -178,7 +123,6 @@
   .row.down { box-shadow: inset 4px 0 var(--bad); }
   .row .nm b { display: block; font-weight: 600; }
   .row small { color: var(--mut); font-size: 12px; }
-  .row .lk span.p { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .new { font-size: 11px; font-weight: 600; color: var(--acc-txt); border: 1px solid currentColor; border-radius: 6px; padding: 0 5px; margin-left: 4px; vertical-align: 2px; }
   .adv { font-size: 13px; display: flex; gap: 6px; }
   .adv.warn svg { color: var(--warn); } .adv.info svg { color: var(--acc-txt); }
@@ -219,10 +163,6 @@
   .sheet .advice.warn svg { color: var(--warn); } .sheet .advice.info svg { color: var(--acc-txt); } .sheet .advice.bad svg { color: var(--bad); }
   .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 16px 0 0; }
   .kv div > span:first-child { display: block; font-size: 12px; color: var(--mut); }
-  .chart .stats { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--mut); }
-  .chart .stats b { color: var(--txt); font-size: 15px; }
-  .chart svg { width: 100%; height: 96px; display: block; margin-top: 4px; }
-  .chart text { font-size: 10px; fill: var(--mut); }
   .sheet ul { margin: 4px 0 0; padding-left: 18px; }
   .sheet details { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
   .sheet summary { cursor: pointer; font-weight: 600; min-height: 32px; }
@@ -280,7 +220,6 @@
   .nmf .btn.x { width: auto; height: auto; min-height: 36px; border: 1px solid var(--line); border-radius: 10px; font-size: inherit; margin: 0; }
   .sheet-acts .act[data-reset]:hover:not(:disabled), .btn.danger:not(:disabled) { color: var(--bad); border-color: var(--bad); }
   .rsok { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; cursor: pointer; }
-  .brf { margin: -4px 0 10px; font-size: 13px; }
   .acts { display: inline-grid; grid-template-columns: repeat(2, 28px); gap: 4px; }
   .act[data-act="remove"]:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); }
   .act { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--mut);
@@ -317,22 +256,15 @@
   <section class="card hero" id="hero"><div class="empty" id="loading"></div></section>
   <h2 id="todoTitle"></h2>
   <div class="todo" id="todo"></div>
-  <section class="card anchor" id="anchor" style="display:none"></section>
-  <h2 id="brTitle"></h2>
-  <p class="mut brf" id="brFilter"></p>
-  <div class="brs" id="brs"></div>
   <h2 id="nodesTitle"></h2>
   <div class="tools">
     <input type="search" id="q">
     <div class="chips" id="chips"></div>
-    <button class="colset" id="colset" aria-haspopup="true" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
-    <div class="colmenu" id="colmenu" role="menu"></div>
   </div>
   <div class="card list">
     <div class="scroll"><div class="cols" id="cols"></div>
     <div id="rows"></div></div>
   </div>
-  <details class="note"><summary id="noteTitle"></summary><p id="noteText"></p></details>
 </div>
 <div class="scrim" id="scrim"></div>
 <aside class="sheet" id="sheet" role="dialog" aria-modal="true"></aside>
@@ -353,7 +285,7 @@ const T = {
     f_cmd:"Matter commands · 1h", f_cmd_tip:"Sent by Mesh Guardian to the nodes, through the Matter Server (cache reads left out)", f_cmd_day:"24h: {n}", f_cmd_since:"Since {t}: {n}",
     f_omr:"Prefix changes · 24h", f_omr_tip:"Times the border routers changed the address prefix of the Thread network: each time every node must take a new address, the ones that do not follow drop",
     anc_title:"OMR prefix", anc_tip:"Address prefix of the Thread network, kept on the border router of Home Assistant by the Thread Anchor app",
-    anc_prop:"Stable prefix to fix: {p}. It is the one the network uses now: no device changes its address.", anc_btn:"Fix this prefix",
+    anc_prop:"Stable prefix to fix: {p}. It is the one the network uses now: no device changes its address.", anc_btn:"Fix this prefix", anc_card:"Keep the network address stable", anc_card_sub:"Fix the current network address so that it stays the same.", q_net:"Network quality",
     anc_confirm:"Write {p} into the options of Thread Anchor and restart it?", anc_done:"Prefix {p} fixed, Thread Anchor restarts",
     anc_fail:"The prefix could not be fixed", anc_changed:"The prefix of the network changed meanwhile: look again", anc_missing:"Thread Anchor not found among the apps",
     anc_in:"Fixed network prefix · Active · {p}", anc_out:"Fixed network prefix · Not in place · {p}",
@@ -388,7 +320,7 @@ const T = {
     brf_card:"no Thread network announced", brf_nonet:"Announcing no Thread network: {n} (shown, not counted in the partitions or as the leader).",
     br_usb:"radio over USB/IP {v} ms", br_seen:"seen {t}", br_never:"never seen", br_primary:"primary", offline:"offline", other_subnet:"other subnet than Home Assistant",
     nodes:"Nodes", search:"Filter: name, area, model…", c_all:"All", c_issues:"To handle", c_bat:"On battery",
-    h_node:"Node", h_status:"Status · role", h_link:"Attachment · signal", h_resp:"Response", h_bat:"Power", h_last:"Last contact", h_adv:"Advice",
+    h_node:"Node", h_status:"Status", h_link:"Attachment · signal", h_resp:"Response", h_bat:"Power", h_last:"Last contact", h_adv:"Advice",
     available:"available", unavailable:"unavailable", unav_since:"unavailable since {t}", no_answer:"no answer", avg:"avg. {v}", contact:"Contact ",
     best_tip:"Router: the neighbor it sends through towards the border router", link_tip:"End device: its parent. Router: the neighbor it sends through",
     parent_tip:"The router this end device sends all its traffic through", h_br:"Border router", hop1:"1 hop", hops:"{n} hops", hops_min:"at least", t_path:"Full path",
@@ -406,7 +338,7 @@ const T = {
     a_recover_confirm:"{n}: try to recover it? Its Thread connection is restarted if the command reaches it.",
     a_recover_pending:"{n}: recovery attempt started, result within a few minutes",
     a_recover_unsupported:"{n}: recovery attempt not possible (its Thread network is not known)",
-    a_recover_stale:"{n}: not tried. It stayed on the old address prefix {p} after {br} changed it at {at}: its new address is not known, so no command can reach it until it announces itself again",
+    a_recover_stale:"{n}: not tried. It is on an old network address: no command reaches it until it reconnects",
     a_recover_busy:"A recovery attempt or a parent search is already running", ap_ph:"Name of this access point", save:"Save", saved:"Saved", ap:"Access point", ap_unknown:"Unnamed access point: name it in the node panel",
     to_ha:"Path to Home Assistant", r_direct:"{br} directly", r_via:"{br} via {via}", r_parent:"parent {p}, then ", r_cost:"cost {c}",
     r_cost_tip:"Path cost: 1 per good hop, up to 4 for a weak link. The nearest border router is the one with the lowest cost.", r_unknown:"not known yet", 
@@ -465,7 +397,7 @@ const T = {
     f_cmd:"Commandes Matter · 1 h", f_cmd_tip:"Envoyées aux nodes par Mesh Guardian, via le Matter Server (lectures du cache exclues)", f_cmd_day:"24 h : {n}", f_cmd_since:"Depuis {t} : {n}",
     f_omr:"Changements de préfixe · 24 h", f_omr_tip:"Nombre de fois où les border routers ont changé le préfixe d'adresse du réseau Thread : à chaque fois, toutes les nodes doivent prendre une nouvelle adresse, celles qui ne suivent pas décrochent",
     anc_title:"Préfixe OMR", anc_tip:"Préfixe d'adresse du réseau Thread, maintenu sur le border router de Home Assistant par l'app Thread Anchor",
-    anc_prop:"Préfixe stable à imposer : {p}. C'est celui que le réseau utilise maintenant : aucun appareil ne change d'adresse.", anc_btn:"Imposer ce préfixe",
+    anc_prop:"Préfixe stable à imposer : {p}. C'est celui que le réseau utilise maintenant : aucun appareil ne change d'adresse.", anc_btn:"Imposer ce préfixe", anc_card:"Garder l'adresse du réseau stable", anc_card_sub:"Imposer l'adresse réseau actuelle pour qu'elle reste la même.", q_net:"Qualité du réseau",
     anc_confirm:"Écrire {p} dans les options de Thread Anchor et le redémarrer ?", anc_done:"Préfixe {p} imposé, Thread Anchor redémarre",
     anc_fail:"Le préfixe n'a pas pu être imposé", anc_changed:"Le préfixe du réseau a changé entre-temps : regarde à nouveau", anc_missing:"Thread Anchor introuvable parmi les apps",
     anc_in:"Préfixe réseau imposé · Actif · {p}", anc_out:"Préfixe réseau imposé · Pas en place · {p}",
@@ -500,7 +432,7 @@ const T = {
     brf_card:"aucun réseau Thread annoncé", brf_nonet:"Sans réseau Thread annoncé : {n} (affichés, pas comptés dans les partitions ni comme leader).",
     br_usb:"radio via USB/IP {v} ms", br_seen:"vu {t}", br_never:"jamais vu", br_primary:"primaire", offline:"hors ligne", other_subnet:"autre sous-réseau que Home Assistant",
     nodes:"Nodes", search:"Filtrer : nom, pièce, modèle…", c_all:"Toutes", c_issues:"À traiter", c_bat:"Sur pile",
-    h_node:"Node", h_status:"Statut · rôle", h_link:"Rattachement · signal", h_resp:"Réponse", h_bat:"Alimentation", h_last:"Dernier contact", h_adv:"Conseil",
+    h_node:"Node", h_status:"Statut", h_link:"Rattachement · signal", h_resp:"Réponse", h_bat:"Alimentation", h_last:"Dernier contact", h_adv:"Conseil",
     available:"disponible", unavailable:"indisponible", unav_since:"indisponible depuis {t}", no_answer:"pas de réponse", avg:"moy. {v}", contact:"Contact ",
     best_tip:"Routeur : le voisin par lequel il transmet vers le border router", link_tip:"Appareil final : son parent. Routeur : le voisin par lequel il transmet",
     parent_tip:"Le routeur par lequel cet appareil final fait passer tout son trafic", h_br:"Border router", hop1:"1 saut", hops:"{n} sauts", hops_min:"au moins", t_path:"Chemin complet",
@@ -518,7 +450,7 @@ const T = {
     a_recover_confirm:"{n} : tenter de la récupérer ? Sa connexion Thread est relancée si la commande lui parvient.",
     a_recover_pending:"{n} : tentative de récupération lancée, résultat dans quelques minutes",
     a_recover_unsupported:"{n} : tentative de récupération impossible (son réseau Thread n'est pas connu)",
-    a_recover_stale:"{n} : pas tentée. Elle est restée sur l'ancien préfixe d'adresse {p} après le changement fait par {br} à {at} : sa nouvelle adresse n'est pas connue, aucune commande ne peut l'atteindre tant qu'elle ne s'annonce pas à nouveau",
+    a_recover_stale:"{n} : pas tentée. Elle est sur une ancienne adresse réseau : aucune commande ne l'atteint avant sa reconnexion",
     a_recover_busy:"Une tentative de récupération ou une recherche de parent est déjà en cours", ap_ph:"Nom de ce point d'accès", save:"Enregistrer", saved:"Enregistré", ap:"Point d'accès", ap_unknown:"Point d'accès sans nom : à nommer dans la fiche",
     to_ha:"Chemin vers Home Assistant", r_direct:"{br} en direct", r_via:"{br} via {via}", r_parent:"parent {p}, puis ", r_cost:"coût {c}",
     r_cost_tip:"Coût du chemin : 1 par bon saut, jusqu'à 4 pour un lien faible. Le border router le plus proche est celui de plus bas coût.", r_unknown:"inconnu pour l'instant", 
@@ -573,7 +505,6 @@ const F = (k, o) => L(k).replace(/\{(\w+)\}/g, (_, x) => o[x]);
 const P2 = (k, n, o) => F(n === 1 ? k : k + "_pl", Object.assign({n}, o || {}));
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const WEIGHTS = {availability:50, radio:25, outages:10, backbone:10, partition:5};
 const NETS = {thread:"Thread", wifi:"Wi-Fi", ethernet:"Ethernet"};
 
 // ------------------------------------------------------------ theme: copy the Home Assistant theme when the page can read it
@@ -632,32 +563,18 @@ function ago(ts) {
 }
 const dur = min => min == null ? "—" : !min ? "0" : min < 90 ? min + " min" : min < 2880 ? dec(min / 60) + " h" : dec(min / 1440) + (LANG === "fr" ? " j" : " d");
 const dur1 = s => s == null ? "—" : s < 90 ? Math.round(s) + " s" : dur(Math.round(s / 60));
-const ms = v => v == null ? "—" : v < 1000 ? Math.round(v) + " ms" : dec(v / 1000) + " s";
 const isRouter = r => r.role === "router" || r.role === "leader";
-// a value the node gave more than 2 h ago, or nobody knows when: grey, without colour or bars, its age in the tooltip
-const oldTip = t => t ? F("old_tip", {t: ago(t)}) : L("old_unknown");
-const oldShort = t => t ? F("old_short", {t: ago(t)}) : L("old_short_unknown");
-const aged = (isOld, t, html) => isOld ? `<span class="old" title="${esc(oldTip(t))}">${html}</span>` : html;
 const net = r => r.network || "thread";
-const linkName = r => r.parent || (isRouter(r) ? r.best_link : null);
-const linkRssi = r => r.parent ? r.rssi : (isRouter(r) ? r.best_rssi : null);
-const linkLqi = r => r.parent ? r.lqi : (isRouter(r) ? r.best_lqi : null);
-// level of the link shown, 3 good, 2 fair, 1 weak, 0 very weak (link quality 0 on an established link). Thread: the link quality decides (same rule as
-// the advice and the parent search), the RSSI only when it is not known. Wi-Fi: the RSSI.
-function sigLevel(r) {
-  const v = linkRssi(r), q = linkLqi(r);
-  if (net(r) !== "thread") return v == null ? null : v >= -75 ? 3 : v > -85 ? 2 : 1;
-  if (q != null) return Math.min(3, q);
-  return v == null ? null : v > TH.rssi_good ? 3 : v > TH.rssi_bad ? 2 : 1;
-}
-// green: nothing to do (good and fair); orange: weak (red is kept for unavailable nodes)
-const sigCls = l => l >= 2 ? "ok" : "warn";
-const sigWord = l => L("sig")[l];
-const sigBars = l => l >= 3 ? 4 : l === 2 ? 3 : l === 1 ? 1 : 0;
 const lvl = r => r.advice_level === "low" ? "info" : "warn";
 // what the node panel shows under the short advice, without repeating it (advice_more); an older
 // answer without it: the full detail, as before
 const adviceMore = r => r.advice_more !== undefined ? r.advice_more : (r.advice_detail && r.advice_detail !== r.advice ? r.advice_detail : null);
+// the advice as one short text: its title, then what to do or why
+const adviceText = r => {
+  if (!r.advice) return "";
+  const t = r.advice + (adviceMore(r) ? (/[.?!]$/.test(r.advice) ? " " : ". ") + adviceMore(r) : "");
+  return /[.?!]$/.test(t) ? t : t + ".";
+};
 // a silent node is only shown by its status (often short-lived): not in "To handle" nor the verdict
 // added to Matter less than 24 h ago (date_commissioned is UTC without zone)
 const isNew = r => { if (!r.added) return false; const t = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(r.added) ? r.added : r.added + "Z"); return t && Date.now() - t < 864e5; };
@@ -671,12 +588,6 @@ const downDo = r => L(flaps(r) ? (r.battery ? "flap_bat" : "flap_power") : (r.ba
 const status = r => r.available && r.silent_s ? `<span class="st warn" title="${esc(silentTip(r))}">${IC.warn}${L("silent")}</span>`
   : r.available ? `<span class="st ok">${IC.ok}${L("available")}</span>`
   : `<span class="st bad" title="${esc(F("unav_since", {t: since(r)}))}">${IC.bad}${L("unavailable")}</span>`;
-function signal(r) {
-  const v = linkRssi(r), q = linkLqi(r), l = sigLevel(r);
-  if (l == null) return net(r) === "thread" ? "" : `<span class="mut">—</span>`;
-  if (r.link_old) return `<span class="sig old" title="${esc(oldTip(r.link_t))}">${v != null ? `<span class="num">${v} dBm</span> ` : ""}<small>${q != null ? `LQI ${q} · ` : ""}${esc(oldShort(r.link_t))}</small></span>`;
-  return `<span class="sig ${sigCls(l)}" title="${esc(net(r) === "thread" ? L("sig_tip") : "")}">${bars(sigBars(l))}${v != null ? `<span class="num">${v} dBm</span> ` : ""}<small>${sigWord(l)}${q != null ? ` · <span title="${esc(L("d_lqi"))}">LQI ${q}</span>` : ""}</small></span>`;
-}
 // battery drawn with its charge: green > 50 %, orange 20–50 %, red < 20 % (the percentage is always written too)
 function batIcon(pct) {
   const k = pct > 50 ? "ok" : pct >= 20 ? "warn" : "bad", w = Math.max(1.5, Math.min(12, 12 * pct / 100));
@@ -689,49 +600,8 @@ function battery(r) {
   return "";
 }
 const power = r => r.battery ? (battery(r) || `<span class="pw">${batIcon(50)}${L("battery")}</span>`) : `<span class="pw mut">${PLUG}${L("mains")}</span>`;
-function route(r) {
-  const x = r.route;
-  if (!x) return null;
-  const pre = x.parent && x.parent !== x.br ? F("r_parent", {p: x.parent}) : "";
-  const end = x.parent === x.br ? F("r_direct", {br: x.br}) : x.via ? F("r_via", {br: x.br, via: x.via}) : F("r_direct", {br: x.br});
-  return pre + end + (x.cost ? " (" + F("r_cost", {c: x.cost}) + ")" : "");
-}
-const hopsTxt = x => x ? F(x.hops === 1 ? "hop1" : "hops", {n: x.hops}) + (x.complete === false ? " " + L("hops_min") : "") : "";
-function fullPath(r) {
-  const x = r.route;
-  if (!x) return null;
-  return [r.name, ...(x.path || []), ...(x.complete === false ? ["…"] : []), x.br].join(" → ");
-}
-function link(r) {
-  const n = linkName(r);
-  if (net(r) === "wifi" && n) return `<span class="p" title="${esc((r.access_point ? L("ap") + " : " + r.access_point + "\n" : L("ap_unknown") + "\n") + "BSSID " + (r.bssid || "?"))}">${esc(n)}</span>`;
-  if (!n) return net(r) === "thread" ? "" : `<span class="p mut">—</span>`;   // link not known: nothing shown
-  const best = !r.parent && isRouter(r);
-  let np = "";
-  if (r.new_parent) {
-    const g = (r.rssi ?? 0) - (r.new_parent.before_rssi ?? r.rssi ?? 0);
-    np = `<span class="np" title="${esc(F("np_before", {p: r.new_parent.before, r: r.new_parent.before_rssi ?? "?"}))}">${g >= 6 ? "▲" : g <= -6 ? "▼" : "●"}</span>`;
-  }
-  const rt = route(r);
-  return `<span class="p${r.link_old ? " old" : ""}" title="${esc((r.link_old ? oldTip(r.link_t) + "\n" : "") + (best ? L("best_tip") : L("d_parent")) + (rt ? "\n" + L("to_ha") + " : " + rt : ""))}">${esc(n)}${r.link_old ? "" : np}</span>`;
-}
-
 // ------------------------------------------------------------ summary
-// bar of a score part: blue up to the lower of now / 24h, then green for the gain over 24h
-// or red for the loss (the exact values are in the tooltip), and the 24h mark
-function bar(v, v24) {
-  const c = x => Math.max(0, Math.min(100, x));
-  if (v24 == null) return `<i style="width:${c(v)}%"></i>`;
-  const lo = c(Math.min(v, v24)), hi = c(Math.max(v, v24)), up = v >= v24;
-  return `<i style="width:${lo}%"></i>${hi - lo >= .1 ? `<b class="${up ? "gain" : "loss"}" style="left:${lo}%;width:${hi - lo}%"></b>` : ""}<u style="left:${c(v24)}%"></u>`;
-}
-// commands sent to the nodes: what they are (last hour, by type), then the 24 h total (or since the start)
-function cmdTip(mc) {
-  const by = Object.entries(mc.hour.by || {}).filter(([c]) => !["get_nodes", "get_node"].includes(c)).map(([c, k]) => `${c} ${k}`);
-  const d = mc.day || {};
-  const tot = d.seconds < 86400 - 60 ? F("f_cmd_since", {t: hm(mc.since), n: d.radio}) : F("f_cmd_day", {n: d.radio});
-  return [L("f_cmd_tip"), by.join(" · "), tot].filter(Boolean).join("\n");
-}
+// the verdict, three facts and the quality of the network in one word (no figure)
 function renderHero() {
   const n = D.network || {}, rows = D.rows || [], q = D.quality;
   // a low advice (a weak link kept by Thread on a node without trouble...) is good to know, not an action
@@ -746,34 +616,15 @@ function renderHero() {
   const sub = down.length === 1 ? F("down_sub", {name: esc(down[0].name), t: since(down[0])})
     : down.length ? F("down_sub_pl", {names: down.slice(0, 3).map(x => esc(x.name)).join(", ") + (down.length > 3 ? " " + F("more_n", {n: down.length - 3}) : "")})
     : act.length ? L("act_sub") : L("all_ok_sub");
-  const nets = Object.keys(NETS).filter(k => rows.some(r => net(r) === k));
   const brs = D.border_routers || [];
   const facts = [[L("f_avail"), `${rows.length - down.length} / ${rows.length}`],
-    ...nets.map(k => { const x = rows.filter(r => net(r) === k); return [NETS[k], `${x.filter(r => r.available).length} / ${x.length}`]; }),
     [L("f_brs"), `${brs.filter(b => b.online).length} / ${brs.length}`],
-    [L("f_part"), n.partitions > 1 ? `<span class="st bad">${IC.warn}${n.partitions}</span>` : n.partitions ?? "—"],
-    [L("f_leader"), esc(n.leader || "—")],
-    [`<span title="${esc(L("f_omr_tip"))}">${L("f_omr")}</span>`, n.omr_changes_24h == null ? "—"
-      : n.omr_changes_24h >= 2 ? `<span class="st warn">${IC.warn}${n.omr_changes_24h}</span>` : n.omr_changes_24h],
     [L("f_recov"), `<span class="ancv ${n.auto_recovery ? "ok" : "warn"}"><i></i>${esc(L(n.auto_recovery ? "on" : "off"))}</span>`]];
-  const mc = D.matter_commands;
-  // nodes back over 24 h: after an action on them (less than 3 min before) or on their own; "after" is not "thanks to"
-  const rt = n.returns_24h;
-  if (rt) facts.push([`<span title="${esc(F("f_back_tip", rt))}">${L("f_back")}</span>`, esc(F("f_back_v", {a: rt.after, o: rt.own}))]);
-  if (mc && mc.hour) facts.push([`<span title="${esc(cmdTip(mc))}">${L("f_cmd")}</span>`, mc.hour.radio]);
   let score = `<span class="mut" style="font-size:12px">${L("q_wait")}</span>`;
   if (q && q.score != null) {
-    const lab = L("q_lab")[q.score >= 95 ? 3 : q.score >= 90 ? 2 : q.score >= 80 ? 1 : 0];
-    const d = q.score_24h != null && q.minutes >= 30 ? q.score - q.score_24h : null;
-    const trend = q.score_24h == null || q.minutes < 30 ? "" : (Math.abs(d) >= .1 ? (d > 0 ? "▲ +" : "▼ ") + dec(d) + " pts · " : "") +
-      `<span class="legend24"><u></u>${F("q_24h", {v: dec(q.score_24h)})}</span>` +
-      (q.capped_24h ? ` <span class="st warn" title="${esc(L("q_capped24_tip"))}">${IC.warn}${L("q_capped24")}</span>` : "");
-    const p24 = q.parts_24h || {};
-    score = `<span class="mut" style="font-size:12px">${F("quality", {n: q.minutes})}</span>
-      <div class="big" title="${esc(L("q_scale"))}"><b class="num">${dec(q.score)} %</b><span class="lab">${lab}</span>${q.capped ? `<span class="st bad">${IC.warn}${L("q_capped")}</span>` : ""}</div>
-      <div class="trend">${trend}</div>
-      <div class="parts">${Object.entries(q.parts || {}).map(([k, v]) => `<div class="part ${v < 90 ? "low" : ""}" title="${esc(F("part_tip", {v: dec(v), v24: p24[k] != null ? dec(p24[k]) : "—", n: WEIGHTS[k] ?? "?"}))}">
-        <span>${esc(L("q_parts")[k] || k)}</span><span class="bar">${bar(v, p24[k])}</span><span class="num">${dec(v)} %</span></div>`).join("")}</div>`;
+    const k = q.score >= 95 ? 3 : q.score >= 90 ? 2 : q.score >= 80 ? 1 : 0;
+    score = `<span class="mut" style="font-size:12px">${L("q_net")}</span>
+      <div class="big"><span class="lab ${k >= 2 ? "ok" : k === 1 ? "warn" : "bad"}">${L("q_lab")[k]}</span></div>`;
   }
   $("#hero").innerHTML = `<div><div class="verdict ${cls}"><span class="badge">${cls === "ok" ? IC.ok : cls === "bad" ? IC.bad : IC.bulb}</span>
       <div><h3>${title}</h3><p>${sub}</p></div></div>
@@ -781,54 +632,8 @@ function renderHero() {
     <div class="score">${score}</div>`;
 }
 
-// OMR prefix kept by Thread Anchor: proposal to fix one, state, report before / since the anchoring.
-// Shown in the card of the border router of Home Assistant (it carries the anchoring); in a card of
-// its own only when that border router is not in the list.
-const haBr = () => (D.border_routers || []).some(b => b.ha);
-function anchorLines(a) {
-  const lines = [];
-  if (a.proposal) lines.push(`<p>${esc(F("anc_prop", {p: a.proposal}))}</p>
-    <p><button class="btn" id="ancSet" data-p="${esc(a.proposal)}">${esc(L("anc_btn"))}</button></p>`);
-  if (a.wanted) lines.push(`<p><span class="st ${a.enforced ? "ok" : "warn"}">${a.enforced ? IC.ok : IC.warn}</span>
-    ${esc(F(a.enforced ? "anc_in" : "anc_out", {p: a.wanted}))}${a.error ? ` <span class="mut">(${esc(a.error)})</span>` : ""}</p>`);
-  if (a.favored && a.favored !== a.wanted) lines.push(`<p class="mut">${esc(F("anc_fav", {p: a.favored}))}</p>`);
-  const r = a.report;
-  if (r) {
-    // In plain words: detaches (a device that became unavailable) and prefix changes, before the
-    // anchoring and since. Under one day the counts as they are ("1 detach in 9 h"), a rate per day
-    // from one day on; readable roundings; singular / plural by the language (fr: 0 and 1,5 singular)
-    lines.push(`<p class="mut">${esc(F("anc_since", {d: new Date(r.anchored_since).toLocaleString(LANG, {dateStyle: "short", timeStyle: "short"})}))}</p>`
-      + grid([ancCompare("anc_b", r.before), ancCompare("anc_a", r.after)].filter(Boolean)));
-  }
-  return lines;
-}
-// the words of the before / since report
-const ancPlural = n => String(LANG).startsWith("fr") ? n >= 2 : n !== 1;
-const ancNum = n => n >= 10 ? String(Math.round(n)) : dec(n);
-function ancSpan(s) {   // 45 min, 2 h 10 min, 9 h, 3 days
-  if (s < 3600) return F("anc_min", {m: Math.max(1, Math.round(s / 60))});
-  if (s < 3 * 3600) { const m = Math.round(s % 3600 / 60); return m ? F("anc_hmin", {h: Math.floor(s / 3600), m}) : F("anc_h", {h: Math.floor(s / 3600)}); }
-  if (s < 86400) return F("anc_h", {h: Math.round(s / 3600)});
-  const d = s / 86400, n = d >= 2 ? Math.round(d) : Number(d.toFixed(1));
-  return F(ancPlural(n) ? "anc_days" : "anc_day", {d: d >= 2 ? n : dec(d)});
-}
-function ancCompare(key, x) {
-  if (!x) return null;
-  const s = x.seconds ?? x.days * 86400;
-  const word = (n, k) => F(k + (ancPlural(n >= 10 ? Math.round(n) : n) ? "N" : "1"), {n: ancNum(n)});
-  const day = s >= 86400;
-  const lost = day ? word(x.lost_per_day, "anc_det_day") : F("anc_det_in", {n: word(x.lost, "anc_det"), d: ancSpan(s)});
-  const omr = day ? word(x.omr_per_day, "anc_omr_day") : word(x.omr, "anc_omr");
-  return [esc(F(key, {d: ancSpan(s)})) + (key === "anc_b" ? tipI(L("anc_cmp_tip")) : ""),
-    `<span class="num">${esc(lost)}</span><small class="mut" style="display:block">${esc(omr)}</small>`];
-}
-function renderAnchor() {
-  const a = D.anchor, box = $("#anchor");
-  const lines = a && !haBr() ? anchorLines(a) : [];
-  box.style.display = lines.length ? "" : "none";
-  box.innerHTML = lines.length ? `<h3 title="${esc(L("anc_tip"))}">${esc(L("anc_title"))}</h3>${lines.join("")}` : "";
-}
-// captured: the button can sit in the card of a border router, whose click opens its panel
+// "Fix this prefix": the button of the advice card about the network address (captured: it stays out of
+// the click of the card)
 document.addEventListener("click", async e => {
   const b = e.target.closest && e.target.closest("#ancSet");
   if (!b) return;
@@ -890,10 +695,13 @@ function renderTodo() {
   // nodes paired in the last day whose pairing code is not kept: asked first, while the user
   // still stands in front of the device ("Seen" hides the card for good: the key is the node)
   const fresh = (D.pair_new || []).filter(x => !seenSet.has("pcnew:" + x.id));
-  CARD_KEYS = new Set([...net.map(x => x[1]), ...all.map(cardKey), ...(D.pair_new || []).map(x => "pcnew:" + x.id)]);
+  // the network address that can be fixed: one card, with its button
+  const prop = D.anchor && D.anchor.proposal ? D.anchor.proposal : null;
+  CARD_KEYS = new Set([...net.map(x => x[1]), ...all.map(cardKey), ...(D.pair_new || []).map(x => "pcnew:" + x.id), ...(prop ? ["anchor|" + prop] : [])]);
   const groups = all.filter(g => !seenSet.has(cardKey(g)));
   const seenBtn = key => `<button class="seen" data-seen="${esc(key)}" title="${esc(L("seen_tip"))}">${esc(L("seen"))}</button>`;
-  const total = groups.length + net.filter(x => !seenSet.has(x[1])).length + fresh.length;
+  const showProp = prop && !seenSet.has("anchor|" + prop);
+  const total = groups.length + net.filter(x => !seenSet.has(x[1])).length + fresh.length + (showProp ? 1 : 0);
   $("#todoTitle").textContent = total ? F("todo", {n: total}) : L("todo_none");
   net.sort((a, b) => (a[0] === "info") - (b[0] === "info"));
   // notes can be hidden ("seen"), the orange ones too; a note that changes comes back
@@ -902,84 +710,27 @@ function renderTodo() {
       ${seenBtn(txt)}</div>`).join("");
   $("#todo").innerHTML = fresh.map(x => `<div class="card issue info" data-id="${esc(x.id)}"><span class="ic">${IC.info}</span>
       <span style="flex:1"><span class="what">${L("pc_new_what")}</span><b><button class="open" data-id="${esc(x.id)}">${esc(x.name)}</button> <span class="mut" style="font-weight:400">${x.area ? "· " + esc(x.area) : ""}</span></b><span>${esc(L("pc_new"))}</span></span>${seenBtn("pcnew:" + x.id)}</div>`).join("") +
+    (showProp ? `<div class="card issue info"><span class="ic">${IC.bulb}</span>
+      <span style="flex:1"><span class="what" style="display:block">${L("w_warn")}</span><b>${esc(L("anc_card"))}</b><span>${esc(L("anc_card_sub"))}</span>
+      <span style="display:block;margin-top:8px"><button class="btn" id="ancSet" data-p="${esc(prop)}">${esc(L("anc_btn"))}</button></span></span>${seenBtn("anchor|" + prop)}</div>` : "") +
     net.filter(x => x[0] !== "info" && !seenSet.has(x[1])).map(([k, txt]) => `<div class="card issue ${k}"><span class="ic">${k === "bad" ? IC.bad : IC.warn}</span>
       <span style="flex:1"><span class="what" style="display:block">${L("w_net")}</span><span>${esc(txt)}</span></span>${seenBtn(txt)}</div>`).join("") +
     groups.map(g => {
       const {rows} = g, r = rows[0];
       // a low advice is "Good to know" (not counted as an action), the others "Action advised"
       const low = r.available && !r.silent_s && lvl(r) === "info";
-      if (rows.length > 1) return `<div class="card issue info" data-id="${esc(r.id)}" title="${esc(r.advice_detail || "")}"><span class="ic">${low ? IC.info : IC.bulb}</span>
-        <span style="flex:1"><span class="what">${L(low ? "w_info" : "w_warn")}</span><b><button class="open" data-id="${esc(r.id)}">${esc(r.advice)}</button></b><span class="mut">${rows.map(x => esc(x.name)).join(", ")}</span></span>${seenBtn(cardKey(g))}</div>`;
+      // the same title for several nodes: the sentence is shown when it is the same for all of them
+      if (rows.length > 1) return `<div class="card issue info" data-id="${esc(r.id)}"><span class="ic">${low ? IC.info : IC.bulb}</span>
+        <span style="flex:1"><span class="what">${L(low ? "w_info" : "w_warn")}</span><b><button class="open" data-id="${esc(r.id)}">${esc(r.advice)}</button></b>${adviceMore(r) && rows.every(x => adviceMore(x) === adviceMore(r)) ? `<span style="display:block">${esc(adviceMore(r))}</span>` : ""}<span class="mut">${rows.map(x => esc(x.name)).join(", ")}</span></span>${seenBtn(cardKey(g))}</div>`;
       // available node: blue (orange looked like a serious problem); a low advice is "Good to know"
       const k = !r.available ? "bad" : "info";
       const what = !r.available ? L("w_down") : L(low ? "w_info" : "w_warn");
-      const txt = !r.available ? esc(F("down_since", {t: since(r)}) + " " + (r.advice || downDo(r)) + ".")
-        : r.silent_s ? esc(silentTip(r)) : esc(r.advice);
-      return `<div class="card issue ${k}" data-id="${esc(r.id)}" title="${esc(r.advice_detail || "")}"><span class="ic">${k === "bad" ? IC.bad : low ? IC.info : IC.bulb}</span>
+      const txt = !r.available ? esc(F("down_since", {t: since(r)}) + " " + (r.advice ? adviceText(r) : downDo(r) + "."))
+        : r.silent_s ? esc(silentTip(r)) : esc(adviceText(r));
+      return `<div class="card issue ${k}" data-id="${esc(r.id)}"><span class="ic">${k === "bad" ? IC.bad : low ? IC.info : IC.bulb}</span>
         <span style="flex:1"><span class="what">${what}</span><b><button class="open" data-id="${esc(r.id)}">${esc(r.name)}</button> <span class="mut" style="font-weight:400">${r.area ? "· " + esc(r.area) : ""}</span></b><span>${txt}</span></span>${seenBtn(cardKey(g))}</div>`;
     }).join("") + infoCards;
 }
-
-function renderBrs() {
-  const brs = D.border_routers || [];
-  $("#brTitle").textContent = L("brs");
-  $("#brTitle").style.display = brs.length ? "" : "none";
-  const fl = brFilterText(D.br_filter, brs.length);
-  $("#brFilter").textContent = fl;
-  $("#brFilter").style.display = fl ? "" : "none";
-  // every card has the same three lines: name (and the badge of the anchored prefix); role in plain
-  // words (and "main"); state (seen when, radio link). Past detaches are a note in "Good to know"
-  $("#brs").innerHTML = brs.map(b => {
-    const k = brState(b);
-    // "primary": an icon beside the name (the crown is the leader's), explained by its "i"
-    const role = !b.online ? L("offline") : brRole(b.role);
-    const seen = [b.online ? (b.last_contact ? F("br_seen", {t: ago(b.last_contact)}) : L("br_never"))
-      : F("br_offline_since", {t: b.since ? dt(b.since) : "?"})];
-    // radio carried by USB/IP Link: average latency of the link (5 min)
-    const u = b.usb_latency;
-    if (b.online && u && u.avg_ms != null) seen.push(F("br_usb", {v: u.avg_ms < 10 ? dec(u.avg_ms) : Math.round(u.avg_ms)}));
-    if (b.same_subnet === false) seen.push(L("other_subnet"));
-    if (!b.ext_pan && D.br_filter && D.br_filter.no_network) seen.push(L("brf_card"));   // not counted (see brFilterText)
-    return `<div class="card br" data-br="${esc(b.id)}" role="button" tabindex="0" title="${esc(L("br_open"))}"><span class="st ${k} ic">${k === "ok" ? IC.ok : k === "bad" ? IC.bad : IC.warn}</span>
-      <div class="brx"><span class="brn"><b>${esc(b.name)}</b>${b.role === "leader" && b.online ? `<span title="Leader">${IC.crown}</span>` : ""}${b.primary && b.online
-        ? `<span class="brp" title="${esc(L("br_primary_l"))}">${IC.primary}</span>${tipI(L("br_primary_tip"))}` : ""}${b.preferred
-        ? `<span class="brp" title="${esc(L("br_pref_l"))}">${IC.phonekey}</span>${tipI(L("br_pref_tip"))}` : ""}</span>
-      <small>${esc(role)}</small><small>${esc(seen.join(" · "))}</small></div>${b.ha ? ancLine(D.anchor) : ""}</div>`;
-  }).join("");
-}
-// which Thread network the list shows, and why: said only when there is something to say (border
-// routers of other networks hidden, or several networks and the one of the nodes not known yet)
-function brFilterText(f, shown) {
-  if (!f || !shown) return "";
-  const out = [];
-  if (f.all) { if (f.networks > 1) out.push(F(f.source ? "brf_all" : "brf_unknown", {n: f.networks})); }
-  else if (f.source && f.hidden) out.push(F(f.source === "nodes" ? "brf_nodes" : "brf_pref", {net: (f.names || []).join(", ") || "?", n: f.hidden}));
-  else if (!f.source && f.networks > 1) out.push(F("brf_unknown", {n: f.networks}));
-  if (f.no_network) out.push(F("brf_nonet", {n: f.no_network}));
-  return out.join(" ");
-}
-// state of a border router: offline; detached or on another subnet; fine
-const brState = b => !b.online ? "bad" : b.role === "detached" || b.same_subnet === false ? "warn" : "ok";
-// its Thread role: the words of the node list
-const brRole = role => (L("roles") || {})[role] || role || "—";
-// the anchoring of the OMR prefix (Thread Anchor), carried by the border router of Home Assistant:
-// one line under a thin rule, "Fixed network prefix" and its "i" on the left, the state on the right
-// (Active in green; Not fixed, or Not in place, in orange: a fact, not a failure)
-function ancState(a) {
-  return !a || !a.wanted ? ["warn", "anc_st_none"] : a.enforced ? ["ok", "anc_st_on"] : ["warn", "anc_st_out"];
-}
-function ancTip(a) {
-  if (!a || !a.wanted) return L("anc_tip_none") + (a && a.proposal ? " " + F("anc_tip_prop", {p: a.proposal}) : "");
-  const since = a.report && a.report.anchored_since ? new Date(a.report.anchored_since).toLocaleString(LANG, {dateStyle: "short", timeStyle: "short"}) : null;
-  return F(a.enforced ? "anc_tip_on" : "anc_tip_out", {p: a.wanted}) + (a.enforced && since ? " " + F("anc_tip_since", {d: since}) : "");
-}
-function ancLine(a) {
-  if (!a) return "";
-  const [k, txt] = ancState(a);
-  return `<div class="ancl"><span class="mut">${esc(L("anc_label"))}</span>${tipI(ancTip(a))}<span class="ancv ${k}"><i></i>${esc(L(txt))}</span></div>`;
-}
-// a small "i" with its explanation on hover
-const tipI = text => `<span class="tipi" title="${esc(text)}" aria-label="${esc(text)}" role="img">${IC.info}</span>`;
 
 // ------------------------------------------------------------ node list
 const PREF = "mesh_guardian_beta_v1";
@@ -990,59 +741,15 @@ P.filter = P.filter || "all"; P.q = P.q || "";
 const SORT = {
   node: r => r.name.toLowerCase(),
   status: r => !r.available ? 0 : r.silent_s ? 0.5 : 1,
-  // weakest first: the level shown (link quality), then the RSSI (not known: last of its level)
-  link: r => { const l = sigLevel(r); return l == null ? null : l * 1000 + (linkRssi(r) ?? -200); },
-  resp: r => r.rtt_fail ? Infinity : r.rtt_ms,
   bat: r => r.battery_pct ?? (r.battery_level != null ? 100 - r.battery_level * 50 : null),
   last: r => r.last_report ? -r.last_report : null,
   adv: r => r.advice ? sev(r) : null,
 };
-// columns: main ones (shown by default, also used by the phone cards) and extra ones (desktop only)
-const n0 = v => v == null ? `<span class="mut">—</span>` : v;
+// the columns: what a person looks at (the radio figures are not shown)
 const COLS = [
-  {k:"node", lab:"h_node", w:"minmax(160px, 2fr)", fixed:true},
-  {k:"status", lab:"h_status", w:"120px"},
-  {k:"link", lab:"h_link", w:"minmax(160px, 1.7fr)"},
-  {k:"br", lab:"h_br", w:"minmax(120px, 1.1fr)", h:r => r.route ? `<span${r.link_old ? ' class="old"' : ""} title="${esc((r.link_old ? oldTip(r.link_t) + "\n" : "") + hopsTxt(r.route) + " · " + F("r_cost", {c: r.route.cost}) + "\n" + fullPath(r))}">${esc(r.route.br)}<br><small class="num">${esc(hopsTxt(r.route))}</small></span>` : n0(null),
-    s:r => r.route ? r.route.br.toLowerCase() : null},
-  {k:"resp", lab:"h_resp", w:"110px", r:true},
-  {k:"bat", lab:"h_bat", w:"105px"},
-  {k:"last", lab:"h_last", w:"110px"},
-  {k:"adv", lab:"h_adv", w:"minmax(130px, 1.8fr)"},
-  {k:"act", lab:"h_act", w:"72px", h:r => actions(r), s:null},
-  {k:"route", lab:"to_ha", w:"minmax(170px, 1.5fr)", x:true, h:r => aged(r.link_old && r.route, r.link_t, esc(route(r) || "—")), s:r => r.route ? r.route.cost : null},
-  {k:"nb", lab:"t_nb", w:"80px", r:true, x:true, h:r => n0(r.neighbors), s:r => r.neighbors},
-  {k:"weak", lab:"t_weak", w:"90px", r:true, x:true, h:r => n0(r.weak), s:r => r.weak},
-  {k:"srv", lab:"t_srv", w:"96px", r:true, x:true, h:r => r.server ? `<span title="${esc(L("srv_tip"))}">${n0(r.server.sub + r.server.session)}</span>` : n0(null), s:r => r.server ? r.server.sub + r.server.session : null},
-  {k:"det", lab:"t_det", w:"100px", r:true, x:true, h:r => aged(r.counters_old && r.detaches_24h != null, r.counters_t, n0(r.detaches_24h)), s:r => r.detaches_24h},
-  {k:"pch", lab:"t_pch", w:"110px", r:true, x:true, h:r => aged(r.counters_old && r.parent_changes_24h != null, r.counters_t, n0(r.parent_changes_24h)), s:r => r.parent_changes_24h},
-  {k:"out", lab:"t_out", w:"120px", r:true, x:true, h:r => `${r.outages_24h ?? "—"} · ${r.outages_7d ?? "—"}`, s:r => (r.outages_24h || 0) * 1000 + (r.outages_7d || 0)},
-  {k:"down7", lab:"t_down", w:"105px", r:true, x:true, h:r => dur(r.downtime_7d_min), s:r => r.downtime_7d_min},
-  {k:"reb", lab:"t_reb", w:"120px", r:true, x:true, h:r => `${r.reboots ?? "—"} · ${r.reboots_24h ?? "—"}`, s:r => r.reboots_24h},
-  {k:"up", lab:"t_up", w:"105px", r:true, x:true, h:r => r.uptime_h == null ? n0(null) : aged(r.uptime_old, r.uptime_t, dur(Math.round(r.uptime_h * 60))), s:r => r.uptime_h},
-  {k:"rloc", lab:"t_rloc", w:"90px", x:true, h:r => n0(r.rloc16 ? esc(r.rloc16) : null), s:r => r.rloc16 || null},
+  {k:"node", lab:"h_node"}, {k:"status", lab:"h_status"}, {k:"bat", lab:"h_bat"}, {k:"last", lab:"h_last"},
+  {k:"adv", lab:"h_adv"}, {k:"act", lab:"h_act"},
 ];
-const COLKEYS = COLS.filter(c => !c.x).map(c => [c.k, c.lab]);
-for (const c of COLS) if (c.s) SORT[c.k] = c.s;
-P.cols = Array.isArray(P.cols) ? P.cols : COLS.filter(c => !c.x).map(c => c.k);
-if (!P.cols.includes("br") && !P.br_added) { P.cols.push("br"); P.br_added = true; }
-if (!P.cols.includes("act") && !P.act_added) { P.cols.push("act"); P.act_added = true; }
-const ordered = () => {
-  const o = Array.isArray(P.order) ? P.order : [];
-  // option "advice" off: the advice column does not exist (neither in the table nor in the column menu)
-  return COLS.filter(c => c.k !== "adv" || !D || D.advice_on !== false).sort((a, b) => {
-    const i = o.indexOf(a.k), j = o.indexOf(b.k);
-    return (i < 0 ? 1000 + COLS.indexOf(a) : i) - (j < 0 ? 1000 + COLS.indexOf(b) : j);
-  });
-};
-const shown = () => ordered().filter(c => c.fixed || P.cols.includes(c.k));
-function moveCol(k, before) {   // put column k just before column `before` (null: at the end)
-  const o = ordered().map(c => c.k).filter(x => x !== k);
-  const i = before ? o.indexOf(before) : o.length;
-  o.splice(i < 0 ? o.length : i, 0, k);
-  P.order = o; save(); renderList();
-  if ($("#colmenu").classList.contains("on")) renderColMenu();
-}
 function sorter() {
   const s = P.sort && SORT[P.sort.k];
   if (!s) return (a, b) => sev(a) - sev(b) || a.name.localeCompare(b.name);
@@ -1067,98 +774,29 @@ function renderList() {
   $("#chips").innerHTML = fl.map(([k, lab, f]) => `<button class="chip" data-f="${k}" aria-pressed="${k === P.filter}">${lab}<span class="n num">${rows.filter(f).length}</span></button>`).join("");
   const narrow = document.body.classList.contains("narrow");
   // option "advice" off: no advice column
-  const cols = (narrow ? COLS.filter(c => !c.x && c.k !== "br") : shown()).filter(c => c.k !== "adv" || D.advice_on !== false);
-  const card = $(".list");
-  card.style.setProperty("--gt", cols.map(c => c.w).join(" "));
-  // minimum width of the grid: wider than the card -> horizontal scroll instead of overflow
-  const minw = cols.reduce((a, c) => a + parseInt((c.w.match(/(\d+)px/) || [0, 80])[1], 10), 0) + 12 * (cols.length - 1) + 32;
-  card.style.setProperty("--minw", minw + "px");
+  const cols = COLS.filter(c => c.k !== "adv" || D.advice_on !== false);
   $("#cols").innerHTML = cols.map(c => {
     const k = c.k, on = P.sort && P.sort.k === k, arrow = on ? (P.sort.d > 0 ? " ▲" : " ▼") : "";
-    return `<span class="${c.r ? "r" : ""}" draggable="${narrow ? "false" : "true"}" data-drag="${k}"><button data-sort="${k}" class="${on ? "on" : ""}" aria-sort="${on ? (P.sort.d > 0 ? "ascending" : "descending") : "none"}"
-      title="${esc((k === "link" ? L("link_tip") + "\n" : "") + L("sort_tip") + "\n" + L("drag_tip"))}">${L(c.lab)}${arrow}</button></span>`;
+    return c.k === "act" ? `<span>${L(c.lab)}</span>` : `<span><button data-sort="${k}" class="${on ? "on" : ""}" aria-sort="${on ? (P.sort.d > 0 ? "ascending" : "descending") : "none"}"
+      title="${esc(L("sort_tip"))}">${L(c.lab)}${arrow}</button></span>`;
   }).join("");
-  $("#colset").title = L("columns"); $("#colset").setAttribute("aria-label", L("columns"));
   const q = P.q.trim().toLowerCase(), f = fl.find(x => x[0] === P.filter)[2];
-  const list = rows.filter(f).filter(r => !q || [r.name, r.area, r.model, r.id, linkName(r)].some(x => (x || "").toLowerCase().includes(q)))
+  const list = rows.filter(f).filter(r => !q || [r.name, r.area, r.model, r.id].some(x => (x || "").toLowerCase().includes(q)))
     .sort(sorter());
   $("#rows").innerHTML = list.map(r => {
-    const adv = r.advice ? `<span class="adv ${lvl(r)}" title="${esc(r.advice_detail || "")}">${IC.bulb}<span>${esc(r.advice)}</span></span>` : `<span class="adv"></span>`;
-    const meta = [r.area, r.model, NETS[net(r)], r.id].filter(Boolean).map(esc).join(" · ");
-    const resp = r.rtt_fail ? `<span class="st bad">${IC.bad}${L("no_answer")}</span>`
-      : `<span class="num${r.rtt_old ? " old" : ""}" title="${esc(r.rtt_old ? oldTip(r.rtt_t) : r.rtt_t ? F("measured", {t: ago(r.rtt_t)}) : "")}">${ms(r.rtt_ms)}</span>`;
-    const last = r.last_report ? `<span title="${esc(new Date(r.last_report * 1000).toLocaleString(LANG) + (r.contact_src ? " · " + (L("csrc")[r.contact_src] || r.contact_src) : ""))}">${ago(r.last_report)}</span>` : `<span class="mut">${L("never")}</span>`;
+    const adv = r.advice ? `<span class="adv ${lvl(r)}" title="${esc(adviceText(r))}">${IC.bulb}<span>${esc(r.advice)}</span></span>` : `<span class="adv"></span>`;
+    const last = r.last_report ? `<span title="${esc(new Date(r.last_report * 1000).toLocaleString(LANG))}">${ago(r.last_report)}</span>` : `<span class="mut">${L("never")}</span>`;
     const cell = {
-      node: `<span class="nm"><b><button class="open" data-id="${esc(r.id)}">${esc(r.name)}</button>${isNew(r) ? ` <span class="new">${L("new")}</span>` : ""}</b><small>${meta}</small></span>`,
-      status: `<span>${status(r)}${r.role && !narrow ? `<span class="rl">${esc(L("roles")[r.role] || r.role)}</span>` : ""}</span>`,
-      // unavailable: link, border router and response not known now, left empty
-      link: r.available ? `<span class="lk">${link(r)}${signal(r)}</span>` : `<span class="lk"></span>`,
-      resp: r.available ? `<span class="rt r">${resp}<br><small class="num">${F("avg", {v: ms(r.rtt_avg_ms)})}</small></span>` : `<span class="rt r"></span>`,
+      node: `<span class="nm"><b><button class="open" data-id="${esc(r.id)}">${esc(r.name)}</button>${isNew(r) ? ` <span class="new">${L("new")}</span>` : ""}</b><small>${esc(r.area || "")}</small></span>`,
+      status: `<span>${status(r)}</span>`,
       bat: `<span class="bt">${narrow ? battery(r) : power(r)}</span>`,
       last: `<span class="lc"><span class="lab">${L("contact")}</span>${last}</span>`,
       adv,
+      act: actions(r),
     };
-    return `<div class="row ${r.available ? "" : "down"}" data-id="${esc(r.id)}">${cols.map(c => cell[c.k] ??
-      `<span class="x0 ${c.r ? "r" : ""}">${!r.available && (c.k === "br" || c.k === "route") ? "" : c.h(r)}</span>`).join("")}</div>`;
+    return `<div class="row ${r.available ? "" : "down"}" data-id="${esc(r.id)}">${cols.map(c => cell[c.k]).join("")}</div>`;
   }).join("") || `<p class="empty">${L("none_match")}</p>`;
 }
-
-function renderColMenu() {
-  $("#colmenu").innerHTML = ordered().map(c =>
-    `<label class="${c.fixed ? "fixed" : ""}" draggable="true" data-drag="${c.k}" title="${esc(L("drag_tip"))}"><span class="grip">⋮⋮</span><input type="checkbox" data-col="${c.k}" ${c.fixed || P.cols.includes(c.k) ? "checked" : ""} ${c.fixed ? "disabled" : ""}>${esc(L(c.lab))}</label>`).join("") +
-    `<hr><button class="reset" id="colreset">${L("cols_reset")}</button><button class="reset" id="sortreset">${L("sort_reset")}</button>`;
-}
-function toggleColMenu(open) {
-  const on = open ?? !$("#colmenu").classList.contains("on");
-  if (on) renderColMenu();
-  $("#colmenu").classList.toggle("on", on);
-  $("#colset").setAttribute("aria-expanded", on);
-}
-$("#colset").addEventListener("click", e => { e.stopPropagation(); toggleColMenu(); });
-$("#colmenu").addEventListener("click", e => e.stopPropagation());
-$("#colmenu").addEventListener("change", e => {
-  const k = e.target.dataset.col; if (!k) return;
-  P.cols = e.target.checked ? [...new Set([...P.cols, k])] : P.cols.filter(x => x !== k);
-  save(); renderList();
-});
-$("#colmenu").addEventListener("click", e => {
-  if (e.target.id === "sortreset") { P.sort = null; save(); renderList(); return toggleColMenu(false); }
-  if (e.target.id !== "colreset") return;
-  P.cols = COLS.filter(c => !c.x).map(c => c.k); P.order = null; save(); renderColMenu(); renderList();
-});
-document.addEventListener("click", () => toggleColMenu(false));
-// drag and drop of the columns (headers and the column list)
-let dragK = null;
-document.addEventListener("dragstart", e => {
-  const t = e.target.closest && e.target.closest("[data-drag]");
-  if (!t) return;
-  dragK = t.dataset.drag; e.dataTransfer.effectAllowed = "move";
-  try { e.dataTransfer.setData("text/plain", dragK); } catch (err) { /* old browsers */ }
-  t.classList.add("dragging");
-});
-document.addEventListener("dragover", e => {
-  const t = e.target.closest && e.target.closest("[data-drag]");
-  if (!dragK || !t) return;
-  e.preventDefault();
-  document.querySelectorAll(".drop").forEach(x => x.classList.remove("drop"));
-  if (t.dataset.drag !== dragK) t.classList.add("drop");
-});
-document.addEventListener("drop", e => {
-  const t = e.target.closest && e.target.closest("[data-drag]");
-  if (!dragK || !t) return;
-  e.preventDefault();
-  if (t.dataset.drag !== dragK) {
-    const r = t.getBoundingClientRect(), menu = !!t.closest("#colmenu");
-    const after = menu ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
-    const list = ordered().map(c => c.k).filter(x => x !== dragK);
-    const i = list.indexOf(t.dataset.drag) + (after ? 1 : 0);
-    moveCol(dragK, list[i] ?? null);
-  }
-});
-document.addEventListener("dragend", () => {
-  dragK = null;
-  document.querySelectorAll(".drop,.dragging").forEach(x => x.classList.remove("drop", "dragging"));
-});
 
 // ------------------------------------------------------------ actions on one node
 const ACT_ICON = {
@@ -1207,8 +845,8 @@ async function runAction(btn) {
     } else {
       const k = ["better", "worse", "similar"].includes(res.result) ? "new" : res.result || "unknown";
       if (res.result === "restarted") followSearch(id);   // router (provisional trial)
-      // the parent (new or same) and its link now, as the table shows them
-      const lk = [res.parent, res.lqi != null ? "LQI " + res.lqi : null, res.rssi != null ? res.rssi + " dBm" : null].filter(Boolean).join(" · ");
+      // the parent, new or the same
+      const lk = res.parent || "";
       const key = "a_parent_" + (res.parent ? k : k === "new" || k === "same" ? "unknown" : k);
       // a result the page has no text for (a newer add-on, "router"): said as a failure, not as an error of the page
       msg = res.result === "restarted" ? res.text : k === "router" ? F("a_parent_router_res", {n: r.name})
@@ -1275,35 +913,6 @@ function toast(text, keep) {
 }
 
 // ------------------------------------------------------------ detail sheet
-function chart(pts, unit, color, warn, note) {
-  const v = pts.filter(p => p[1] != null);
-  if (!v.length) return `<p class="mut">—</p>`;
-  const vals = v.map(p => p[1]), cur = vals[vals.length - 1];
-  const avg = vals.reduce((a, b) => a + b, 0) / vals.length, mn = Math.min(...vals), mx = Math.max(...vals);
-  // scale centered on the 7-day average: ±5 dBm at least (±50 % for response times),
-  // widened by whole steps until every point fits
-  const step = unit === "ms" ? Math.max(1, Math.round(avg * .5)) : 5;
-  const half = step * Math.max(1, Math.ceil(Math.max(mx - avg, avg - mn) / step - 1e-9));
-  let hi = avg + half, lo = avg - half;
-  if (unit === "ms" && lo < 0) { lo = 0; }
-  const span = (hi - lo) * .08; hi += span; lo -= unit === "ms" && lo === 0 ? 0 : span;
-  const t0 = v[0][0], t1 = Math.max(v[v.length - 1][0], t0 + 1);
-  const W = 440, H = 96, L0 = 52, B = 16;
-  const X = t => L0 + (t - t0) / (t1 - t0) * (W - L0 - 6), Y = y => 6 + (hi - y) / (hi - lo) * (H - B - 6);
-  const fmt = x => unit === "ms" ? ms(x) : Math.round(x) + " " + unit;
-  const top = avg + half, bot = Math.max(unit === "ms" ? 0 : -Infinity, avg - half);
-  const warnIn = warn != null && warn >= lo && warn <= hi;
-  const grid = [[top, "var(--line)", ""], [bot, "var(--line)", ""], [avg, "var(--mut)", ' stroke-dasharray="3 3"']];
-  return `<div class="chart"><div class="stats"><span>${L("now")} <b class="num">${fmt(cur)}</b></span><span>${L("average")} ${fmt(avg)}</span><span>min ${fmt(mn)}</span><span>max ${fmt(mx)}</span>
-      ${warn != null && !warnIn ? `<span>${L("threshold")} ${warn} ${unit} : ${L("off_scale")}</span>` : ""}${note ? `<span>${esc(note)}</span>` : ""}</div>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L("now") + " " + fmt(cur) + ", " + L("average") + " " + fmt(avg))}">
-    ${grid.map(([t, c, d]) => `<line x1="${L0}" x2="${W - 6}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="${c}"${d}/><text x="${L0 - 5}" y="${(Y(t) + 3).toFixed(1)}" text-anchor="end">${fmt(t)}</text>`).join("")}
-    ${warnIn ? `<line x1="${L0}" x2="${W - 6}" y1="${Y(warn)}" y2="${Y(warn)}" stroke="var(--bad)" stroke-dasharray="4 3"/><text x="${W - 8}" y="${Y(warn) - 3}" text-anchor="end" style="fill:var(--bad)">${L("threshold")} ${warn}</text>` : ""}
-    ${v.length > 1 ? `<polyline fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" points="${v.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" ")}"/>` : ""}
-    ${v.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="5" fill="transparent"><title>${dt(p[0])} : ${fmt(p[1])}</title></circle>`).join("")}
-    <circle cx="${X(v[v.length - 1][0])}" cy="${Y(cur)}" r="3.5" fill="${color}"/>
-    <text x="${L0}" y="${H - 2}">${dt(t0)}</text><text x="${W - 6}" y="${H - 2}" text-anchor="end">${dt(t1)}</text></svg></div>`;
-}
 // items: [label, value] or [label, value, "wide"] (the whole width); cls: "kv3" for three columns of short figures
 const grid = (a, cls = "") => `<div class="kv ${cls}">${a.map(([k, v, w]) => `<div${w ? ' class="wide"' : ""}><span>${k}</span>${v}</div>`).join("")}</div>`;
 // a list of the history; an empty one takes one line, not a title and a paragraph
@@ -1369,30 +978,18 @@ async function openNode(id, again) {
   const r = (D.rows || []).find(x => x.id === id);
   if (!r) return;
   const adv = r.available && r.silent_s ? `<div class="advice warn">${IC.warn}<div><b>${L("w_silent")}</b><br>${esc(silentTip(r))}</div></div>`
-    : !r.available ? `<div class="advice bad">${IC.bad}<div><b>${esc(F("unav_since", {t: since(r)}).replace(/^./, c => c.toUpperCase()))}</b><br>${esc(r.advice ? r.advice + (adviceMore(r) ? " — " + adviceMore(r) : "") : downDo(r))}</div></div>`
+    : !r.available ? `<div class="advice bad">${IC.bad}<div><b>${esc(F("unav_since", {t: since(r)}).replace(/^./, c => c.toUpperCase()))}</b><br>${esc(r.advice ? adviceText(r) : downDo(r) + ".")}</div></div>`
     : r.advice ? `<div class="advice ${lvl(r)}">${lvl(r) === "warn" ? IC.bulb : IC.info}<div><b>${esc(r.advice)}</b>${adviceMore(r) ? "<br>" + esc(adviceMore(r)) : ""}</div></div>` : "";
-  const best = !r.parent && isRouter(r), thread = net(r) === "thread";
+  const thread = net(r) === "thread";
   const power = r.battery ? L("battery") + (r.battery_pct != null ? " " + r.battery_pct + " %" : r.battery_level != null ? " · " + L("bat_level")[r.battery_level] : "") : L("mains");
-  const c = v => v == null ? "—" : v;
-  // Order of the panel: what the node is (header), how it is doing (six facts, the link first),
-  // what can be done (actions, then pairing with the actions that cannot be undone), its
-  // history, then what is rarely needed (Matter Server figures, technical details).
-  const tags = `<div class="tags">${status(r)}<span class="ftag">${esc(NETS[net(r)])}${r.role ? " · " + esc(L("roles")[r.role] || r.role) : ""}</span><span class="ftag">${esc(power)}</span></div>`;
-  const kv = [[L("d_signal"), signal(r)],
-    [L("d_resp"), `${r.rtt_fail ? L("no_answer") : aged(r.rtt_old, r.rtt_t, ms(r.rtt_ms))} · ${ms(r.rtt_avg_ms)}${!r.rtt_fail && r.rtt_t ? ` <small class="mut">(${esc(F("measured", {t: ago(r.rtt_t)}).toLowerCase())})</small>` : ""}`],
-    [!thread ? L("d_net") : best ? L("d_best") : L("d_parent"), `<span${r.link_old && linkName(r) ? ' class="old"' : ""} title="${esc(thread ? (best ? L("best_tip") : L("parent_tip")) : "")}">${esc(linkName(r) || "—")}</span>${r.link_old && linkName(r) ? ` <small class="mut">(${esc(oldShort(r.link_t))})</small>` : ""}`],
-    ...(thread ? [[L("h_br"), r.route ? `${aged(r.link_old, r.link_t, esc(r.route.br))}<br><small class="mut" title="${esc(L("r_cost_tip"))}">${esc(hopsTxt(r.route) + " · " + F("r_cost", {c: r.route.cost}))}</small>` : esc(L("r_unknown"))]] : []),
-    [L("d_last"), r.last_report ? ago(r.last_report) + (r.contact_src ? ` <small class="mut">(${esc(L("csrc")[r.contact_src] || r.contact_src)})</small>` : "") : L("never")],
-    [L("t_out"), `${c(r.outages_24h)} · ${c(r.outages_7d)}`],
+  // Order of the panel: what the node is (header), its state and its advice, what can be done (actions,
+  // then pairing with the actions that cannot be undone), then its outages (folded at first).
+  const tags = `<div class="tags">${status(r)}<span class="ftag">${esc(power)}</span></div>`;
+  const kv = [[L("d_last"), r.last_report ? ago(r.last_report) : L("never")],
     ...(net(r) === "wifi" ? [[L("ap"), `<form class="apf" data-bssid="${esc(r.bssid || "")}"><input name="n" value="${esc(r.access_point || "")}" placeholder="${esc(L("ap_ph"))}" maxlength="40"><button class="btn">${L("save")}</button></form><small class="mut">BSSID ${esc(r.bssid || "?")}</small>`, "wide"]] : [])];
   const actBtn = ([a, ok]) => `<button class="btn act" data-act="${a}" data-node="${esc(r.id)}" ${ok ? "" : "disabled"} title="${esc(ok ? L("a_" + a + "_tip") : L("a_parent_router"))}">${ACT_ICON[a]}<span>${L("a_" + a)}</span></button>`;
-  // The panel is cut in sections that fold with their arrow, like the technical details (what
-  // is open is kept in this browser). On top and always shown: what the node is, how it is
-  // doing, and the three everyday actions (a title and an arrow for one line of buttons would
-  // only add a line). Then Signal, Pairing and History (open at first), then Technical details
-  // (closed at first), cut in groups by plain sub-titles.
+  // a section of the panel folds with its arrow (what is open is kept in this browser)
   const sec = (key, title, body, open, tip) => `<details class="sec" data-sec="${key}"${secOpen(key, open) ? " open" : ""}><summary${tip ? ` title="${esc(tip)}"` : ""}>${title}</summary>${body}</details>`;
-  const subsec = (title, body) => `<h4 class="sub">${title}</h4>${body}`;
   const general = head(esc(r.name), [r.area, r.model].filter(Boolean).map(esc).join(" · "), tags) + adv + grid(kv);
   const tools = `<div class="sheet-acts">${nodeActs(r).filter(x => x[0] !== "remove" && (thread || x[0] !== "parent")).map(actBtn).join("")}</div>`;
   // pairing: its code, and the two actions that end with the node paired again
@@ -1400,115 +997,22 @@ async function openNode(id, again) {
     <div class="sheet-acts danger">
       <button class="btn act" data-reset="${esc(r.id)}" ${r.available ? "" : "disabled"} title="${esc(L(r.available ? "rs_tip" : "rs_down"))}">${ACT_ICON.reset}<span>${L("rs_btn")}</span></button>
       ${actBtn(["remove", true])}</div><div id="resetbox"></div>`, true, L("pc_tip"));
-  // what the Matter Server log says of the node over 24h (subscriptions lost, sessions closed…)
-  const sv = r.server;
-  const cover = sv ? [D.time - sv.since < 86000 ? F("srv_cover", {t: dt(sv.since)}) : "", sv.missed_s > 60 ? F("srv_missed", {d: dur1(sv.missed_s)}) : ""].filter(Boolean).join(" · ") : "";
-  const srvBody = !sv ? `<p class="mut">${L("srv_none")}</p>` : grid([[L("srv_sub"), sv.sub], [L("srv_session"), sv.session], [L("srv_unreach"), sv.unreachable],
-    [L("srv_ping"), sv.ping], [L("srv_off"), sv.offline ? `${sv.offline}× · ${dur1(sv.offline_s)}` + (sv.offline_since ? ` <small class="mut">(${esc(L("srv_now"))})</small>` : "") : "0"],
-    ...(sv.address ? [[L("srv_addr"), `<small style="overflow-wrap:anywhere">${esc(sv.address)}</small>`, "wide"]] : [])], "kv3") +
-    (cover ? `<p class="mut"><small>${esc(cover)}</small></p>` : "");
-  const idv = (v, tip) => v ? `<span${tip ? ` title="${esc(L("t_may_change"))}"` : ""} style="overflow-wrap:anywhere;user-select:all">${esc(v)}</span>` : "—";
-  const added = r.added && !isNaN(new Date(r.added)) ? new Date(r.added).toLocaleDateString(LANG === "fr" ? "fr-BE" : "en-GB", {day: "numeric", month: "short", year: "numeric"}) : "—";
-  const groups = [[L("sub_ident"), grid([[L("t_id"), esc(r.id)], [L("t_fw"), idv(r.firmware)], [L("t_serial"), idv(r.serial)], [L("t_added"), esc(added)],
-      [L("t_uid"), idv(r.unique_id, true)], [L("t_hw"), idv(r.hw_address, true)]])],
-    ...(thread ? [[L("sub_thread"), grid([...(r.route ? [[L("t_path"), esc(fullPath(r)), "wide"]] : []), [L("t_rloc"), esc(r.rloc16 || "—")], [L("t_nb"), c(r.neighbors)], [L("t_weak"), c(r.weak)],
-      [L("t_det"), aged(r.counters_old && r.detaches_24h != null, r.counters_t, c(r.detaches_24h))], [L("t_pch"), aged(r.counters_old && r.parent_changes_24h != null, r.counters_t, c(r.parent_changes_24h))], [L("t_partch"), aged(r.counters_old && r.partition_changes_24h != null, r.counters_t, c(r.partition_changes_24h))]])]] : []),
-    [L("sub_life"), grid([[L("t_up"), r.uptime_h == null ? "—" : aged(r.uptime_old, r.uptime_t, dur(Math.round(r.uptime_h * 60)))], [L("t_reb"), `${c(r.reboots)} · ${c(r.reboots_24h)}`],
-      [L("t_boot"), r.boot_reason == null ? "—" : esc(L("boot")[r.boot_reason] || r.boot_reason)], [L("t_down"), dur(r.downtime_7d_min)]])],
-    [L("sub_contact"), grid([[L("t_rhythm"), r.rhythm_s == null ? esc(L("rhythm_wait")) : esc(F("rhythm_v", {u: dur1(r.rhythm_s), l: dur1(r.silent_limit_s)})), "wide"],
-      [L("t_src"), r.contact_src ? esc(L("csrc")[r.contact_src] || r.contact_src) : "—"], [L("t_gap"), r.active_gap_max_s == null ? "—" : dur(Math.round(r.active_gap_max_s / 60))]])]];
-  // signalBody: the curves; histBody: outages and parent changes. Both come with the history
-  // of the node, asked once the panel is open: "loading" stands in for them meanwhile
-  const draw = (signalBody, histBody) => general + tools + sec("signal", L("sec_signal"), signalBody, true) + pairing +
-    sec("hist", L("sub_hist"), histBody, true) +
-    sec("tech", L("tech"), groups.map(g => subsec(...g)).join("") + subsec(L("srv_t"), srvBody), false);
+  // histBody: the outages, which come with the history of the node, asked once the panel is open
+  const draw = histBody => general + tools + pairing + sec("hist", L("sub_hist"), histBody, false);
   const wait = `<p class="mut">${L("loading")}</p>`;
   const top0 = again ? $("#sheet").scrollTop : 0;
-  if (!again) openSheet(draw(wait, wait));
+  if (!again) openSheet(draw(wait));
   loadPair(id, again);
   try {
     const d = await (await fetch("api/node?id=" + encodeURIComponent(id), {cache: "no-store"})).json();
     if (!$("#sheet").classList.contains("on") || openId !== id) return;
-    const s = (d.series || []).slice();
-    // the history has one point every 15 min: end the curves on the values shown in the table now
-    const nowRssi = linkRssi(r), nowRtt = r.rtt_fail ? null : r.rtt_ms;
-    if (nowRssi != null || nowRtt != null) s.push([Date.now() / 1000, r.available ? 1 : 0, linkName(r), nowRssi, nowRtt]);
     const out = (d.outages || []).slice(-15).reverse().map(o => `<li>${dt(o[0])} → ${o[1] ? dt(o[1]) : L("ongoing")}</li>`);
-    const pc = (d.parent_changes || []).slice(-15).reverse().map(x => `<li>${dt(x[0])} : ${esc(x[1])} → ${esc(x[2])}</li>`);
-    const signalChart = net(r) === "ethernet" ? "" : `<h4 class="sub">${L("sig7")}</h4>${chart(s.map(x => [x[0], x[3]]), "dBm", "var(--acc)",
-      // the link quality decides when it is known (advice.weak_link): no RSSI threshold then, the rule said
-      thread && linkLqi(r) == null ? TH.rssi_bad : null, thread && linkLqi(r) != null ? L("thr_lqi") : null)}`;
-    $("#sheet").innerHTML = draw((s.length < 2 ? `<p class="mut">${L("hist_wait")}</p>` : "") + signalChart +
-      `<h4 class="sub">${L("resp7")}</h4>${chart(s.map(x => [x[0], x[4]]), "ms", "var(--warn)")}`,
-      hist(L("outages"), out, L("none_f")) + (thread ? hist(L("pchanges"), pc, L("none")) : ""));
+    $("#sheet").innerHTML = draw(hist(L("outages"), out, L("none_f")));
   } catch (e) {
-    $("#sheet").innerHTML = draw(`<p class="mut">${L("error")}</p>`, `<p class="mut">${L("error")}</p>`);
+    $("#sheet").innerHTML = draw(`<p class="mut">${L("error")}</p>`);
   }
   renderPair(); renderReset();   // the panel was drawn again: its pairing block and its reset question too
   if (again) $("#sheet").scrollTop = top0;
-}
-
-// panel of a border router: everything known about it, and "Remove" when it is offline
-function openBr(id) {
-  const b = (D.border_routers || []).find(x => x.id === id);
-  if (!b) return;
-  openId = null;
-  const rows = D.rows || [];
-  const through = rows.filter(r => r.route && r.route.br === b.name).map(r => r.name).sort();
-  const kids = rows.filter(r => r.parent === b.name).map(r => r.name).sort();
-  const c = v => v == null || v === "" ? "—" : esc(v);
-  const yn = v => v == null ? "—" : L(v ? "yes" : "no");
-  const k = brState(b);
-  const state = b.online ? L("br_online") : F("br_offline_since", {t: b.since ? dt(b.since) : "?"});
-  const adv = b.online ? "" : `<div class="advice bad">${IC.bad}<div><b>${esc(state.replace(/^./, x => x.toUpperCase()))}</b><br>${esc(L("br_offline_adv"))}</div></div>`;
-  // Same order as the panel of a node: on top what it is and how it is doing, then sections that
-  // fold (kept in this browser): OMR prefix, stability, network, the nodes that use it (only when
-  // there are some), technical details (closed). Removing it from the list: at the bottom.
-  const sec = (key, title, body, open, tip) => `<details class="sec" data-sec="${key}"${secOpen(key, open) ? " open" : ""}><summary${tip ? ` title="${esc(tip)}"` : ""}>${title}</summary>${body}</details>`;
-  const top = [[L("br_state"), `<span class="st ${k}">${k === "ok" ? IC.ok : k === "bad" ? IC.bad : IC.warn}${esc(state)}</span>`],
-    [L("br_net"), c(b.network_name)]];
-  // "End device": a small "i" says what it means for a border router
-  const endTip = ["child", "reed", "end_device", "sleepy_end_device"].includes(b.role) ? tipI(L("br_end_tip")) : "";
-  if (b.online) top.push([L("d_role"), esc(brRole(b.role)) + endTip]);
-  // OMR prefix: once. The border router of Home Assistant: the anchoring (Thread Anchor) and its
-  // report; another one: the prefix it announces
-  const a = b.ha ? D.anchor : null;
-  const anc = a ? anchorLines(a) : [];
-  const own = b.online && b.omr && !(a && a.wanted === b.omr) ? grid([[L("br_prefix_own"), c(b.omr), "wide"]]) : "";
-  const prefix = anc.length || own ? sec("br_omr", esc(L("anc_title")), `<div class="anc">${anc.join("")}</div>${own}`, true, L("anc_tip")) : "";
-  // stability: detaches of the last day and of the last 7 days, together
-  const det = (b.detaches || []).slice().reverse().map(x => `<li>${dt(x)}</li>`);
-  const stab = sec("br_stab", esc(L("br_stab")), grid([[L("br_det"), c(b.detached_24h)]]) +
-    `<h4 class="sub">${L("br_detaches")}</h4>` + (det.length ? `<ul>${det.join("")}</ul>` : `<p class="mut">${L("none")}</p>`), true);
-  const u = b.usb_latency;
-  const netRows = [[L("br_subnet"), yn(b.same_subnet)], [L("br_primary_l") + tipI(L("br_primary_tip")), b.online ? yn(b.primary) : "—"],
-    [L("br_pref_l") + tipI(L("br_pref_tip")), b.preferred ? `<span class="brp">${IC.phonekey}</span> ${esc(L("yes"))}` : esc(L("no"))],
-    [L("br_last"), b.last_contact ? ago(b.last_contact) + (b.contact_src ? ` <small class="mut">(${esc(L("br_src")[b.contact_src] || b.contact_src)})</small>` : "") : L("br_never")]];
-  if (u && u.avg_ms != null) netRows.push([L("br_usb_l"), esc(F("br_ms", {v: u.avg_ms < 10 ? dec(u.avg_ms) : Math.round(u.avg_ms)}))]);
-  const netw = sec("br_netw", esc(L("br_netw")), grid(netRows), true);
-  // the nodes that use it: only the lists that have some
-  const list = (key, title, names) => names.length ? sec(key, esc(F(title, {n: names.length})), `<p>${names.map(esc).join(", ")}</p>`, true) : "";
-  const users = b.online ? list("br_through", "br_through", through) + list("br_children", "br_children", kids) : "";
-  const tech = [[L("br_model"), [b.vendor, b.model].filter(Boolean).map(esc).join(" · ") || "—"], [L("br_id"), c(b.id)], [L("br_ext"), c(b.ext_address)],
-    [L("br_xpan"), c(b.ext_pan)], [L("br_part"), c(b.partition)], [L("br_if"), c(b.interface)],
-    [L("br_addr"), (b.addresses || []).map(esc).join("<br>") || "—"]];
-  // remove it from the list (online or not: e.g. its Thread turned off on purpose), at the bottom, confirmed
-  const remove = `<div class="sheet-acts"><button class="btn" id="brRemove" data-brid="${esc(b.id)}" title="${esc(L("br_remove_tip"))}">${ACT_ICON.remove || ""}<span>${L("br_remove")}</span></button></div>`;
-  openSheet(head(esc(b.name), [b.vendor, b.model].filter(Boolean).map(esc).join(" · ")) + adv + grid(top) +
-    prefix + stab + netw + users + sec("br_tech", L("tech"), grid(tech), false) + remove);
-}
-async function removeBr(id) {
-  const b = (D.border_routers || []).find(x => x.id === id);
-  // still a router or the leader of the Thread network: said, it would no longer be watched
-  const active = b && b.online && (b.role === "router" || b.role === "leader");
-  if (!b || !confirm(F("br_remove_confirm", {n: b.name}) + (active ? "\n\n" + L("br_remove_active") : ""))) return;
-  let ok = false;
-  try {
-    ok = (await (await fetch("api/br_forget", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id})})).json()).ok;
-  } catch (e) { /* told below */ }
-  toast(F(ok ? "br_removed" : "a_failed", {n: b.name}));
-  if (ok) closeSheet();
-  await load(true);
 }
 
 // ------------------------------------------------------------ pairing codes
@@ -1841,12 +1345,11 @@ function texts() {
   $("#codes span").textContent = L("pc_list"); $("#codes").title = L("pc_list_tip");
   $("#pairbtn span").textContent = L("pa_btn"); $("#pairbtn").title = L("pa_tip");
   $("#q").placeholder = L("search"); $("#q").setAttribute("aria-label", L("search"));
-  $("#noteTitle").textContent = L("note_t"); $("#noteText").textContent = L("note");
   $("#sheet").setAttribute("aria-label", L("h_node"));
 }
 function renderAll() {
   if (!D) return;
-  keepFocus(() => { renderHero(); renderTodo(); renderAnchor(); renderBrs(); renderList(); });
+  keepFocus(() => { renderHero(); renderTodo(); renderList(); });
   $("#codes").style.display = D.pair_free ? "" : "none";   // only while a code waits for its device
   const rd = D.reading;
   $("#live").className = "live" + (D.live ? "" : " poll") + (rd && D.live ? " reading" : "");
@@ -1909,11 +1412,8 @@ document.addEventListener("click", e => {
     navigator.clipboard.writeText(cp.dataset.copy).then(() => { cp.textContent = L("copied"); }, () => toast(cp.dataset.copy, true));
     return;
   }
-  const rm = e.target.closest("#brRemove");
-  if (rm) { if (!rm.disabled) removeBr(rm.dataset.brid); return; }
-  const t = e.target.closest("[data-id],[data-br],[data-f],[data-sort],.x");
+  const t = e.target.closest("[data-id],[data-f],[data-sort],.x");
   if (!t) return;
-  if (t.dataset.br) return openBr(t.dataset.br);
   if (t.dataset.sort) {   // ascending, descending, then back to "problems first"
     const k = t.dataset.sort;
     P.sort = !P.sort || P.sort.k !== k ? {k, d: 1} : {k, d: -P.sort.d};   // 2 states; default order from the column menu
@@ -1975,8 +1475,7 @@ document.addEventListener("paste", e => {
   if (f) { e.preventDefault(); pairPhoto(f); }
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") { if ($("#colmenu").classList.contains("on")) toggleColMenu(false); else closeSheet(); }
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".br[data-br]")) { e.preventDefault(); openBr(e.target.dataset.br); }
+  if (e.key === "Escape") closeSheet();
   if (e.key === "Tab") trapTab(e);
 });
 $("#q").value = P.q;
@@ -1996,7 +1495,7 @@ layout(); theme(); texts();
 $("#loading").textContent = L("loading");
 reread().then(() => load(false));
 setInterval(() => { if (!document.hidden) load(false); }, 60000);
-setInterval(() => { if (D && !document.hidden) keepFocus(() => { renderHero(); renderTodo(); renderAnchor(); renderBrs(); renderList(); }); }, 30000);
+setInterval(() => { if (D && !document.hidden) keepFocus(() => { renderHero(); renderTodo(); renderList(); }); }, 30000);
 </script>
 </body>
 </html>

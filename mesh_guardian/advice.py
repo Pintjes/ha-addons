@@ -12,7 +12,7 @@ can choose a parent remotely; an end device can only be asked to attach again
 advise() gives the advice of the node table, computed at every build from what is
 known right now. Rules: one proof per advice (shown in its detail); the cheapest
 action first (the button before moving a node, moving before buying a router);
-an advice says what to do, or that nothing is to be done while the node works (an observation alone stays in the node panel);
+an advice says what to do (an observation alone is not shown: a node that works gets none);
 the cause before the symptom; the room and the floor are hints, the radio decides.
 
 The Advisor, called after every radio survey:
@@ -50,13 +50,11 @@ def usb_latency_note(links):
         return None
     server = links.get("server") or "?"
     if avg >= USB_LAT_AVG_WARN_MS:
-        return t("USB/IP link to {server} slow: {avg} ms on average (worst {max} ms), the radio of the border router "
-                 "can drop: check the network between Home Assistant and that computer (Wi-Fi, cable, load)",
-                 server=server, avg=round(avg), max=round(peak) if isinstance(peak, (int, float)) else "?")
+        return t("USB/IP link slow ({avg} ms). Check the network between Home Assistant and {server}.",
+                 server=server, avg=round(avg))
     if isinstance(peak, (int, float)) and peak >= USB_LAT_PEAK_WARN_MS and peak >= USB_LAT_PEAK_RATIO * avg:
-        return t("USB/IP link to {server} with peaks: {max} ms at worst for {avg} ms on average, the radio of the border "
-                 "router can drop: check the network between Home Assistant and that computer (Wi-Fi, cable, load)",
-                 server=server, avg=round(avg), max=round(peak))
+        return t("USB/IP link unsteady (up to {max} ms). Check the network between Home Assistant and {server}.",
+                 server=server, max=round(peak))
     return None
 UNSTABLE_REBOOTS = 2   # crashes over 24h from which a node counts as unstable (power cuts never count)
 UNKNOWN_REBOOTS = 3    # restarts of unknown cause over 24h from which the power of the node is to check
@@ -154,68 +152,6 @@ def _past_parent(row, points, usable, now):
     return None
 
 
-def _signal(rssi, lqi):
-    return ", ".join(x for x in (f"LQI {lqi}" if lqi else None, f"{rssi} dBm" if rssi is not None else None) if x)
-
-
-NOISE_RSSI = -80   # dBm: a weak link quality heard above this is noise at the receiver, not distance
-
-
-def _names(alt):
-    return ", ".join(alt[:3]) + ("…" if len(alt) > 3 else "")
-
-
-def kept_hop(r, alt, level):
-    """Weak first hop of a router that hears other routers well (no router is missing): which direction
-    is weak, as the tables give it (never guessed), whether the cost explains why Thread keeps it, and
-    where to look. (short, detail)."""
-    node, peer = r["name"], r["best_link"]
-    d = r.get("best_dirs") or {}
-    # (receiver, sender, link quality, rssi): what the receiver hears from the sender
-    ways = [(node, peer, d.get("lqi_in"), d.get("rssi_in")), (peer, node, d.get("lqi_out"), d.get("rssi_out"))]
-    said, poor = [], []
-    for rx, tx, lqi, rssi in ways:
-        lqi = lqi or None   # 0: not given (as everywhere for this link, advice.lowest)
-        if lqi is None and rssi is None:
-            said.append((1, t("what {a} hears from {b} is not given by the nodes", a=rx, b=tx)))
-        elif weak_link(rssi, lqi):
-            said.append((0, t("{a} hears {b} poorly ({signal})", a=rx, b=tx, signal=_signal(rssi, lqi))))
-            poor.append((rx, rssi))
-        else:
-            said.append((1, t("{a} hears {b} well ({signal})", a=rx, b=tx, signal=_signal(rssi, lqi))))
-    parts = [x[1] for x in sorted(said, key=lambda x: x[0])]   # the weak direction first (stable sort)
-    if not any(lqi or rssi is not None for _, _, lqi, rssi in ways):
-        parts = [t("which direction is weak is not given by the nodes")]
-    cost, via = (r.get("route") or {}).get("cost"), r.get("hop_alt_cost")
-    if cost is not None and via is not None and via >= cost:
-        parts.append(t("this path costs {d}, the one through {alt} as much: Thread keeps it", d=cost, alt=_names(alt))
-                     if via == cost else
-                     t("this path costs {d}, the one through {alt} {c}: Thread keeps the lowest", d=cost, c=via, alt=_names(alt)))
-    elif cost is not None and via is not None:
-        # a lower cost through them: the route tables were read at different times, nothing to conclude
-        parts.append(t("Thread keeps this path"))
-    else:
-        parts.append(t("Thread keeps this path (the cost through the other routers is not known)"))
-    parts.append(t("it hears {alt} well: no router is missing", alt=_names(alt)))
-    # where to look: at the receiver of the weak direction; its signal says noise or distance
-    where = poor[0][0] if len(poor) == 1 else t("{a} and {b}", a=node, b=peer)
-    rssi = poor[0][1] if len(poor) == 1 else None
-    if rssi is not None and rssi > NOISE_RSSI:
-        todo = t("strong signal with a low quality: look for 2.4 GHz interference near {x} (Wi-Fi access point, "
-                 "Wi-Fi channel overlapping the Thread channel)", x=where)
-    elif rssi is not None and rssi <= WEAK_RSSI:
-        todo = t("low signal: bring {a} and {b} closer or clear the way between them", a=node, b=peer)
-    else:
-        todo = t("look near {x} for 2.4 GHz interference (Wi-Fi access point, Wi-Fi channel overlapping the "
-                 "Thread channel) or an obstacle", x=where)
-    if level == "low":
-        short = t("Weak link with {peer}, kept by Thread: nothing to do while it works", peer=peer)
-        todo = t("if outages or slow answers appear: {todo}", todo=todo)
-    else:
-        short = t("Weak link with {peer}, kept by Thread: check near {x}", peer=peer, x=where)
-    return short, "; ".join(parts + [todo])
-
-
 def advise(rows, brs, ctx):
     """Advice of every row of the node table, in place (advice, advice_level, advice_detail).
     Returns the notes about the network itself: [(level, text)].
@@ -253,67 +189,57 @@ def advise(rows, brs, ctx):
                           and o.get("area") == r["area"] and o.get("since") and abs(o["since"] - r["since"]) <= POWER_CUT_S)
             st = r.get("stale_prefix")
             hb = r.get("heard_by")
-            alive = (t("heard by {name} {m} min ago ({rssi} dBm)", name=hb["by"], m=max(1, round(hb["ago_s"] / 60)),
-                       rssi=hb["rssi"] if hb.get("rssi") is not None else "?") if hb else "")
             diag = (r.get("search") or {}).get("result")   # outcome of the last recovery attempt (Thread diagnostic)
             if hb and diag == "frozen":
                 # the Thread diagnostic proved it: heard on the radio, no answer through the mesh
-                out.append((t("Network stack stuck: last resort, cut its power for 10s (your call)"),
-                            (r.get("search") or {}).get("text") or alive, "high"))
+                out.append((t("Stuck: last resort"), t("Cut its power for 10 s."), "high"))
             elif diag == "old_prefix_only":
-                out.append((t("Only has the old address prefix: a remedy on the border router is possible"),
-                            (r.get("search") or {}).get("text") or "", "high"))
+                out.append((t("On an old network address"), t("A fix on the border router is possible."), "high"))
             elif st:
                 # the border routers changed the address prefix and this node did not follow: the
                 # cause is known, "check its power" or "unplug it" would be wrong
-                short = (t("Stayed on the old address prefix after {br} changed it at {at}", br=st["br"], at=st["at"])
-                         if st.get("br") else t("Stayed on an old address prefix, no longer used on the network"))
-                out.append((short, t("{prefix}: its new address is not known, no command reaches it until it announces itself again",
-                                     prefix=st["prefix"]) + (" · " + alive if alive else ""), "high"))
+                out.append((t("On an old network address"), t("No command reaches it until it reconnects."), "high"))
             elif hb:
                 # still in the neighbor table of a node that answers: it has power and its radio works,
                 # unplugging is not the answer (only once every remote way failed)
-                out.append((t("Alive but unreachable: try the recovery attempt"),
-                            t("{alive}: it has power and its radio works, it cannot be reached at its address "
-                              "(announcement or prefix out of date)", alive=alive), "high"))
+                out.append((t("Alive but unreachable"),
+                            t("It has power but its address is out of date: try the recovery attempt."), "high"))
             elif par is not None and not par.get("available"):
-                out.append((t("Comes back with {parent}", parent=par["name"]),
-                            t("its parent {parent} is unavailable too", parent=par["name"]), "high"))
+                out.append((t("Comes back with {parent}", parent=par["name"]), t("Its parent is unavailable too."), "high"))
             elif cut >= 2:
                 out.append((t("Power cut in {area}?", area=r["area"]),
-                            t("{n} other mains-powered nodes of the room dropped at the same time", n=cut), "high"))
+                            t("{n} other mains nodes dropped together.", n=cut), "high"))
             elif bat:
-                out.append((bat, bat, "high"))
+                out.append((bat, "", "high"))
             elif r["id"] in ctx["gave_up"] and r.get("network") == "wifi":
                 # a Wi-Fi node has no Thread diagnostic: its power, after the recovery pings
                 out.append((t("Check its batteries") if r.get("battery") else t("Check its power"),
-                            t("it did not come back after the recovery pings"), "high"))
+                            t("It did not come back after the recovery pings."), "high"))
             elif r["id"] in ctx["gave_up"]:
                 # the pings gave up: that proves nothing about the node itself. Cutting its power is
                 # only suggested once the Thread diagnostic proved its network stack stuck ("frozen")
                 pending = (r.get("search") or {}).get("state") == "pending"
-                out.append((t("Thread diagnostic under way") if pending else t("Unreachable: Thread diagnostic to do"),
-                            t("it did not come back after the recovery pings; nothing proves yet that it is stuck: "
-                              "the recovery attempt asks the mesh for it"), "high"))
+                out.append((t("Recovery attempt under way") if pending else t("Unreachable"),
+                            "" if pending else t("Try the recovery attempt: it asks the mesh whether it is stuck."), "high"))
             elif r.get("ping_ok") is True or (r.get("server") or {}).get("opened_1h", 0) >= 2:
                 # it answered a recovery ping, or the Matter Server opened several sessions within the hour:
                 # it has power, "check its power" would be wrong
-                out.append((t("Answers now and then: try the recovery attempt"), "", "high"))
+                out.append((t("Answers now and then"), t("Try the recovery attempt."), "high"))
             elif r.get("ping_ok") is False:
                 # proof: no answer to the ping and no neighbor heard it recently (hb is empty here)
                 out.append((t("Check its batteries") if r.get("battery") else t("Check its power"), "", "high"))
             else:
                 # nothing proves a power problem (no ping result, or an absence from the topology only)
-                out.append((t("Offline: cause unknown, the recovery attempt looks for it"), "", "high"))
+                out.append((t("Offline: cause unknown"), t("The recovery attempt looks for it."), "high"))
         elif r.get("network") != "thread":
             if (r.get("network") == "wifi" and r.get("rssi") is not None and r["rssi"] <= WIFI_WEAK
                     and not r.get("link_old")):
                 ap = r.get("access_point") or r.get("parent")
                 out.append((t("Weak Wi-Fi signal with {ap}", ap=ap) if ap else t("Weak Wi-Fi signal"),
-                            t("{rssi} dBm: move the node or an access point closer", rssi=r["rssi"]), "high"))
+                            t("Move the node or the access point closer."), "high"))
         else:
             if bat:
-                out.append((bat, bat, "high"))
+                out.append((bat, "", "high"))
             name, rssi, lqi = r["name"], r.get("rssi"), r.get("lqi")
             searching = now - (ctx["forced"].get(name) or 0) < 120 or (r.get("search") or {}).get("state") == "pending"
             ws = ctx["weak_since"]
@@ -338,48 +264,49 @@ def advise(rows, brs, ctx):
                     room, floor = _routers_near(r, rows, brs, "area"), _routers_near(r, rows, brs, "floor")
                     if not failed:
                         past = None if cand else _past_parent(r, ctx["history"](r["id"]), usable, now)
+                        short = t("Find a new link")
                         if cand:
-                            short = t("Find a new link: {name}, {signal} now", name=cand[0], signal=_signal(cand[1], cand[2]))
-                            detail = t("it hears {name} better than its parent", name=cand[0])
+                            detail = t("It hears {name} better than its parent.", name=cand[0])
                         elif past:
-                            short = t("Find a new link: {name}, {signal} {ago}", name=past[0],
-                                      signal=_signal(past[1], past[2]), ago=ago(now - past[3]))
-                            detail = t("it had a good link with {name} {ago}", name=past[0], ago=ago(now - past[3]))
+                            detail = t("It had a good link with {name} {ago}.", name=past[0], ago=ago(now - past[3]))
                         elif room:
-                            short = tn("Find a new link ({n} router in the room)", "Find a new link ({n} routers in the room)", room)
-                            detail = t("routers of {area} it could attach to", area=area)
+                            detail = tn("{n} router in {area} it can attach to.", "{n} routers in {area} it can attach to.",
+                                        room, area=area)
                         elif floor:
-                            short = tn("Find a new link ({n} router on the floor)", "Find a new link ({n} routers on the floor)", floor)
-                            detail = t("routers of the same floor it could attach to")
+                            detail = tn("{n} router on its floor it can attach to.", "{n} routers on its floor it can attach to.", floor)
                         else:
-                            short, detail = t("Find a new link"), t("it attaches again and picks the best parent it hears")
+                            detail = t("It attaches again to the best parent it hears.")
                     else:
                         when = time.strftime("%d/%m %H:%M", time.localtime(tried[0]))
                         if room:
-                            short = tn("Move the node: the router of the room does not hear it well",
-                                       "Move the node: none of the {n} routers of the room hears it well", room)
+                            short = t("Move the node")
+                            detail = t("No better link found on {when}: the routers of the room hear it poorly.", when=when)
                         else:
                             short = t("Add a router in {area}", area=area)
-                        detail = t("no better parent found by the search of {when}", when=when)
+                            detail = t("No better link found on {when}.", when=when)
                     out.append((short, detail, "high"))
                 elif shaky and not (done and now - tried[0] < SETTLE_S):
                     kind, cnt = shaky
-                    key = ("{parent} restarts ({n}× in 24h): finding a new link could improve the situation" if kind == "reboots"
-                           else "{parent} detaches ({n}× in 24h): finding a new link could improve the situation")
-                    out.append((t(key, parent=r["parent"], n=cnt), t("this node loses its parent each time"), "low"))
+                    out.append((t("{parent} is unreliable", parent=r["parent"]),
+                                t("It restarted {n}× in 24 h and drops this node: try “Find a new link”.", n=cnt) if kind == "reboots"
+                                else t("It detached {n}× in 24 h and drops this node: try “Find a new link”.", n=cnt), "low"))
             # the node itself, when others depend on it or when it restarts
             kids = len(children.get(name, []))
-            dep = tn(" · {n} node depends on it", " · {n} nodes depend on it", kids) if kids else ""
+            dep = tn(" {n} node depends on it.", " {n} nodes depend on it.", kids) if kids else ""
             n_boot = r.get("reboots_24h") or 0
             hop_weak = (fresh and _is_router(r) and not r.get("parent") and r.get("best_link")
                         and weak_link(r.get("best_rssi"), r.get("best_lqi")))
             # the weak first hop matters more when the node itself has trouble: outages, no ping answer
             hop_level = "high" if (r.get("outages_24h") or r.get("ping_ok") is False or r.get("rtt_fail")) else "low"
             if hop_weak and alt:
-                # it hears other routers well, each with a route to a border router: Thread keeps the
-                # weak link, no router is missing; the detail says which direction is weak, as measured
-                short, detail = kept_hop(r, alt, hop_level)
-                out.append((short, detail + dep, hop_level))
+                # it hears other routers well, each with a route to a border router: Thread keeps the weak
+                # link and no router is missing. A node that works needs nothing (no advice at all); one in
+                # trouble is told where to look
+                if hop_level == "high":
+                    n_out = r.get("outages_24h") or 0
+                    where = t("Look for Wi-Fi devices or obstacles near it or near {peer}.", peer=r["best_link"])
+                    out.append((t("Weak signal with {peer}", peer=r["best_link"]),
+                                (t("It dropped {n}× in 24 h.", n=n_out) + " " if n_out else "") + where + dep, hop_level))
             elif hop_weak:
                 peer = by_name.get(r["best_link"])
                 there = (peer or {}).get("area") or next((a for a in {o.get("area") for o in rows if o.get("area")}
@@ -393,12 +320,11 @@ def advise(rows, brs, ctx):
                     # the other end has no known area (a border router, a router that is not a node of
                     # Home Assistant): the two devices named, not an area that may not be a room
                     short = t("Add a router between {a} and {b}", a=name, b=r["best_link"])
-                out.append((short, t("weak link with {peer}: a router has no parent to change, it needs a closer router", peer=r["best_link"]) + dep, hop_level))
+                out.append((short, t("No other router is heard well.") + dep, hop_level))
             if kinds.get(name) == "crash" and n_boot >= UNSTABLE_REBOOTS:
-                out.append((t("Restarts ({n}× in 24h): update its firmware", n=n_boot),
-                            t("last restart: {reason}", reason=r.get("boot_reason")) + dep, "high"))
+                out.append((t("Restarts often"), t("{n}× in 24 h. Update its firmware.", n=n_boot) + dep, "high"))
             elif kinds.get(name) == "unknown" and n_boot >= UNKNOWN_REBOOTS and not r.get("battery"):
-                out.append((t("Restarts ({n}× in 24h): check its power", n=n_boot), t("no reason reported by the node") + dep, "high"))
+                out.append((t("Restarts often"), t("{n}× in 24 h, no reason given. Check its power.", n=n_boot) + dep, "high"))
         if out:
             # the advice that matters first: a low one (a weak first hop of a node without trouble) never
             # hides a high one in the short text (stable: their order is kept otherwise)
@@ -407,11 +333,11 @@ def advise(rows, brs, ctx):
             shorts = [o[0] for o in out[:2]] if bat and len(out) > 1 and out[0][0] == bat else [out[0][0]]
             r["advice"] = "; ".join(shorts)
             r["advice_level"] = "high" if any(o[2] == "high" for o in out[:len(shorts)]) else "low"
-            r["advice_detail"] = "; ".join(f"{o[0]} ({o[1]})" if o[1] and o[1] != o[0] else o[0] for o in out)
+            r["advice_detail"] = " ".join(f"{o[0]}. {o[1]}" if o[1] else f"{o[0]}." for o in out)
             # what the node panel shows under the short text: the detail of what it already says,
             # then the other advice in full (the short text is not repeated)
-            more = [o[1] if o[0] in shorts else (f"{o[0]} ({o[1]})" if o[1] and o[1] != o[0] else o[0]) for o in out]
-            r["advice_more"] = "; ".join(m for m in more if m and m not in shorts) or None
+            more = [o[1] if o[0] in shorts else (f"{o[0]}. {o[1]}" if o[1] else o[0]) for o in out]
+            r["advice_more"] = " ".join(m for m in more if m and m not in shorts) or None
         else:
             r["advice"] = r["advice_level"] = r["advice_detail"] = r["advice_more"] = None
     for gone in [k for k in ctx["weak_since"] if k not in by_name]:
@@ -419,13 +345,11 @@ def advise(rows, brs, ctx):
 
     notes, brief = [], []
     for b in brs:
-        through = sum(1 for r in rows if (r.get("route") or {}).get("br") == b["name"])
-        dep = tn(" · {n} node goes through it", " · {n} nodes go through it", through) if through else ""
         n_det = b.get("detached_24h") or 0
         if not b.get("online"):
-            notes.append(("bad", t("{name} is offline: check its power and its network", name=b["name"])))
+            notes.append(("bad", t("{name} is offline. Check its power and its network.", name=b["name"])))
         elif n_det >= UNSTABLE_DETACHES:
-            notes.append(("warn", t("{name} detaches ({n}× in 24h): check its power and its network", name=b["name"], n=n_det) + dep))
+            notes.append(("warn", t("{name} detached {n}× in 24 h. Check its power and its network.", name=b["name"], n=n_det)))
         elif n_det:
             brief.append((b["name"], n_det, b.get("last_detached")))
     if brief:
@@ -442,7 +366,7 @@ def advise(rows, brs, ctx):
         since = time.strftime("%H:%M", time.localtime(d["since"])) if isinstance(d.get("since"), (int, float)) else "?"
         why = (t("{server} does not answer", server=links.get("server")) if links.get("server_ok") is False
                else d.get("error") or "")
-        notes.append(("bad", t("{name}: USB/IP link cut since {at}, the radio it carries is out", name=d.get("name") or "?",
+        notes.append(("bad", t("USB/IP link cut since {at}. The radio of {name} is out.", name=d.get("name") or "?",
                                at=since) + (f" ({why})" if why else "")))
     if links.get("server_ok") is not False and all(d.get("attached") for d in links.get("devices") or []):
         lat = usb_latency_note(links)   # a cut link already has its red note
@@ -453,31 +377,23 @@ def advise(rows, brs, ctx):
     off = ctx.get("omr_fixed_off")
     if isinstance(omr, dict) and not omr.get("enforced") and (
             omr.get("error") or (off is not None and ctx["now"] - off >= OMR_FIXED_GRACE_S)):
-        cur = omr.get("current") or omr.get("mode") or t("unknown")
-        # the same prefix still published, nobody imposing it any more: said so, not "now: the same prefix"
+        # the same prefix still published, nobody imposing it any more: said so
         same = not omr.get("error") and omr.get("current") and omr.get("current") == omr.get("wanted")
-        text = (t("OMR prefix {p} still published, no longer imposed: the other border routers (Google TV…) can publish "
-                  "their prefixes again and the network change its prefix", p=omr.get("wanted")) if same
-                else t("Fixed OMR prefix {p} no longer in place on the border router (now: {cur}): the other border "
-                       "routers (Google TV…) can publish their prefixes again and the network change its prefix",
-                       p=omr.get("wanted"), cur=cur))
+        text = (t("The fixed network address is no longer imposed. Other border routers can change it again.") if same
+                else t("The fixed network address is not in place. Other border routers can change it again."))
         notes.append(("bad" if omr.get("error") else "warn", text + (f" ({omr['error']})" if omr.get("error") else "")))
     anc = ctx.get("anchor") or {}
     if anc.get("takeover"):
-        notes.append(("warn", tn("The other border routers (Google TV…) took over the OMR prefix: {fav} instead of {wanted}; "
-                                 "{n} node took it, it comes back to {wanted} with the border router of Home Assistant",
-                                 "The other border routers (Google TV…) took over the OMR prefix: {fav} instead of {wanted}; "
-                                 "{n} nodes took it, they come back to {wanted} with the border router of Home Assistant",
-                                 anc.get("renumbered") or 0, fav=anc.get("favored"), wanted=anc.get("wanted"))))
+        notes.append(("warn", tn("Another border router imposed its own network address. {n} node took it; it returns to the fixed one.",
+                                 "Another border router imposed its own network address. {n} nodes took it; they return to the fixed one.",
+                                 anc.get("renumbered") or 0)))
     if anc.get("paused"):
-        notes.append(("info", t("Recovery of lost nodes paused while {why}: the nodes that drop meanwhile are pinged "
-                                "once it is back", why=anc["paused"])))
+        notes.append(("info", t("Recovery paused: {why}. Nodes that drop meanwhile are pinged afterwards.", why=anc["paused"])))
     n_omr = ctx.get("omr_changes") or 0
     if n_omr >= OMR_CHANGES_WARN:
-        notes.append(("warn", t("The border routers changed the address prefix {n}× in 24h: each time every node must "
-                                "take a new address, the ones that do not follow drop", n=n_omr)))
+        notes.append(("warn", t("The network address changed {n}× in 24 h. Each time, nodes that do not follow drop.", n=n_omr)))
     if ctx["ghosts"]:
-        notes.append(("info", t("Announced on the fabric, unknown to the Matter Server: {ids}", ids=", ".join(ctx["ghosts"]))))
+        notes.append(("info", t("Unknown device {ids}. The network lists it, Home Assistant does not.", ids=", ".join(ctx["ghosts"]))))
     return notes
 
 

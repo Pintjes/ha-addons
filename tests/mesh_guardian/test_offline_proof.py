@@ -22,7 +22,7 @@ def advice_of(**kw):
     return row["advice"] or ""
 
 
-unknown = advice.t("Offline: cause unknown, the recovery attempt looks for it")
+unknown = advice.t("Offline: cause unknown")
 # proof: the ping got no answer, nobody heard it
 assert advice_of(ping_ok=False) == advice.t("Check its power")
 assert advice_of(ping_ok=False, battery=True) == advice.t("Check its batteries")

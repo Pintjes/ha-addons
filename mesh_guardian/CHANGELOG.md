@@ -4,6 +4,18 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.0] - 2026-12-08
+
+### Changed
+
+- **The page is simpler: the verdict, your devices, and short advice.** No radio figure is shown any more. At the top, the verdict (*All good*, or what needs attention), the number of available nodes, the number of border routers online, the state of the automatic recovery, and the quality of the network in one word (*good*, *to watch*, *poor*) instead of a score and five bars. The tiles about partitions, the leader, prefix changes, Matter commands and nodes back over 24 h are gone, as are the list of border routers and its panel, the before/after block of the fixed network address, the signal and response curves, and the *Technical details* of the node panel. The node table keeps six columns: node and area, status, power, last contact, advice and actions (the column menu and the drag of the columns are gone). The node panel shows the state, the advice, the pairing code with its QR code, the same buttons, and the outages. The calculations, the entities, the sensors and the report are unchanged: only what the page shows has changed.
+- **Advice is a short title and one sentence on what to do.** For example *Find a new link. It hears Lamp better than its parent.* No LQI, dBm, prefix, partition or cost any more. A weak link on a node that works gets no advice at all: it was an observation, not something to do. When the node has trouble, the advice says where to look (*Weak signal with Hub. Look for Wi-Fi devices or obstacles near it or near Hub.*). The notes about the network are short too, for example *The network address changed 3× in 24 h. Each time, nodes that do not follow drop.* The text of the *radio_advice* events, of the advice count and of the *advice* attribute follows.
+- **The button *Fix this prefix* is now an advice card**, *Keep the network address stable*, shown while there is an address to fix. *Report* stays.
+
+### Removed
+
+- The *Recovery attempt* texts that named a prefix and a border router (an old network address is now said as such). The border routers can no longer be removed from the page (the list is gone); the entity and the alerts of a border router that goes offline are unchanged.
+
 ## [2.40.30] - 2026-12-06
 
 ### Changed

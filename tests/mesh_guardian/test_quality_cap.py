@@ -42,11 +42,9 @@ assert quality(short).summary()["capped_24h"] is False
 # nothing measured yet
 assert quality([]).summary()["capped_24h"] is False
 
-# MQTT attributes, page and report say it
+# MQTT attributes and report say it (2.41.0: the page shows the quality in one word, no figure)
 src = open(os.path.join(MG, "watcher.py"), encoding="utf-8").read()
 assert "'capped_24h': value_json.capped_24h" in src
-page = open(os.path.join(MG, "web", "index.html"), encoding="utf-8").read()
-assert "q.capped_24h ?" in page and page.count("q_capped24:") == 2 and page.count("q_capped24_tip:") == 2
 txt = report.build({"rows": [], "quality": {"score": 98.0, "score_24h": 70.0, "capped": False, "capped_24h": True,
                                             "parts": {}}}, "x")
 assert "(1h)" in txt and "70.0 % (24h, capped)" in txt, txt

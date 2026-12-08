@@ -135,7 +135,8 @@ ctx = {"now": clock[0], "tried": {}, "forced": {}, "weak_since": {}, "unstable":
 notes = advice.advise([], [], ctx)
 kinds = [n[0] for n in notes]
 assert kinds.count("bad") == 1 and "warn" in kinds and "info" in kinds, notes   # prefixe (erreur), reprise, pause
-assert any(G in n[1] and P in n[1] and "2" in n[1] for n in notes if n[0] == "warn")
+# 2.41.0: the takeover note says how many nodes followed, without any prefix
+assert any("2 nodes" in n[1] and G not in n[1] and P not in n[1] for n in notes if n[0] == "warn"), notes
 a.on_state(json.dumps(ok))
 assert "omr_takeover_end" in w.kinds() and a.renumbered() == 0
 
@@ -216,12 +217,12 @@ def advice_of(row, gave_up=()):
 
 base = {"id": "0x4D", "name": "Prise Exemple", "area": "Cave", "network": "thread", "available": False,
         "battery": False, "since": 1000.0}
-unplug = advice.t("Unplug it for 10s")
+unplug = advice.t("Stuck: last resort")
 adv, det = advice_of(dict(base, heard_by=hm[NODE]), gave_up=["0x4D"])
-assert unplug not in adv and "Voisine" in det, (adv, det)
+assert unplug not in adv and adv == advice.t("Alive but unreachable"), (adv, det)   # heard: it has power
 adv, _ = advice_of(dict(base), gave_up=["0x4D"])            # personne ne l'entend : toujours pas de preuve (2.35.0)
-assert unplug not in adv and adv == advice.t("Unreachable: Thread diagnostic to do"), adv
+assert unplug not in adv and adv == advice.t("Unreachable"), adv
 adv, det = advice_of(dict(base, heard_by=hm[NODE], stale_prefix={"prefix": "fd00:cccc:dddd:1::/64", "br": None,
                                                                     "t": None, "at": None}), gave_up=["0x4D"])
-assert unplug not in adv and "fd00:cccc" in det and "Voisine" in det, (adv, det)
+assert unplug not in adv and adv == advice.t("On an old network address") and "fd00:cccc" not in det, (adv, det)
 print("OK")

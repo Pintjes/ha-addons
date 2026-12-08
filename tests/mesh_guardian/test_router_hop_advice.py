@@ -1,10 +1,9 @@
-"""2.40.27: advice for a router whose first hop to the border router is weak.
-(a) It hears other routers well, each with a route to a border router: no "Add a router", a note that
-    Thread keeps the path of lowest cost it has.
-(b) Level "low" while the node has no trouble (no outage, answers the ping), "high" otherwise; a low
-    advice never hides a high one in the short text.
+"""2.40.27, simplified in 2.41.0: advice for a router whose first hop to the border router is weak.
+(a) It hears other routers well, each with a route to a border router: no "Add a router"; while the
+    node works, no advice at all (an observation alone is not shown).
+(b) With trouble (outage, no ping answer): a short advice saying where to look.
 (c) "Add a router" only when it hears no other router well, or gives no neighbor table (as before:
-    a real case of a missing router is never hidden).
+    a real case of a missing router is never hidden): low while the node works, high with trouble.
 Made-up values only."""
 import sys
 import types
@@ -60,14 +59,17 @@ base = {"id": "0xF004", "name": "Lamp demo", "area": "Hall", "network": "thread"
         "role": "router", "parent": None, "best_link": "Hub demo #0001", "best_rssi": -77, "best_lqi": 1,
         "outages_24h": 0, "ping_ok": True}
 add = t("Add a router between {a} and {b}", a="Lamp demo", b="Hub demo #0001")
-keep = t("Weak link with {peer}, kept by Thread: nothing to do while it works", peer="Hub demo #0001")
-# (a) other routers heard well: no router is missing, low while the node is fine
-adv, lvl, det = advice_of(dict(base, _alt=["Plug demo"]))
-assert adv == keep and lvl == "low" and "Plug demo" in det, (adv, lvl, det)
-# (b) the same with outages: high, and where to look (2.40.30; directions not given: both ends)
-adv, lvl, _ = advice_of(dict(base, _alt=["Plug demo"], outages_24h=2))
-assert adv == t("Weak link with {peer}, kept by Thread: check near {x}", peer="Hub demo #0001",
-                x=t("{a} and {b}", a="Lamp demo", b="Hub demo #0001")) and lvl == "high", (adv, lvl)
+# (a) other routers heard well, the node works: nothing to say
+assert advice_of(dict(base, _alt=["Plug demo"])) == (None, None, None)
+# (b) the same with outages: high, where to look (the sentence is in the detail)
+adv, lvl, det = advice_of(dict(base, _alt=["Plug demo"], outages_24h=2))
+assert adv == t("Weak signal with {peer}", peer="Hub demo #0001") and lvl == "high", (adv, lvl)
+assert t("It dropped {n}× in 24 h.", n=2) in det and t("Look for Wi-Fi devices or obstacles near it or near {peer}.",
+                                                       peer="Hub demo #0001") in det, det
+for word in ("Add a router", "unplug", "LQI", "dBm", "probably"):
+    assert word not in det, (word, det)
+# no answer to the ping counts as trouble too
+assert advice_of(dict(base, _alt=["Plug demo"], ping_ok=False))[:2] == (t("Weak signal with {peer}", peer="Hub demo #0001"), "high")
 # (c) no other router heard well: add a router, low while fine, high with trouble
 assert advice_of(dict(base, _alt=[]))[:2] == (add, "low")
 assert advice_of(dict(base, _alt=[], ping_ok=False))[:2] == (add, "high")
@@ -76,8 +78,8 @@ assert advice_of(dict(base, _alt=None))[0] == add
 assert advice_of(dict(base))[0] == add
 # a link that is not weak: no advice at all
 assert advice_of(dict(base, best_lqi=3, best_rssi=-60, _alt=[]))[0] is None
-# a low advice does not hide a high one (restarts) in the short text
+# the weak hop kept by Thread never hides another advice (restarts)
 row = dict(base, _alt=["Plug demo"], reboots_24h=5, boot_reason="Software watchdog reset", uptime_s=600)
 adv, lvl, det = advice_of(row)
-assert lvl == "high" and not adv.startswith(keep) and keep in det, (adv, lvl, det)
+assert adv == t("Restarts often") and lvl == "high" and "Weak signal" not in det, (adv, lvl, det)
 print("OK")

@@ -133,7 +133,7 @@ for err in ("busy", "too soon", "another node answers at this RLOC16: ext 01 ins
     assert d["result"] == "unknown" and err.split(":")[0] in d["text"] and not d["omr"], d
 
 # conseil de la fiche : debrancher seulement apres « pile figee » prouvee
-unplug = advice.t("Unplug it for 10s")
+unplug = advice.t("Stuck: last resort")
 
 
 def advice_of(row):
@@ -146,10 +146,8 @@ def advice_of(row):
 base = {"id": "0x4D", "name": "Prise Exemple", "area": "Cave", "network": "thread", "available": False,
         "battery": False, "since": 1000.0, "heard_by": e}
 assert unplug not in advice_of(dict(base))
-assert advice_of(dict(base, search={"result": "frozen", "text": "x"})) == \
-    advice.t("Network stack stuck: last resort, cut its power for 10s (your call)")
-assert advice_of(dict(base, search={"result": "old_prefix_only", "text": "x"})) == \
-    advice.t("Only has the old address prefix: a remedy on the border router is possible")
+assert advice_of(dict(base, search={"result": "frozen", "text": "x"})) == advice.t("Stuck: last resort")
+assert advice_of(dict(base, search={"result": "old_prefix_only", "text": "x"})) == advice.t("On an old network address")
 # ML-EID (adresse mesh-locale stable) depuis les dernieres valeurs de la node, envoyee dans la requete
 import base64  # noqa: E402
 import ipaddress  # noqa: E402

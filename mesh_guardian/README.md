@@ -41,24 +41,21 @@ storms, when pinging would only add traffic.
 
 **2. Your whole mesh in one page.**
 A **Mesh Guardian** page in the sidebar tells you at a glance whether the network
-is fine and, if not, which node and what to do. Every node — Thread, Wi-Fi and
-Ethernet — with its status and role, its parent (or first hop for a router)
-and signal, the border router it reaches Home Assistant through and in how many
-hops, its response time, power and battery, last contact and a one-line advice
-such as *Remove the battery 10s*. Ping a node, make it look for a new link or
-interview it again from its line; keep the pairing code of each device and pair
-a device again from the page. A node that suddenly goes silent can be
-flagged minutes before Home Assistant marks it unavailable (with the *Passive
-contact* option). Sort, filter, pick
-and move the columns; 7-day curves for every node; light and dark theme, phone
-layout.
+is fine and, if not, what to do: a verdict, a few short pieces of advice in
+plain words (such as *Find a new link* or *Add a router near the garage*), then
+your devices with their status, power and last contact. Ping a node, make it
+look for a new link or interview it again from its line; keep the pairing code
+of each device and pair a device again from the page. A node that suddenly goes
+silent can be flagged minutes before Home Assistant marks it unavailable (with
+the *Passive contact* option). Light and dark theme, phone layout.
 
 **3. Know what your border routers really do.**
 Any border router that announces itself over mDNS (tested so far with Google).
 Mesh Guardian follows each border router (online, role, partition, network prefix), the
 leader, network splits and Thread storms, and recognizes when Home Assistant
 has lost its route to the Thread network (border router on another VLAN,
-IPv6 routing blocked).
+IPv6 routing blocked). The page tells you when a border router needs you; the
+details are in the entities and the events.
 
 **4. Three manual actions.**
 **Ping all nodes** checks every node at once, battery-powered ones included.

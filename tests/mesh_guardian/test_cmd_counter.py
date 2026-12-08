@@ -53,11 +53,6 @@ src = open(os.path.join(MG, "healer.py"), encoding="utf-8").read()
 body = src[src.index("    def matter_command("):src.index("    def _count_command(")]
 assert body.index("ws.send(") < body.index("self._count_command(command)") < body.index("ws.recv())")
 
-# /api/table and the page
+# /api/table (2.41.0: the page no longer shows the count, the data stays for the report and the entities)
 assert '"matter_commands": self.h.command_counts()' in open(os.path.join(MG, "nodetable.py"), encoding="utf-8").read()
-page = open(os.path.join(MG, "web", "index.html"), encoding="utf-8").read()
-assert "D.matter_commands" in page and "function cmdTip(" in page
-for k in ("f_cmd:", "f_cmd_tip:", "f_cmd_day:", "f_cmd_since:"):
-    assert page.count(k) == 2, k                        # English and French
-assert 'f_cmd:"Commandes Matter · 1 h"' in page and 'f_cmd:"Matter commands · 1h"' in page
 print("OK")
