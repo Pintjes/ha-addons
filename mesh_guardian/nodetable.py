@@ -792,7 +792,7 @@ class NodeTable:
                 "uptime_h": round(uptime / 3600, 1) if isinstance(uptime, (int, float)) else None,
                 "uptime_s": round(uptime) if isinstance(uptime, (int, float)) else None,
                 "battery_pct": bat[0], "battery_level": bat[1],
-                "advice": None, "advice_level": None, "advice_detail": None, "advice_more": None,   # filled by advise()
+                "advice": None, "advice_level": None, "advice_detail": None, "advice_more": None, "advice_tip": None,   # filled by advise()
                 "_bat": bat_short, "_cand": cand, "_alt": alt,
                 "contact_src": src[0], "active_gap_max_s": src[1], "since_active_s": src[2], **self._silence(nid, bool(avail)),
                 "rtt_ms": rtt_last, "rtt_avg_ms": rtt_avg, "rtt_fail": rtt_fail,
@@ -972,7 +972,7 @@ class NodeTable:
             "uptime_h": round(uptime / 3600, 1) if isinstance(uptime, (int, float)) else None,
             "uptime_s": round(uptime) if isinstance(uptime, (int, float)) else None,
             "battery_pct": bat[0], "battery_level": bat[1],
-            "advice": None, "advice_level": None, "advice_detail": None, "advice_more": None,
+            "advice": None, "advice_level": None, "advice_detail": None, "advice_more": None, "advice_tip": None,
             "contact_src": src[0], "active_gap_max_s": src[1], "since_active_s": src[2], **self._silence(nid, bool(avail)),
             "rtt_ms": rtt_last, "rtt_avg_ms": rtt_avg, "rtt_fail": rtt_fail,
             "last_report": v["node"].get("last"), "last_radio": None,
@@ -1133,7 +1133,7 @@ class NodeTable:
                 # what to do about it, the notes about the network stay)
                 for r in rows:
                     if r.get("available"):
-                        r["advice"] = r["advice_level"] = r["advice_detail"] = r["advice_more"] = None
+                        r["advice"] = r["advice_level"] = r["advice_detail"] = r["advice_more"] = r["advice_tip"] = None
             return self._restart_note(rows, ctx["now"]) + notes
         except Exception as err:  # noqa: BLE001 - never break the table for the advice
             LOG.warning("advice: %s", err)
@@ -1159,6 +1159,9 @@ class NodeTable:
         out["network"]["notes"] = notes
         out.update({"time": time.time(), "lang": lang(), "thresholds": THRESHOLDS,
                     "advice_on": getattr(self.w, "advice_on", True),
+                    # nodes whose Matter name differs from the one in Home Assistant (None until the first check)
+                    "rename_todo": (getattr(self.w, "labels", None).last.get("to_rename")
+                                    if getattr(getattr(self.w, "labels", None), "last", {}).get("date") else None),
                     "live": self.live.connected, "live_since": self.live.since,
                     # announced on the fabric but unknown to the Matter Server: what their announcement says
                     "unknown_nodes": self.w.unknown_nodes() if hasattr(self.w, "unknown_nodes") else [],

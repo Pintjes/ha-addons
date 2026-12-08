@@ -47,7 +47,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
   h2 { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--mut); margin: 22px 2px 8px; }
 
-  .hero { display: grid; grid-template-columns: 2fr 1fr; overflow: hidden; }
+  .hero { overflow: hidden; }
   .hero > div { padding: 18px 20px; }
   .verdict { display: flex; gap: 14px; align-items: flex-start; }
   .verdict .badge { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; }
@@ -62,7 +62,7 @@
   .verdict h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25; }
   .verdict p { margin: 4px 0 0; color: var(--mut); }
   /* four tiles of the same format: label, big value, one line "label: value" */
-  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
   .tile { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; min-width: 0; }
   .tile > span { display: block; font-size: 12px; color: var(--mut); }
   .tile .v { display: block; font-size: 22px; font-weight: 600; line-height: 1.3; }
@@ -71,24 +71,23 @@
   .tile.bad { border-color: var(--bad); background: var(--bad-soft); } .tile.bad .v { color: var(--bad); }
   .tile.warn { border-color: var(--warn); background: var(--warn-soft); } .tile.warn .v { color: var(--warn); }
   .tile .ok { color: var(--ok); } .tile .off { color: var(--mut); }
-  .score { border-left: 1px solid var(--line); }
-  .score .big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-  .score .big b { font-size: 34px; font-weight: 600; letter-spacing: -.02em; }
-  .score .big .lab { font-weight: 600; }
-  .score .trend { font-size: 12px; color: var(--mut); }
-  .parts { margin-top: 10px; display: grid; gap: 5px; }
-  .part { display: grid; grid-template-columns: 96px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; }
-  .part .bar { position: relative; height: 6px; border-radius: 3px; background: var(--line); }
-  .part .bar i { position: absolute; left: 0; top: 0; }
-  .part .bar u { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--txt); opacity: .55; border-radius: 1px; }
+  .tile .tr { font-size: 12px; font-weight: 400; color: var(--mut); white-space: nowrap; }
+  .tile small .st { margin-left: 4px; }
+  /* the five parts of the quality: thin bars under the tiles, label and value above each */
+  .mbs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .mb { min-width: 0; font-size: 12px; }
+  .mb .mbh { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 4px; color: var(--mut); }
+  .mb .mbh span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mb .mbh .num { color: var(--txt); font-weight: 600; }
+  .mb .bar { position: relative; display: block; height: 5px; border-radius: 3px; background: var(--line); }
+  .mb .bar i { position: absolute; left: 0; top: 0; display: block; height: 100%; border-radius: 3px; background: var(--acc); }
+  .mb .bar u { position: absolute; top: -3px; width: 2px; height: 11px; margin-left: -1px; background: var(--txt); opacity: .55; border-radius: 1px; }
+  .mb.low .bar i { background: var(--warn); }
+  .mb .bar b { position: absolute; top: 0; height: 100%; }
+  .mb .bar b.gain { background: var(--ok); }
+  .mb .bar b.loss { background: var(--bad); opacity: .85; }
   .legend24 { display: inline-flex; align-items: center; gap: 5px; }
   .legend24 u { display: inline-block; width: 2px; height: 11px; background: var(--txt); opacity: .55; }
-  .part .bar i { display: block; height: 100%; border-radius: 3px; background: var(--acc); }
-  .part.low .bar i { background: var(--warn); }
-  .part .bar b { position: absolute; top: 0; height: 100%; }
-  .part .bar b.gain { background: var(--ok); }
-  .part .bar b.loss { background: var(--bad); opacity: .85; }
-  .part span:last-child { text-align: right; }
 
   .todo { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 10px; }
   .issue { display: flex; gap: 12px; padding: 12px 14px; text-align: left; width: 100%; border-left-width: 4px; }
@@ -185,9 +184,8 @@
   .r { text-align: right; }
   .np { font-size: 11px; margin-left: 4px; }
 
-  body.narrow .hero { grid-template-columns: 1fr; }
-  body.narrow .score { border-left: 0; border-top: 1px solid var(--line); }
-  body.narrow .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.narrow .tiles, body.narrow .mbs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.narrow .tiles .tile:last-child { grid-column: 1 / -1; }
   body.narrow .top .btn span { display: none; }
   body.narrow .top .btn { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
   body.narrow .acts { grid-template-columns: repeat(2, 36px); }
@@ -290,6 +288,27 @@
   @keyframes pulse { 50% { opacity: .4; } }
   @media (prefers-reduced-motion: reduce) { .act.busy { animation: none; } }
   .sheet-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  /* panel of a border router: header with its state on the right, then lines label | value */
+  .sheet header .st.ic { align-self: center; }
+  .sheet header .brbadge { margin-left: auto; align-self: center; }
+  .sheet header .brbadge + .x { margin-left: 0; }
+  .krs { margin-top: 2px; }
+  .kr { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .kr:last-child { border-bottom: 0; }
+  .kr > span:first-child { color: var(--mut); flex: none; }
+  .kr > :last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .kr .okv, .br small .okv { color: var(--ok); font-weight: 600; } .kr .warnv { color: var(--warn); font-weight: 600; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+  .sheet .brdel { display: flex; justify-content: flex-end; margin-top: 22px; }
+  .sheet .brdel .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; cursor: pointer; }
+  .sheet .brdel .btn:hover { filter: brightness(1.1); }
+  .nacts { margin-top: 22px; }
+  .nacts .act.rm { margin-left: auto; background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; }
+  .nacts .act.rm:hover:not(:disabled) { filter: brightness(1.1); color: #fff; border-color: var(--bad); }
+  .sheet .advice small { font-size: 12px; }
+  .br small .badv { color: var(--bad); font-weight: 600; }
+  .kr .apf { display: inline-flex; gap: 6px; margin: 0; }
   .sheet-acts .act { width: auto; height: 40px; padding: 0 12px; display: inline-flex; gap: 6px; color: var(--txt); }
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none;
     background: var(--txt); color: var(--card); padding: 10px 16px; border-radius: 10px; max-width: min(92vw, 560px); z-index: 9;
@@ -310,6 +329,7 @@
     <button class="btn" id="refresh"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg><span></span></button>
     <button class="btn" id="pairbtn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span></span></button>
     <button class="btn" id="codes" style="display:none"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2"/></svg><span></span></button>
+    <button class="btn" id="renamebtn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 2.6H20a1.4 1.4 0 0 1 1.4 1.4v7.4L11.9 20.9a2 2 0 0 1-2.8 0l-6-6a2 2 0 0 1 0-2.8zM17 7h.01"/></svg><span></span></button>
     <button class="btn" id="report"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg><span></span></button>
   </div>
 
@@ -343,48 +363,43 @@
 const T = {
   en: {np_before:"Before: {p}, {r} dBm", a_parent_noanswer:"{n}: no answer (asleep?)", a_parent_new:"{n}: new parent {l}", a_failed:"{n}: action failed", check_bat:"Check its batteries", check_power:"Check its power", flap_power:"Answers now and then. Try the recovery attempt", flap_bat:"Answers now and then. Try the recovery attempt", down_since:"Since {t}.", more_n:"+{n}", refresh:"Refresh", reading:"Reading the nodes again… {d}/{n}", reading0:"Reading the nodes again…", report:"Report", loading:"loading…", error:"error", live:"live", polling:"live link down: values read on demand", updated:"updated at {t}", connecting:"connecting to the Matter Server…", updating:"reading the nodes…", updating_n:"reading the nodes… {d}/{n}",
     silent:"silent", w_silent:"Silent",
-    silent_tip:"No sign of life for {t} (usually every {u}): probably without power.",
+    silent_tip:"Silent since {t} (normal: {u})",
     t_rhythm:"Sign of life", rhythm_v:"every {u} at most · silence flagged after {l}", rhythm_wait:"being measured",
     all_ok:"All good", n_down:"{n} node unavailable", n_down_pl:"{n} nodes unavailable", n_act:"{n} action advised", n_act_pl:"{n} actions advised",
     v_storm:"Thread storm", v_brdown:"{n} border router offline", v_brdown_pl:"{n} border routers offline", v_part:"{n} partitions",
-    t_nodes:"Nodes", t_brs:"Border routers", t_part:"Partitions", t_recov:"Automatic recovery", kv:"{k}: {v}",
+    t_nodes:"Nodes", t_brs:"Border routers", t_part:"Partitions", t_recov:"Automatic recovery", t_qual:"Quality · {n} min", t_qual0:"Quality", rn_btn:"Rename nodes", rn_tip:"Write the Home Assistant name of each node into the node itself", rn_busy:"Already under way", sig_now:"Now", d_7d:"7 d · min / avg / max", d_resp_t:"Response", d_resp_last:"Last", d_out:"Outages 24 h / 7 d", nd_pch:"Parent changes ({n})", pc_code:"Code", pc_kept_no:"not kept", avg_tip:"Last 20 answers", kv:"{k}: {v}",
     l_thread:"Thread", l_wifi:"Wi-Fi", l_eth:"Ethernet", l_leader:"Leader", l_pfx:"Fixed prefix", l_act:"active", l_inact:"inactive",
     l_rec:"Recovered in 24 h", tip_ret:"Returns in 24 h", tip_after:"After action: {n}", tip_own:"On their own: {n}", en:"Enabled", dis:"Disabled",
-    anc_title:"OMR prefix", anc_tip:"Address prefix of the Thread network, kept on the border router of Home Assistant by the Thread Anchor app",
-    anc_prop:"Stable prefix to fix: {p}. It is the one the network uses now: no device changes its address.", anc_btn:"Fix this prefix",
+    anc_title:"OMR prefix", anc_tip:"Fixed by Thread Anchor",
+    anc_prop:"Prefix to fix: {p}", anc_btn:"Fix this prefix",
     anc_confirm:"Write {p} into the options of Thread Anchor and restart it?", anc_done:"Prefix {p} fixed, Thread Anchor restarts",
     anc_fail:"The prefix could not be fixed", anc_changed:"The prefix of the network changed meanwhile: look again", anc_missing:"Thread Anchor not found among the apps",
     anc_in:"Fixed network prefix · Active · {p}", anc_out:"Fixed network prefix · Not in place · {p}",
     anc_label:"Fixed network prefix", anc_st_on:"Active", anc_st_out:"Not in place", anc_st_none:"Not fixed",
     anc_tip_on:"OMR prefix fixed by Thread Anchor: {p}.", anc_tip_since:"In place since {d}.",
     anc_tip_out:"OMR prefix {p} asked of Thread Anchor, but not in place on the border router now.",
-    anc_tip_none:"No OMR prefix fixed by Thread Anchor: the border routers can change it.", anc_tip_prop:"Proposed: {p} (in the panel).", anc_fav:"Favored on the network: {p}", anc_since:"Anchored since {d}",
-    anc_b:"Before the anchoring ({d})", anc_a:"Since ({d})", anc_min:"{m} min", anc_h:"{h} h", anc_hmin:"{h} h {m} min", anc_day:"{d} day", anc_days:"{d} days",
-    anc_det1:"{n} detach", anc_detN:"{n} detaches", anc_det_in:"{n} in {d}", anc_det_day1:"{n} detach a day", anc_det_dayN:"{n} detaches a day",
-    anc_omr1:"{n} prefix change", anc_omrN:"{n} prefix changes", anc_omr_day1:"{n} prefix change a day", anc_omr_dayN:"{n} prefix changes a day",
-    anc_cmp_tip:"The anchoring: Thread Anchor fixes the address prefix of the network (OMR prefix) on the border router of Home Assistant, so the other border routers no longer change it. Before: measured over the history kept before the anchoring (up to 7 days). Since: from the anchoring until now. A detach = a device that became unavailable (the same device can count several times); prefix changes within 30 min count as one. Just after the anchoring, Since is too short to compare: give it a few days.",
-    quality:"Network quality · last {n} min", q_lab:["poor", "to watch", "good", "excellent"], q_24h:"24h: {v} %", part_tip:"Now {v} % · 24h {v24} % · weight {n} %", q_scale:"≥ 95 excellent · 90–95 good · 80–90 to watch",
+    anc_tip_none:"No OMR prefix fixed by Thread Anchor: the border routers can change it.", anc_tip_prop:"Proposed: {p} (in the panel).", anc_fav:"Favored on the network: {p}", 
+    
+    
+    
+    
+    q_lab:["poor", "to watch", "good", "excellent"], q_24h:"24h: {v} %", part_tip:"Now {v} % · 24h {v24} % · weight {n} %", q_scale:"≥ 95 excellent · 90–95 good · 80–90 to watch",
     q_capped:"capped: partitioned network", q_capped24:"24 h capped at 70 %", q_capped24_tip:"The network was partitioned 5 minutes or more in the last 24 hours: the 24 h score is capped at 70 %.", q_wait:"The score starts after a few minutes.", q_parts:{availability:"Availability", radio:"Radio", outages:"Outages", backbone:"Backbone", partition:"Partition"}, weight:"Weight {n} %",
     unk_host:"host {h}", unk_port:"port {p}", unk_addr:"addresses {a}", unk_seen:"seen from {f} to {l}",
     todo:"Good to know ({n})", new:"new", todo_none:"Nothing to report", w_down:"Unavailable", w_warn:"Action advised", w_info:"Good to know", seen:"Seen", seen_tip:"Hide this note (it comes back if it changes)", w_net:"Network",
+    br_open:"Details of this border router",br_online:"online", br_offline_since:"offline since {t}", br_primary_l:"Primary", yes:"yes", no:"no",
+    br_primary_tip:"Primary BBR (multicast)",
+    br_pref_l:"Android & iOS credentials",br_stab:"Stability", br_netw:"Network", br_usb_l:"Radio over USB/IP", br_ms:"{v} ms on average",
+    br_net:"Thread network", br_prefix:"Prefix", br_pfx_chg:"Changes in 24 h", br_end_tip:"Does not relay traffic", br_pfx_since:"Fixed since", br_det7:"Detaches (7 d)", br_idn:"Identity", br_delete:"Delete", br_last:"Last contact", br_subnet:"Same subnet as Home Assistant", br_det:"Detaches (24h)",
+    br_through:"Routed via this border router ({n})", br_children:"Direct children ({n})", br_model:"Model", br_id:"Identifier", br_ext:"Extended address", br_xpan:"Extended PAN ID", br_part:"Partition", br_addr:"Addresses", br_if:"Thread interface",
+    br_remove_confirm:"Delete {n}?", br_removed:"{n} removed from the list",
     
-    storm:"Thread storm: pings spaced out, sweep paused.",
-    br_open:"Details of this border router", br_state:"State", br_online:"online", br_offline_since:"offline since {t}", br_primary_l:"Primary", yes:"yes", no:"no",
-    br_end_tip:"End device: attached to a router, it does not relay the messages of the others. Usual for the border router of Home Assistant when other border routers are routers.",
-    br_primary_tip:"Primary: the border router that links the Thread network to the home network for group messages (primary backbone border router, multicast). One per network; another one takes over if it goes away.",
-    br_pref_l:"Preferred by Home Assistant", br_pref_tip:"Android / iOS credentials (HA)",
-    br_prefix_own:"Prefix it announces", br_stab:"Stability", br_netw:"Network", br_usb_l:"Radio over USB/IP", br_ms:"{v} ms on average",
-    br_net:"Thread network", br_prefix:"Prefix", br_pfx_chg:"Prefix changes in 24 h", br_last:"Last contact", br_subnet:"Same subnet as Home Assistant", br_det:"Detaches (24h)", br_detaches:"Detaches of the last 7 days",
-    br_through:"Nodes going through it ({n})", br_children:"Nodes attached to it ({n})", br_model:"Model", br_id:"Identifier", br_ext:"Extended address", br_xpan:"Extended PAN ID", br_part:"Partition", br_addr:"Addresses", br_if:"Thread interface",
-    br_src:{mdns:"announcement", thread:"heard over Thread"}, br_remove:"Remove from the list", br_remove_tip:"Remove this border router from the list, its alerts and its entity. It comes back by itself if it leaves and returns, or if its Thread role changes.",
-    br_remove_confirm:"{n}: remove this border router from the list? It comes back by itself if it leaves and returns, or if its Thread role changes.", br_removed:"{n} removed from the list",
-    br_remove_active:"It is still a Thread router or the leader: it will no longer be watched until it disappears and returns, or its role changes.", br_offline_adv:"Check its power and its network, or remove it from the list if you took it away on purpose.",
     brs:"Border routers", brf_nodes:"Thread network of the nodes: {net}. Border routers of other networks hidden: {n}.",
     brf_pref:"Thread network preferred by Home Assistant: {net} (the network of the nodes is not known yet). Border routers of other networks hidden: {n}.",
     brf_unknown:"{n} Thread networks seen and the one of the nodes is not known yet: every border router is shown, none is taken as the leader and no partition is counted across networks.",
     brf_all:"Every Thread network is shown ({n} seen): partitions and leader are those of the network of the nodes.",
     brf_card:"no Thread network announced", brf_nonet:"Announcing no Thread network: {n} (shown, not counted in the partitions or as the leader).",
-    br_usb:"radio over USB/IP {v} ms", br_seen:"seen {t}", br_never:"never seen", br_primary:"primary", offline:"offline", other_subnet:"other subnet than Home Assistant",
+    br_seen:"seen {t}", br_never:"never seen", br_primary:"primary", offline:"offline", other_subnet:"other subnet than Home Assistant",
     nodes:"Nodes", search:"Filter: name, area, model…", c_all:"All", c_issues:"To handle", c_bat:"On battery",
     h_node:"Node", h_status:"Status · role", h_link:"Attachment · signal", h_resp:"Response", h_bat:"Power", h_last:"Last contact", h_adv:"Advice",
     available:"available", unavailable:"unavailable", unav_since:"unavailable since {t}", no_answer:"no answer", avg:"avg. {v}", contact:"Contact ",
@@ -414,7 +429,7 @@ const T = {
     d_net:"Network", d_role:"Role", d_parent:"Parent", d_best:"Sends through", d_signal:"Signal", d_lqi:"Link quality (0–3)", d_resp:"Response · average",
     mains:"mains", battery:"battery", bat_level:["ok", "low", "critical"], d_last:"Last contact",
     sig7:"Signal · last 7 days", resp7:"Response · last 7 days", outages:"Outages", pchanges:"Parent changes", none:"none", ongoing:"ongoing",
-    hist_wait:"History available within 15 min.", now:"now", average:"average", threshold:"weak threshold", off_scale:"off scale", thr_lqi:"weak: LQI 1 or 0 (the link quality decides, not the dBm)",
+    hist_wait:"History available within 15 min.", now:"now", average:"average", threshold:"weak threshold", off_scale:"off scale",
     srv_t:"Matter Server · 24h", srv_sub:"Subscriptions lost", srv_session:"Sessions closed", srv_off:"Offline for the Matter Server", srv_unreach:"Address unreachable", srv_ping:"Pings without answer", srv_addr:"Address used",
     srv_cover:"Counted since {t}", srv_missed:"log not read for {d}", srv_none:"The Matter Server log is not read: nothing is counted.", srv_now:"offline now", t_srv:"Losses 24h", srv_tip:"Subscriptions lost and sessions closed, read in the Matter Server log",
     t_serial:"Serial number", t_fw:"Firmware", t_uid:"Unique id", t_hw:"Hardware address", t_may_change:"The device may change this value at a factory reset",
@@ -428,9 +443,9 @@ const T = {
     pa_btn:"Pair", pa_tip:"Pair a new or reset device, next to it. In the Home Assistant app: scan its label (the code is kept for the new node), then the pairing of the phone starts",
     pa_code:"Pair with this code", pa_started:"Pairing started on this phone", pa_started_code:"Code copied: paste it in the pairing screen instead of scanning the label", pa_started_show:"Pairing started. Its code, to type in the pairing screen: {c}",
     pa_screen:"Opening the pairing screen of Home Assistant…", pa_screen_code:"Code copied. Opening the pairing screen of Home Assistant…", pa_screen_show:"Code to type: {c}. Opening the pairing screen of Home Assistant…", sc_none:"The QR code reader of the app did not answer: take a photo of the label instead", pa_none:"Open Settings → Devices → Add a Matter device in Home Assistant",
-    pc_cam:"Take a photo of the QR code", pc_new_what:"New node", pc_new:"Its pairing code is not kept yet: photograph its label now, in front of the device.",
-    sec_pair:"Pairing", sec_signal:"Signal and response", sub_hist:"History", none_f:"none",
-    more:"{n} older", pc_delete_code:"Delete the code", t_added:"Paired on", sub_ident:"Identity", sub_thread:"Thread", sub_life:"Running", sub_contact:"Contact",
+    pc_cam:"Take a photo of the QR code", pc_new_what:"New node", pc_new:"Pairing code not kept: photograph the label",
+    sec_pair:"Pairing", sec_signal:"Signal", sub_hist:"History", none_f:"none",
+    more:"+ {n} older", pc_delete_code:"Delete the code", t_added:"Paired on", sub_ident:"Identity", sub_thread:"Thread", sub_life:"Running", sub_contact:"Contact",
     pc_drop:"A photo of the label can also be dropped or pasted on this panel.", pc_ph:"or type the code: 1234-567-8901 or MT:…",
     pc_auto:"Attached by itself after the reset: it was the only code of this product waiting. Replace it if this is another device.",
     pc_none_qr:"Typed code: no QR code to show (the digits do not hold everything a QR code needs)", pc_replace:"Replace", pc_delete:"Delete", pc_delete_confirm:"Delete this pairing code?",
@@ -454,48 +469,43 @@ const T = {
     csrc:{report:"report", event:"event", read:"read", ping:"ping", passive:"packet"}},
   fr: {np_before:"Avant : {p}, {r} dBm", a_parent_noanswer:"{n} : pas de réponse (endormie ?)", a_parent_new:"{n} : nouveau parent {l}", a_failed:"{n} : action impossible", check_bat:"Vérifier les piles", check_power:"Vérifier l'alimentation", flap_power:"Répond par intermittence. Lancer la tentative de récupération", flap_bat:"Répond par intermittence. Lancer la tentative de récupération", down_since:"Depuis {t}.", more_n:"+{n}", refresh:"Actualiser", reading:"Relecture des nodes… {d}/{n}", reading0:"Relecture des nodes…", report:"Rapport", loading:"chargement…", error:"erreur", live:"en direct", polling:"lien direct coupé : valeurs lues à la demande", updated:"mis à jour à {t}", connecting:"connexion au Matter Server…", updating:"lecture des nodes…", updating_n:"lecture des nodes… {d}/{n}",
     silent:"silencieuse", w_silent:"Silencieuse",
-    silent_tip:"Aucun signe de vie depuis {t} (d'habitude toutes les {u}) : probablement sans courant.",
+    silent_tip:"Silencieuse depuis {t} (normal : {u})",
     t_rhythm:"Signe de vie", rhythm_v:"toutes les {u} au plus · silence signalé après {l}", rhythm_wait:"mesure en cours",
     all_ok:"Tout va bien", n_down:"{n} node indisponible", n_down_pl:"{n} nodes indisponibles", n_act:"{n} action conseillée", n_act_pl:"{n} actions conseillées",
     v_storm:"Tempête Thread", v_brdown:"{n} border router hors ligne", v_brdown_pl:"{n} border routers hors ligne", v_part:"{n} partitions",
-    t_nodes:"Nodes", t_brs:"Border routers", t_part:"Partitions", t_recov:"Récupération auto.", kv:"{k} : {v}",
+    t_nodes:"Nodes", t_brs:"Border routers", t_part:"Partitions", t_recov:"Récupération auto.", t_qual:"Qualité · {n} min", t_qual0:"Qualité", rn_btn:"Renommer les nodes", rn_tip:"Écrire le nom Home Assistant de chaque node dans la node elle-même", rn_busy:"Déjà en cours", sig_now:"Maintenant", d_7d:"7 j · min / moy / max", d_resp_t:"Réponse", d_resp_last:"Dernière", d_out:"Coupures 24 h / 7 j", nd_pch:"Changements de parent ({n})", pc_code:"Code", pc_kept_no:"non conservé", avg_tip:"20 dernières réponses", kv:"{k} : {v}",
     l_thread:"Thread", l_wifi:"Wi-Fi", l_eth:"Ethernet", l_leader:"Leader", l_pfx:"Préfixe imposé", l_act:"actif", l_inact:"inactif",
     l_rec:"Récupérées en 24 h", tip_ret:"Retours en 24 h", tip_after:"Après action : {n}", tip_own:"Seules : {n}", en:"Activée", dis:"Désactivée",
-    anc_title:"Préfixe OMR", anc_tip:"Préfixe d'adresse du réseau Thread, maintenu sur le border router de Home Assistant par l'app Thread Anchor",
-    anc_prop:"Préfixe stable à imposer : {p}. C'est celui que le réseau utilise maintenant : aucun appareil ne change d'adresse.", anc_btn:"Imposer ce préfixe",
+    anc_title:"Préfixe OMR", anc_tip:"Imposé par Thread Anchor",
+    anc_prop:"Préfixe à imposer : {p}", anc_btn:"Imposer ce préfixe",
     anc_confirm:"Écrire {p} dans les options de Thread Anchor et le redémarrer ?", anc_done:"Préfixe {p} imposé, Thread Anchor redémarre",
     anc_fail:"Le préfixe n'a pas pu être imposé", anc_changed:"Le préfixe du réseau a changé entre-temps : regarde à nouveau", anc_missing:"Thread Anchor introuvable parmi les apps",
     anc_in:"Préfixe réseau imposé · Actif · {p}", anc_out:"Préfixe réseau imposé · Pas en place · {p}",
     anc_label:"Préfixe réseau imposé", anc_st_on:"Actif", anc_st_out:"Pas en place", anc_st_none:"Non imposé",
     anc_tip_on:"Préfixe OMR imposé par Thread Anchor : {p}.", anc_tip_since:"En place depuis le {d}.",
     anc_tip_out:"Préfixe OMR {p} demandé à Thread Anchor, mais pas en place sur le border router en ce moment.",
-    anc_tip_none:"Aucun préfixe OMR imposé par Thread Anchor : les border routers peuvent le changer.", anc_tip_prop:"Proposé : {p} (dans la fiche).", anc_fav:"Retenu sur le réseau : {p}", anc_since:"Ancré depuis le {d}",
-    anc_b:"Avant l'ancrage ({d})", anc_a:"Depuis ({d})", anc_min:"{m} min", anc_h:"{h} h", anc_hmin:"{h} h {m} min", anc_day:"{d} jour", anc_days:"{d} jours",
-    anc_det1:"{n} décrochage", anc_detN:"{n} décrochages", anc_det_in:"{n} en {d}", anc_det_day1:"{n} décrochage par jour", anc_det_dayN:"{n} décrochages par jour",
-    anc_omr1:"{n} changement de préfixe", anc_omrN:"{n} changements de préfixe", anc_omr_day1:"{n} changement de préfixe par jour", anc_omr_dayN:"{n} changements de préfixe par jour",
-    anc_cmp_tip:"L'ancrage : Thread Anchor impose le préfixe d'adresse du réseau (préfixe OMR) sur le border router de Home Assistant, pour que les autres border routers ne le changent plus. Avant : mesuré sur l'historique gardé avant l'ancrage (7 jours au plus). Depuis : de l'ancrage à maintenant. Un décrochage = un appareil devenu indisponible (le même appareil peut compter plusieurs fois) ; des changements de préfixe à moins de 30 min d'écart comptent pour un. Juste après l'ancrage, « Depuis » est trop court pour comparer : attendre quelques jours.",
-    quality:"Qualité du réseau · dernières {n} min", q_lab:["mauvais", "à surveiller", "bon", "excellent"], q_24h:"24 h : {v} %", part_tip:"Actuel {v} % · 24 h {v24} % · poids {n} %", q_scale:"≥ 95 excellent · 90–95 bon · 80–90 à surveiller",
+    anc_tip_none:"Aucun préfixe OMR imposé par Thread Anchor : les border routers peuvent le changer.", anc_tip_prop:"Proposé : {p} (dans la fiche).", anc_fav:"Retenu sur le réseau : {p}", 
+    
+    
+    
+    
+    q_lab:["mauvais", "à surveiller", "bon", "excellent"], q_24h:"24 h : {v} %", part_tip:"Actuel {v} % · 24 h {v24} % · poids {n} %", q_scale:"≥ 95 excellent · 90–95 bon · 80–90 à surveiller",
     q_capped:"plafonnée : réseau partitionné", q_capped24:"24 h plafonnée à 70 %", q_capped24_tip:"Le réseau a été partitionné 5 minutes ou plus sur les dernières 24 heures : la note 24 h est plafonnée à 70 %.", q_wait:"La note démarre après quelques minutes.", q_parts:{availability:"Disponibilité", radio:"Radio", outages:"Coupures", backbone:"Ossature", partition:"Partition"}, weight:"Poids {n} %",
     unk_host:"hôte {h}", unk_port:"port {p}", unk_addr:"adresses {a}", unk_seen:"vue du {f} au {l}",
     todo:"À savoir ({n})", new:"nouveau", todo_none:"Rien à signaler", w_down:"Indisponible", w_warn:"Action conseillée", w_info:"À savoir", seen:"Vu", seen_tip:"Masquer cette note (elle revient si elle change)", w_net:"Réseau",
+    br_open:"Détails de ce border router",br_online:"en ligne", br_offline_since:"hors ligne depuis {t}", br_primary_l:"Primaire", yes:"oui", no:"non",
+    br_primary_tip:"BBR primaire (multicast)",
+    br_pref_l:"Identifiants Android & iOS",br_stab:"Stabilité", br_netw:"Réseau", br_usb_l:"Radio via USB/IP", br_ms:"{v} ms en moyenne",
+    br_net:"Réseau Thread", br_prefix:"Préfixe", br_pfx_chg:"Changements en 24 h", br_end_tip:"Ne relaie pas de trafic", br_pfx_since:"Imposé depuis", br_det7:"Décrochages (7 j)", br_idn:"Identité", br_delete:"Supprimer", br_last:"Dernier contact", br_subnet:"Même sous-réseau que Home Assistant", br_det:"Décrochages (24 h)",
+    br_through:"Routées via ce border router ({n})", br_children:"Enfants directs ({n})", br_model:"Modèle", br_id:"Identifiant", br_ext:"Adresse étendue", br_xpan:"Extended PAN ID", br_part:"Partition", br_addr:"Adresses", br_if:"Interface Thread",
+    br_remove_confirm:"Supprimer {n} ?", br_removed:"{n} retiré de la liste",
     
-    storm:"Tempête Thread : pings espacés, balayage suspendu.",
-    br_open:"Détails de ce border router", br_state:"État", br_online:"en ligne", br_offline_since:"hors ligne depuis {t}", br_primary_l:"Primaire", yes:"oui", no:"non",
-    br_end_tip:"Appareil final : rattaché à un routeur, il ne relaie pas les messages des autres. Normal pour le border router de Home Assistant quand d'autres border routers sont routeurs.",
-    br_primary_tip:"Primaire : le border router qui relie le réseau Thread au réseau de la maison pour les messages de groupe (BBR primaire, multicast). Un seul par réseau ; un autre prend le relais s'il disparaît.",
-    br_pref_l:"Préféré par Home Assistant", br_pref_tip:"Identifiants Android / iOS (HA)",
-    br_prefix_own:"Préfixe qu'il annonce", br_stab:"Stabilité", br_netw:"Réseau", br_usb_l:"Radio via USB/IP", br_ms:"{v} ms en moyenne",
-    br_net:"Réseau Thread", br_prefix:"Préfixe", br_pfx_chg:"Changements de préfixe en 24 h", br_last:"Dernier contact", br_subnet:"Même sous-réseau que Home Assistant", br_det:"Décrochages (24 h)", br_detaches:"Décrochages des 7 derniers jours",
-    br_through:"Nodes qui passent par lui ({n})", br_children:"Nodes rattachées à lui ({n})", br_model:"Modèle", br_id:"Identifiant", br_ext:"Adresse étendue", br_xpan:"Extended PAN ID", br_part:"Partition", br_addr:"Adresses", br_if:"Interface Thread",
-    br_src:{mdns:"annonce", thread:"entendu en Thread"}, br_remove:"Retirer de la liste", br_remove_tip:"Retirer ce border router de la liste, de ses alertes et de son entité. Il revient tout seul s'il disparaît puis revient, ou si son rôle Thread change.",
-    br_remove_confirm:"{n} : retirer ce border router de la liste ? Il revient tout seul s'il disparaît puis revient, ou si son rôle Thread change.", br_removed:"{n} retiré de la liste",
-    br_remove_active:"Il est encore routeur ou leader Thread : il ne sera plus surveillé jusqu'à ce qu'il disparaisse puis revienne, ou que son rôle change.", br_offline_adv:"Vérifier son alimentation et son réseau, ou le retirer de la liste s'il a été enlevé exprès.",
     brs:"Border routers", brf_nodes:"Réseau Thread des nodes : {net}. Border routers d'autres réseaux masqués : {n}.",
     brf_pref:"Réseau Thread préféré de Home Assistant : {net} (le réseau des nodes n'est pas encore connu). Border routers d'autres réseaux masqués : {n}.",
     brf_unknown:"{n} réseaux Thread vus et celui des nodes n'est pas encore connu : tous les border routers sont affichés, aucun n'est pris pour le leader et aucune partition n'est comptée entre réseaux.",
     brf_all:"Tous les réseaux Thread sont affichés ({n} vus) : partitions et leader sont ceux du réseau des nodes.",
     brf_card:"aucun réseau Thread annoncé", brf_nonet:"Sans réseau Thread annoncé : {n} (affichés, pas comptés dans les partitions ni comme leader).",
-    br_usb:"radio via USB/IP {v} ms", br_seen:"vu {t}", br_never:"jamais vu", br_primary:"primaire", offline:"hors ligne", other_subnet:"autre sous-réseau que Home Assistant",
+    br_seen:"vu {t}", br_never:"jamais vu", br_primary:"primaire", offline:"hors ligne", other_subnet:"autre sous-réseau que Home Assistant",
     nodes:"Nodes", search:"Filtrer : nom, pièce, modèle…", c_all:"Toutes", c_issues:"À traiter", c_bat:"Sur pile",
     h_node:"Node", h_status:"Statut · rôle", h_link:"Rattachement · signal", h_resp:"Réponse", h_bat:"Alimentation", h_last:"Dernier contact", h_adv:"Conseil",
     available:"disponible", unavailable:"indisponible", unav_since:"indisponible depuis {t}", no_answer:"pas de réponse", avg:"moy. {v}", contact:"Contact ",
@@ -525,7 +535,7 @@ const T = {
     d_net:"Réseau", d_role:"Rôle", d_parent:"Parent", d_best:"Transmet par", d_signal:"Signal", d_lqi:"Qualité du lien (0–3)", d_resp:"Réponse · moyenne",
     mains:"secteur", battery:"pile", bat_level:["ok", "faible", "critique"], d_last:"Dernier contact",
     sig7:"Signal · 7 derniers jours", resp7:"Réponse · 7 derniers jours", outages:"Coupures", pchanges:"Changements de parent", none:"aucun", ongoing:"en cours",
-    hist_wait:"Historique disponible dans 15 min au plus.", now:"maintenant", average:"moyenne", threshold:"seuil faible", off_scale:"hors échelle", thr_lqi:"faible : LQI 1 ou 0 (la qualité du lien décide, pas les dBm)",
+    hist_wait:"Historique disponible dans 15 min au plus.", now:"maintenant", average:"moyenne", threshold:"seuil faible", off_scale:"hors échelle",
     srv_t:"Matter Server · 24 h", srv_sub:"Abonnements perdus", srv_session:"Sessions fermées", srv_off:"Hors ligne pour le Matter Server", srv_unreach:"Adresse injoignable", srv_ping:"Pings sans réponse", srv_addr:"Adresse utilisée",
     srv_cover:"Compté depuis {t}", srv_missed:"journal non lu pendant {d}", srv_none:"Le journal du Matter Server n'est pas lu : rien n'est compté.", srv_now:"hors ligne maintenant", t_srv:"Pertes 24 h", srv_tip:"Abonnements perdus et sessions fermées, lus dans le journal du Matter Server",
     t_serial:"Numéro de série", t_fw:"Firmware", t_uid:"Unique ID", t_hw:"Adresse matérielle", t_may_change:"L'appareil peut changer cette valeur à une réinitialisation d'usine",
@@ -539,9 +549,9 @@ const T = {
     pa_btn:"Appairer", pa_tip:"Appairer un appareil neuf ou réinitialisé, à côté de lui. Dans l'application Home Assistant : scanner son étiquette (le code est conservé pour la nouvelle node), puis l'appairage du téléphone se lance",
     pa_code:"Appairer avec ce code", pa_started:"Appairage lancé sur ce téléphone", pa_started_code:"Code copié : le coller dans l'écran d'appairage au lieu de scanner l'étiquette", pa_started_show:"Appairage lancé. Son code, à saisir dans l'écran d'appairage : {c}",
     pa_screen:"Ouverture de l'écran d'appairage de Home Assistant…", pa_screen_code:"Code copié. Ouverture de l'écran d'appairage de Home Assistant…", pa_screen_show:"Code à saisir : {c}. Ouverture de l'écran d'appairage de Home Assistant…", sc_none:"Le lecteur de QR code de l'application n'a pas répondu : photographier l'étiquette à la place", pa_none:"Ouvrir Paramètres → Appareils → Ajouter un appareil Matter dans Home Assistant",
-    pc_cam:"Photographier le QR code", pc_new_what:"Nouvelle node", pc_new:"Son code d'appairage n'est pas encore conservé : photographier son étiquette maintenant, devant l'appareil.",
-    sec_pair:"Appairage", sec_signal:"Signal et réponse", sub_hist:"Historique", none_f:"aucune",
-    more:"{n} plus anciens", pc_delete_code:"Supprimer le code", t_added:"Appairée le", sub_ident:"Identité", sub_thread:"Thread", sub_life:"Fonctionnement", sub_contact:"Contact",
+    pc_cam:"Photographier le QR code", pc_new_what:"Nouvelle node", pc_new:"Code d'appairage non conservé : photographier l'étiquette",
+    sec_pair:"Appairage", sec_signal:"Signal", sub_hist:"Historique", none_f:"aucune",
+    more:"+ {n} plus anciens", pc_delete_code:"Supprimer le code", t_added:"Appairée le", sub_ident:"Identité", sub_thread:"Thread", sub_life:"Fonctionnement", sub_contact:"Contact",
     pc_drop:"Une photo de l'étiquette peut aussi être déposée ou collée sur cette fiche.", pc_ph:"ou saisir le code : 1234-567-8901 ou MT:…",
     pc_auto:"Rattaché tout seul après la réinitialisation : c'était le seul code de ce produit en attente. À remplacer si c'est un autre appareil.",
     pc_none_qr:"Code saisi : pas de QR code à afficher (les chiffres ne contiennent pas tout ce qu'il faut à un QR code)", pc_replace:"Remplacer", pc_delete:"Supprimer", pc_delete_confirm:"Supprimer ce code d'appairage ?",
@@ -644,7 +654,7 @@ const linkLqi = r => r.parent ? r.lqi : (isRouter(r) ? r.best_lqi : null);
 function sigLevel(r) {
   const v = linkRssi(r), q = linkLqi(r);
   if (net(r) !== "thread") return v == null ? null : v >= -75 ? 3 : v > -85 ? 2 : 1;
-  if (q != null) return Math.min(3, q);
+  if (q != null) return q >= 3 ? 3 : q >= 1 ? 1 : 0;
   return v == null ? null : v > TH.rssi_good ? 3 : v > TH.rssi_bad ? 2 : 1;
 }
 // green: nothing to do (good and fair); orange: weak (red is kept for unavailable nodes)
@@ -652,19 +662,12 @@ const sigCls = l => l >= 2 ? "ok" : "warn";
 const sigWord = l => L("sig")[l];
 const sigBars = l => l >= 3 ? 4 : l === 2 ? 3 : l === 1 ? 1 : 0;
 const lvl = r => r.advice_level === "low" ? "info" : "warn";
-// what the node panel shows under the short advice, without repeating it (advice_more); an older
-// answer without it: the full detail, as before
-const adviceMore = r => r.advice_more !== undefined ? r.advice_more : (r.advice_detail && r.advice_detail !== r.advice ? r.advice_detail : null);
 // a silent node is only shown by its status (often short-lived): not in "To handle" nor the verdict
 // added to Matter less than 24 h ago (date_commissioned is UTC without zone)
 const isNew = r => { if (!r.added) return false; const t = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(r.added) ? r.added : r.added + "Z"); return t && Date.now() - t < 864e5; };
 const sev = r => !r.available ? 0 : r.advice ? (lvl(r) === "warn" ? 1 : 2) : 3;
 const silentTip = r => F("silent_tip", {t: dur1(r.silent_s), u: dur1(r.rhythm_s)});
 const since = r => !r.since ? "?" : (Date.now() / 1000 - r.since > 86400 ? dt(r.since) : hm(r.since)) + " (" + ago(r.since) + ")";
-// what to do for an unavailable node: one that answers now and then (a ping answered, or the Matter
-// Server opened several sessions within the hour) has power, so "check its power" would be wrong
-const flaps = r => r.ping_ok === true || (r.server && r.server.opened_1h >= 2);
-const downDo = r => L(flaps(r) ? (r.battery ? "flap_bat" : "flap_power") : (r.battery ? "check_bat" : "check_power"));
 const status = r => r.available && r.silent_s ? `<span class="st warn" title="${esc(silentTip(r))}">${IC.warn}${L("silent")}</span>`
   : r.available ? `<span class="st ok">${IC.ok}${L("available")}</span>`
   : `<span class="st bad" title="${esc(F("unav_since", {t: since(r)}))}">${IC.bad}${L("unavailable")}</span>`;
@@ -693,7 +696,7 @@ function route(r) {
   const end = x.parent === x.br ? F("r_direct", {br: x.br}) : x.via ? F("r_via", {br: x.br, via: x.via}) : F("r_direct", {br: x.br});
   return pre + end + (x.cost ? " (" + F("r_cost", {c: x.cost}) + ")" : "");
 }
-const hopsTxt = x => x ? F(x.hops === 1 ? "hop1" : "hops", {n: x.hops}) + (x.complete === false ? " " + L("hops_min") : "") : "";
+const hopsTxt = x => x && x.hops != null ? F(x.hops === 1 ? "hop1" : "hops", {n: x.hops}) + (x.complete === false ? " " + L("hops_min") : "") : "";
 function fullPath(r) {
   const x = r.route;
   if (!x) return null;
@@ -740,41 +743,42 @@ function renderHero() {
   const nAct = todoGroups(act).length;
   if (nAct) parts.push(P2("n_act", nAct));
   const title = parts.length ? parts.join(" · ") : L("all_ok");
-  // four tiles of one format: label, big value, one line "label: value"
+  // five tiles of one format: label, big value, one line "label: value"
   const kv = (k, v) => `<small>${F("kv", {k: esc(k), v: `<b>${v}</b>`})}</small>`;
   const nets = Object.keys(NETS).filter(k => k !== "ethernet" || rows.some(r => net(r) === k));
   const anc = D.anchor && D.anchor.wanted && D.anchor.enforced;
   const rt = n.returns_24h;
   const tiles = [
-    ["t_nodes", down.length ? "bad" : "", `${rows.length - down.length} / ${rows.length}`,
+    [L("t_nodes"), down.length ? "bad" : "", `${rows.length - down.length} / ${rows.length}`,
       `<small>${nets.map(k => F("kv", {k: esc(NETS[k]), v: `<b>${rows.filter(r => net(r) === k).length}</b>`})).join(" · ")}</small>`, ""],
-    ["t_brs", brOff ? "warn" : "", `${brs.length - brOff} / ${brs.length}`, kv(L("l_leader"), esc(n.leader || "—")), ""],
-    ["t_part", split ? "warn" : "", n.partitions ?? "—",
+    [L("t_brs"), brOff ? "warn" : "", `${brs.length - brOff} / ${brs.length}`, kv(L("l_leader"), esc(n.leader || "—")), ""],
+    [L("t_part"), split ? "warn" : "", n.partitions ?? "—",
       kv(L("l_pfx"), `<span class="${anc ? "ok" : ""}">${L(anc ? "l_act" : "l_inact")}</span>`), ""],
-    ["t_recov", "", `<span class="${n.auto_recovery ? "ok" : "off"}">${L(n.auto_recovery ? "en" : "dis")}</span>`,
+    [L("t_recov"), "", `<span class="${n.auto_recovery ? "ok" : "off"}">${L(n.auto_recovery ? "en" : "dis")}</span>`,
       rt ? kv(L("l_rec"), rt.after) : "", rt ? [L("tip_ret"), F("tip_after", {n: rt.after}), F("tip_own", {n: rt.own})].join("\n") : ""],
   ];
-  let score = `<span class="mut" style="font-size:12px">${L("q_wait")}</span>`;
+  // the quality: a fifth tile (score of the last minutes, its word and the 24 h score) and, under the tiles,
+  // one thin bar per part with its label and value above
+  const p24 = (q && q.parts_24h) || {};
+  let qual = [L("t_qual0"), "", "—", `<small>${esc(L("q_wait"))}</small>`, ""], mbs = "";
   if (q && q.score != null) {
     const lab = L("q_lab")[q.score >= 95 ? 3 : q.score >= 90 ? 2 : q.score >= 80 ? 1 : 0];
-    const d = q.score_24h != null && q.minutes >= 30 ? q.score - q.score_24h : null;
-    const trend = q.score_24h == null || q.minutes < 30 ? "" : (Math.abs(d) >= .1 ? (d > 0 ? "▲ +" : "▼ ") + dec(d) + " pts · " : "") +
-      `<span class="legend24"><u></u>${F("q_24h", {v: dec(q.score_24h)})}</span>` +
-      (q.capped_24h ? ` <span class="st warn" title="${esc(L("q_capped24_tip"))}">${IC.warn}${L("q_capped24")}</span>` : "");
-    const p24 = q.parts_24h || {};
-    score = `<span class="mut" style="font-size:12px">${F("quality", {n: q.minutes})}</span>
-      <div class="big" title="${esc(L("q_scale"))}"><b class="num">${dec(q.score)} %</b><span class="lab">${lab}</span>${q.capped ? `<span class="st bad">${IC.warn}${L("q_capped")}</span>` : ""}</div>
-      <div class="trend">${trend}</div>
-      <div class="parts">${Object.entries(q.parts || {}).map(([k, v]) => `<div class="part ${v < 90 ? "low" : ""}" title="${esc(F("part_tip", {v: dec(v), v24: p24[k] != null ? dec(p24[k]) : "—", n: WEIGHTS[k] ?? "?"}))}">
-        <span>${esc(L("q_parts")[k] || k)}</span><span class="bar">${bar(v, p24[k])}</span><span class="num">${dec(v)} %</span></div>`).join("")}</div>`;
+    const has24 = q.score_24h != null && q.minutes >= 30, d = has24 ? q.score - q.score_24h : 0;
+    const trend = has24 && Math.abs(d) >= .1 ? ` <span class="tr">${d > 0 ? "▲ +" : "▼ "}${dec(d)} pts</span>` : "";
+    const line = esc(lab) + (has24 ? ` · ${esc(F("q_24h", {v: dec(q.score_24h)}))}` : "") +
+      (q.capped ? ` <span class="st bad">${IC.warn}${L("q_capped")}</span>` : "") +
+      (has24 && q.capped_24h ? ` <span class="st warn" title="${esc(L("q_capped24_tip"))}">${IC.warn}${L("q_capped24")}</span>` : "");
+    // the colour of the situation, on the thresholds of the word: neutral (excellent, good), orange (to watch), red (poor)
+    qual = [F("t_qual", {n: q.minutes}), q.score >= 90 ? "" : q.score >= 80 ? "warn" : "bad", `${dec(q.score)} %${trend}`, `<small>${line}</small>`, L("q_scale")];
+    mbs = `<div class="mbs">${Object.entries(q.parts || {}).map(([k, v]) => `<div class="mb ${v < 90 ? "low" : ""}" title="${esc(F("part_tip", {v: dec(v), v24: p24[k] != null ? dec(p24[k]) : "—", n: WEIGHTS[k] ?? "?"}))}">
+      <div class="mbh"><span>${esc(L("q_parts")[k] || k)}</span><span class="num">${dec(v)} %</span></div><span class="bar">${bar(v, p24[k])}</span></div>`).join("")}</div>`;
   }
+  tiles.push(qual);
   $("#hero").innerHTML = `<div><div class="verdict ${cls}"><span class="badge">${cls === "ok" ? IC.ok : cls === "bad" ? IC.bad : cls === "warn" ? IC.warn : IC.bulb}</span>
       <div><h3>${title}</h3></div></div>
-      <div class="tiles">${tiles.map(([k, st, v, line, tip]) => `<div class="tile ${st}"${tip ? ` title="${esc(tip)}"` : ""}><span>${L(k)}</span><b class="v num">${v}</b>${line}</div>`).join("")}</div></div>
-    <div class="score">${score}</div>`;
+      <div class="tiles">${tiles.map(([k, st, v, line, tip]) => `<div class="tile ${st}"${tip ? ` title="${esc(tip)}"` : ""}><span>${k}</span><b class="v num">${v}</b>${line}</div>`).join("")}</div>${mbs}</div>`;
 }
-
-// OMR prefix kept by Thread Anchor: proposal to fix one, state, report before / since the anchoring.
+// OMR prefix kept by Thread Anchor: proposal to fix one, and its state.
 // Shown in the card of the border router of Home Assistant (it carries the anchoring); in a card of
 // its own only when that border router is not in the list.
 const haBr = () => (D.border_routers || []).some(b => b.ha);
@@ -785,35 +789,7 @@ function anchorLines(a) {
   if (a.wanted) lines.push(`<p><span class="st ${a.enforced ? "ok" : "warn"}">${a.enforced ? IC.ok : IC.warn}</span>
     ${esc(F(a.enforced ? "anc_in" : "anc_out", {p: a.wanted}))}${a.error ? ` <span class="mut">(${esc(a.error)})</span>` : ""}</p>`);
   if (a.favored && a.favored !== a.wanted) lines.push(`<p class="mut">${esc(F("anc_fav", {p: a.favored}))}</p>`);
-  const r = a.report;
-  if (r) {
-    // In plain words: detaches (a device that became unavailable) and prefix changes, before the
-    // anchoring and since. Under one day the counts as they are ("1 detach in 9 h"), a rate per day
-    // from one day on; readable roundings; singular / plural by the language (fr: 0 and 1,5 singular)
-    lines.push(`<p class="mut">${esc(F("anc_since", {d: new Date(r.anchored_since).toLocaleString(LANG, {dateStyle: "short", timeStyle: "short"})}))}</p>`
-      + grid([ancCompare("anc_b", r.before), ancCompare("anc_a", r.after)].filter(Boolean)));
-  }
   return lines;
-}
-// the words of the before / since report
-const ancPlural = n => String(LANG).startsWith("fr") ? n >= 2 : n !== 1;
-const ancNum = n => n >= 10 ? String(Math.round(n)) : dec(n);
-function ancSpan(s) {   // 45 min, 2 h 10 min, 9 h, 3 days
-  if (s < 3600) return F("anc_min", {m: Math.max(1, Math.round(s / 60))});
-  if (s < 3 * 3600) { const m = Math.round(s % 3600 / 60); return m ? F("anc_hmin", {h: Math.floor(s / 3600), m}) : F("anc_h", {h: Math.floor(s / 3600)}); }
-  if (s < 86400) return F("anc_h", {h: Math.round(s / 3600)});
-  const d = s / 86400, n = d >= 2 ? Math.round(d) : Number(d.toFixed(1));
-  return F(ancPlural(n) ? "anc_days" : "anc_day", {d: d >= 2 ? n : dec(d)});
-}
-function ancCompare(key, x) {
-  if (!x) return null;
-  const s = x.seconds ?? x.days * 86400;
-  const word = (n, k) => F(k + (ancPlural(n >= 10 ? Math.round(n) : n) ? "N" : "1"), {n: ancNum(n)});
-  const day = s >= 86400;
-  const lost = day ? word(x.lost_per_day, "anc_det_day") : F("anc_det_in", {n: word(x.lost, "anc_det"), d: ancSpan(s)});
-  const omr = day ? word(x.omr_per_day, "anc_omr_day") : word(x.omr, "anc_omr");
-  return [esc(F(key, {d: ancSpan(s)})) + (key === "anc_b" ? tipI(L("anc_cmp_tip")) : ""),
-    `<span class="num">${esc(lost)}</span><small class="mut" style="display:block">${esc(omr)}</small>`];
 }
 function renderAnchor() {
   const a = D.anchor, box = $("#anchor");
@@ -866,13 +842,12 @@ function cardKey(g) {
   const r = g.rows[0];
   if (g.rows.length > 1) return "adv|" + r.advice + "|" + g.rows.map(x => x.id).join(",");
   if (!r.available) return "down|" + r.id + "|" + (r.since || "");
-  return "adv|" + r.id + "|" + (r.silent_s ? "silent" : r.advice);
+  return "adv|" + r.id + "|" + r.advice;
 }
 function renderTodo() {
   const n = D.network || {};
   const issues = (D.rows || []).filter(r => sev(r) < 3 && !r.after_restart).sort((a, b) => sev(a) - sev(b) || a.name.localeCompare(b.name));
   const net = [];
-  if (n.storm) net.push(["warn", L("storm")]);
   if (n.routing_problem) net.push(["bad", n.routing_problem]);
   // notes about the network itself (border routers, unknown nodes); "info" is not something to handle
   for (const [k, txt] of n.notes || []) net.push([k, txt]);
@@ -900,15 +875,14 @@ function renderTodo() {
     groups.map(g => {
       const {rows} = g, r = rows[0];
       // a low advice is "Good to know" (not counted as an action), the others "Action advised"
-      const low = r.available && !r.silent_s && lvl(r) === "info";
-      if (rows.length > 1) return `<div class="card issue info" data-id="${esc(r.id)}" title="${esc(r.advice_detail || "")}"><span class="ic">${low ? IC.info : IC.bulb}</span>
+      const low = r.available && lvl(r) === "info";
+      if (rows.length > 1) return `<div class="card issue info" data-id="${esc(r.id)}" title="${esc(r.advice_tip || "")}"><span class="ic">${low ? IC.info : IC.bulb}</span>
         <span style="flex:1"><span class="what">${L(low ? "w_info" : "w_warn")}</span><b><button class="open" data-id="${esc(r.id)}">${esc(r.advice)}</button></b><span class="mut">${rows.map(x => esc(x.name)).join(", ")}</span></span>${seenBtn(cardKey(g))}</div>`;
       // available node: blue (orange looked like a serious problem); a low advice is "Good to know"
       const k = !r.available ? "bad" : "info";
       const what = !r.available ? L("w_down") : L(low ? "w_info" : "w_warn");
-      const txt = !r.available ? esc(F("down_since", {t: since(r)}) + " " + (r.advice || downDo(r)) + ".")
-        : r.silent_s ? esc(silentTip(r)) : esc(r.advice);
-      return `<div class="card issue ${k}" data-id="${esc(r.id)}" title="${esc(r.advice_detail || "")}"><span class="ic">${k === "bad" ? IC.bad : low ? IC.info : IC.bulb}</span>
+      const txt = !r.available ? esc(F("down_since", {t: since(r)}) + (r.advice ? " " + r.advice + "." : "")) : esc(r.advice);
+      return `<div class="card issue ${k}" data-id="${esc(r.id)}" title="${esc(r.advice_tip || "")}"><span class="ic">${k === "bad" ? IC.bad : low ? IC.info : IC.bulb}</span>
         <span style="flex:1"><span class="what">${what}</span><b><button class="open" data-id="${esc(r.id)}">${esc(r.name)}</button> <span class="mut" style="font-weight:400">${r.area ? "· " + esc(r.area) : ""}</span></b><span>${txt}</span></span>${seenBtn(cardKey(g))}</div>`;
     }).join("") + infoCards;
 }
@@ -925,19 +899,18 @@ function renderBrs() {
   $("#brs").innerHTML = brs.map(b => {
     const k = brState(b);
     // "primary": an icon beside the name (the crown is the leader's), explained by its "i"
-    const role = !b.online ? L("offline") : brRole(b.role);
-    const seen = [b.online ? (b.last_contact ? F("br_seen", {t: ago(b.last_contact)}) : L("br_never"))
-      : F("br_offline_since", {t: b.since ? dt(b.since) : "?"})];
-    // radio carried by USB/IP Link: average latency of the link (5 min)
-    const u = b.usb_latency;
-    if (b.online && u && u.avg_ms != null) seen.push(F("br_usb", {v: u.avg_ms < 10 ? dec(u.avg_ms) : Math.round(u.avg_ms)}));
-    if (b.same_subnet === false) seen.push(L("other_subnet"));
-    if (!b.ext_pan && D.br_filter && D.br_filter.no_network) seen.push(L("brf_card"));   // not counted (see brFilterText)
+    const role = !b.online ? L("h_br") : brRole(b.role);
+    const seen = [b.online ? esc(b.last_contact ? F("br_seen", {t: ago(b.last_contact)}) : L("br_never"))
+      : `<span class="badv">${esc(F("br_offline_since", {t: b.since ? dt(b.since) : "?"}).replace(/^./, x => x.toUpperCase()))}</span>`];
+    // radio carried by USB/IP Link: its state (the latency is in the panel)
+    const u = b.usb_latency, usb = b.online && u && u.avg_ms != null;
+    if (b.same_subnet === false) seen.push(esc(L("other_subnet")));
+    if (!b.ext_pan && D.br_filter && D.br_filter.no_network) seen.push(esc(L("brf_card")));   // not counted (see brFilterText)
     return `<div class="card br" data-br="${esc(b.id)}" role="button" tabindex="0" title="${esc(L("br_open"))}"><span class="st ${k} ic">${k === "ok" ? IC.ok : k === "bad" ? IC.bad : IC.warn}</span>
       <div class="brx"><span class="brn"><b>${esc(b.name)}</b>${b.role === "leader" && b.online ? `<span title="Leader">${IC.crown}</span>` : ""}${b.primary && b.online
         ? `<span class="brp" title="${esc(L("br_primary_l"))}">${IC.primary}</span>${tipI(L("br_primary_tip"))}` : ""}${b.preferred
-        ? `<span class="brp" title="${esc(L("br_pref_l"))}">${IC.phonekey}</span>${tipI(L("br_pref_tip"))}` : ""}</span>
-      <small>${esc(role)}</small><small>${esc(seen.join(" · "))}</small></div></div>`;
+        ? `<span class="brp" title="${esc(L("br_pref_l"))}">${IC.phonekey}</span>` : ""}</span>
+      <small>${esc(role)}</small><small>${seen.join(" · ")}${usb ? (seen.length ? " · " : "") + `USB/IP <span class="okv">${esc(L("anc_st_on"))}</span>` : ""}</small></div></div>`;
   }).join("");
 }
 // which Thread network the list shows, and why: said only when there is something to say (border
@@ -1060,7 +1033,7 @@ function renderList() {
   const list = rows.filter(f).filter(r => !q || [r.name, r.area, r.model, r.id, linkName(r)].some(x => (x || "").toLowerCase().includes(q)))
     .sort(sorter());
   $("#rows").innerHTML = list.map(r => {
-    const adv = r.advice ? `<span class="adv ${lvl(r)}" title="${esc(r.advice_detail || "")}">${IC.bulb}<span>${esc(r.advice)}</span></span>` : `<span class="adv"></span>`;
+    const adv = r.advice ? `<span class="adv ${lvl(r)}" title="${esc(r.advice_tip || "")}">${IC.bulb}<span>${esc(r.advice)}</span></span>` : `<span class="adv"></span>`;
     const meta = [r.area, r.model, NETS[net(r)], r.id].filter(Boolean).map(esc).join(" · ");
     const resp = r.rtt_fail ? `<span class="st bad">${IC.bad}${L("no_answer")}</span>`
       : `<span class="num${r.rtt_old ? " old" : ""}" title="${esc(r.rtt_old ? oldTip(r.rtt_t) : r.rtt_t ? F("measured", {t: ago(r.rtt_t)}) : "")}">${ms(r.rtt_ms)}</span>`;
@@ -1070,7 +1043,7 @@ function renderList() {
       status: `<span>${status(r)}${r.role && !narrow ? `<span class="rl">${esc(L("roles")[r.role] || r.role)}</span>` : ""}</span>`,
       // unavailable: link, border router and response not known now, left empty
       link: r.available ? `<span class="lk">${link(r)}${signal(r)}</span>` : `<span class="lk"></span>`,
-      resp: r.available ? `<span class="rt r">${resp}<br><small class="num">${F("avg", {v: ms(r.rtt_avg_ms)})}</small></span>` : `<span class="rt r"></span>`,
+      resp: r.available ? `<span class="rt r">${resp}<br><small class="num" title="${esc(L("avg_tip"))}">${F("avg", {v: ms(r.rtt_avg_ms)})}</small></span>` : `<span class="rt r"></span>`,
       bat: `<span class="bt">${narrow ? battery(r) : power(r)}</span>`,
       last: `<span class="lc"><span class="lab">${L("contact")}</span>${last}</span>`,
       adv,
@@ -1271,8 +1244,8 @@ function chart(pts, unit, color, warn, note) {
   const top = avg + half, bot = Math.max(unit === "ms" ? 0 : -Infinity, avg - half);
   const warnIn = warn != null && warn >= lo && warn <= hi;
   const grid = [[top, "var(--line)", ""], [bot, "var(--line)", ""], [avg, "var(--mut)", ' stroke-dasharray="3 3"']];
-  return `<div class="chart"><div class="stats"><span>${L("now")} <b class="num">${fmt(cur)}</b></span><span>${L("average")} ${fmt(avg)}</span><span>min ${fmt(mn)}</span><span>max ${fmt(mx)}</span>
-      ${warn != null && !warnIn ? `<span>${L("threshold")} ${warn} ${unit} : ${L("off_scale")}</span>` : ""}${note ? `<span>${esc(note)}</span>` : ""}</div>
+  const notes = `${warn != null && !warnIn ? `<span>${L("threshold")} ${warn} ${unit} : ${L("off_scale")}</span>` : ""}${note ? `<span>${esc(note)}</span>` : ""}`;
+  return `<div class="chart">${notes ? `<div class="stats">${notes}</div>` : ""}
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L("now") + " " + fmt(cur) + ", " + L("average") + " " + fmt(avg))}">
     ${grid.map(([t, c, d]) => `<line x1="${L0}" x2="${W - 6}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="${c}"${d}/><text x="${L0 - 5}" y="${(Y(t) + 3).toFixed(1)}" text-anchor="end">${fmt(t)}</text>`).join("")}
     ${warnIn ? `<line x1="${L0}" x2="${W - 6}" y1="${Y(warn)}" y2="${Y(warn)}" stroke="var(--bad)" stroke-dasharray="4 3"/><text x="${W - 8}" y="${Y(warn) - 3}" text-anchor="end" style="fill:var(--bad)">${L("threshold")} ${warn}</text>` : ""}
@@ -1345,38 +1318,44 @@ async function openNode(id, again) {
   openId = id;
   const r = (D.rows || []).find(x => x.id === id);
   if (!r) return;
-  const adv = r.available && r.silent_s ? `<div class="advice warn">${IC.warn}<div><b>${L("w_silent")}</b><br>${esc(silentTip(r))}</div></div>`
-    : !r.available ? `<div class="advice bad">${IC.bad}<div><b>${esc(F("unav_since", {t: since(r)}).replace(/^./, c => c.toUpperCase()))}</b><br>${esc(r.advice ? r.advice + (adviceMore(r) ? " — " + adviceMore(r) : "") : downDo(r))}</div></div>`
-    : r.advice ? `<div class="advice ${lvl(r)}">${lvl(r) === "warn" ? IC.bulb : IC.info}<div><b>${esc(r.advice)}</b>${adviceMore(r) ? "<br>" + esc(adviceMore(r)) : ""}</div></div>` : "";
-  const best = !r.parent && isRouter(r), thread = net(r) === "thread";
+  const thread = net(r) === "thread", best = !r.parent && isRouter(r);
   const power = r.battery ? L("battery") + (r.battery_pct != null ? " " + r.battery_pct + " %" : r.battery_level != null ? " · " + L("bat_level")[r.battery_level] : "") : L("mains");
   const c = v => v == null ? "—" : v;
-  // Order of the panel: what the node is (header), how it is doing (six facts, the link first),
-  // what can be done (actions, then pairing with the actions that cannot be undone), its
-  // history, then what is rarely needed (Matter Server figures, technical details).
-  const tags = `<div class="tags">${status(r)}<span class="ftag">${esc(NETS[net(r)])}${r.role ? " · " + esc(L("roles")[r.role] || r.role) : ""}</span><span class="ftag">${esc(power)}</span></div>`;
-  const kv = [[L("d_signal"), signal(r)],
-    [L("d_resp"), `${r.rtt_fail ? L("no_answer") : aged(r.rtt_old, r.rtt_t, ms(r.rtt_ms))} · ${ms(r.rtt_avg_ms)}${!r.rtt_fail && r.rtt_t ? ` <small class="mut">(${esc(F("measured", {t: ago(r.rtt_t)}).toLowerCase())})</small>` : ""}`],
-    [!thread ? L("d_net") : best ? L("d_best") : L("d_parent"), `<span${r.link_old && linkName(r) ? ' class="old"' : ""} title="${esc(thread ? (best ? L("best_tip") : L("parent_tip")) : "")}">${esc(linkName(r) || "—")}</span>${r.link_old && linkName(r) ? ` <small class="mut">(${esc(oldShort(r.link_t))})</small>` : ""}`],
-    ...(thread ? [[L("h_br"), r.route ? `${aged(r.link_old, r.link_t, esc(r.route.br))}<br><small class="mut" title="${esc(L("r_cost_tip"))}">${esc(hopsTxt(r.route) + " · " + F("r_cost", {c: r.route.cost}))}</small>` : esc(L("r_unknown"))]] : []),
-    [L("d_last"), r.last_report ? ago(r.last_report) + (r.contact_src ? ` <small class="mut">(${esc(L("csrc")[r.contact_src] || r.contact_src)})</small>` : "") : L("never")],
-    [L("t_out"), `${c(r.outages_24h)} · ${c(r.outages_7d)}`],
-    ...(net(r) === "wifi" ? [[L("ap"), `<form class="apf" data-bssid="${esc(r.bssid || "")}"><input name="n" value="${esc(r.access_point || "")}" placeholder="${esc(L("ap_ph"))}" maxlength="40"><button class="btn">${L("save")}</button></form><small class="mut">BSSID ${esc(r.bssid || "?")}</small>`, "wide"]] : [])];
-  const actBtn = ([a, ok]) => `<button class="btn act" data-act="${a}" data-node="${esc(r.id)}" ${ok ? "" : "disabled"} title="${esc(ok ? L("a_" + a + "_tip") : L("a_parent_router"))}">${ACT_ICON[a]}<span>${L("a_" + a)}</span></button>`;
-  // The panel is cut in sections that fold with their arrow, like the technical details (what
-  // is open is kept in this browser). On top and always shown: what the node is, how it is
-  // doing, and the three everyday actions (a title and an arrow for one line of buttons would
-  // only add a line). Then Signal, Pairing and History (open at first), then Technical details
-  // (closed at first), cut in groups by plain sub-titles.
+  const cap = x => x.replace(/^./, y => y.toUpperCase());
+  const lines = list => `<div class="krs">${list.map(([l, v]) => `<div class="kr"><span>${l}</span><span>${v}</span></div>`).join("")}</div>`;
   const sec = (key, title, body, open, tip) => `<details class="sec" data-sec="${key}"${secOpen(key, open) ? " open" : ""}><summary${tip ? ` title="${esc(tip)}"` : ""}>${title}</summary>${body}</details>`;
   const subsec = (title, body) => `<h4 class="sub">${title}</h4>${body}`;
-  const general = head(esc(r.name), [r.area, r.model].filter(Boolean).map(esc).join(" · "), tags) + adv + grid(kv);
-  const tools = `<div class="sheet-acts">${nodeActs(r).filter(x => x[0] !== "remove" && (thread || x[0] !== "parent")).map(actBtn).join("")}</div>`;
-  // pairing: its code, and the two actions that end with the node paired again
-  const pairing = sec("pair", L("sec_pair"), `<div id="pair"></div>
-    <div class="sheet-acts danger">
-      <button class="btn act" data-reset="${esc(r.id)}" ${r.available ? "" : "disabled"} title="${esc(L(r.available ? "rs_tip" : "rs_down"))}">${ACT_ICON.reset}<span>${L("rs_btn")}</span></button>
-      ${actBtn(["remove", true])}</div><div id="resetbox"></div>`, true, L("pc_tip"));
+  // min / average / max of a series (7 days), the unit once
+  const mma = (vals, f, unit) => { const v = vals.filter(x => x != null); return v.length ? [Math.min(...v), v.reduce((p, q) => p + q, 0) / v.length, Math.max(...v)].map(f).join(" / ") + unit : "—"; };
+  // a name of the history without its marks (the arrow of a router's best link, its role in brackets)
+  const clean = n => String(n || "").replace(/^↔\s*/, "").replace(/\s*\((?:Routeur|Router|Leader|Routeur leader|Leader router)\)\s*$/i, "");
+  // a list: the five newest, the others unfold
+  const listMore = items => !items.length ? "" : `<ul>${items.slice(0, 5).join("")}</ul>` + (items.length > 5
+    ? `<details class="more"><summary>${esc(F("more", {n: items.length - 5}))}</summary><ul>${items.slice(5).join("")}</ul></details>` : "");
+  // the block on top: unavailable: red, since when + the advice if there is one; else the advice (blue), its technical value in small
+  const adv = !r.available
+    ? `<div class="advice bad">${IC.bad}<div><b>${esc(cap(F("unav_since", {t: since(r)})))}</b>${r.advice ? "<br>" + esc(r.advice) : ""}</div></div>`
+    : r.advice ? `<div class="advice ${lvl(r)}">${lvl(r) === "warn" ? IC.bulb : IC.info}<div><b>${esc(r.advice)}</b>${r.advice_tip ? "<br><small class=\"mut\">" + esc(r.advice_tip) + "</small>" : ""}</div></div>` : "";
+  const sub = [r.area, r.model].filter(Boolean).map(esc).join(" · ");
+  const header = `<header><div><h3>${esc(r.name)}</h3>${sub ? `<span class="mut">${sub}</span>` : ""}</div>${status(r).replace('class="st ', 'class="brbadge st ')}
+    <button class="x" aria-label="${esc(L("rs_close"))}" title="${esc(L("rs_close"))}">✕</button></header>`;
+  // the network: role (and power), parent, border router with its hops
+  const linkOld = r.link_old && linkName(r);
+  const netRows = [[L("d_role"), [thread ? (L("roles")[r.role] || "") : NETS[net(r)], power].filter(Boolean).map(esc).join(" · ")]];
+  if (thread) {
+    netRows.push([best ? L("d_best") : L("d_parent"), `<span${linkOld ? ' class="old"' : ""} title="${esc(best ? L("best_tip") : L("parent_tip"))}">${esc(linkName(r) || "—")}</span>${linkOld ? ` <small class="mut">(${esc(oldShort(r.link_t))})</small>` : ""}`]);
+    const hp = r.route ? hopsTxt(r.route) : "";
+    netRows.push([L("h_br"), r.route ? aged(r.link_old, r.link_t, esc(r.route.br)) + (hp ? " · " + esc(hp) : "") : esc(L("r_unknown"))]);
+  }
+  if (net(r) === "wifi") netRows.push([L("ap"), `<form class="apf" data-bssid="${esc(r.bssid || "")}"><input name="n" value="${esc(r.access_point || "")}" placeholder="${esc(L("ap_ph"))}" maxlength="40"><button class="btn">${L("save")}</button></form>`]);
+  const netSec = sec("n_net", esc(thread ? L("br_net") : L("d_net")), lines(netRows) + (net(r) === "wifi" ? `<small class="mut">BSSID ${esc(r.bssid || "?")}</small>` : ""), true);
+  const last = r.rtt_fail ? esc(L("no_answer")) : r.rtt_ms == null ? "—" : aged(r.rtt_old, r.rtt_t, ms(r.rtt_ms)) + (r.rtt_t ? " " + esc(ago(r.rtt_t)) : "");
+  const actBtn = ([a, ok]) => `<button class="btn act" data-act="${a}" data-node="${esc(r.id)}" ${ok ? "" : "disabled"} title="${esc(ok ? L("a_" + a + "_tip") : L("a_parent_router"))}">${ACT_ICON[a]}<span>${L("a_" + a)}</span></button>`;
+  // the five buttons: Ping, find a new link (or the recovery attempt), Interview, Reset, and Delete in red on the right
+  const tools = `<div class="sheet-acts nacts">${nodeActs(r).filter(x => x[0] !== "remove" && (thread || x[0] !== "parent")).map(actBtn).join("")}
+    <button class="btn act" data-reset="${esc(r.id)}" ${r.available ? "" : "disabled"} title="${esc(L(r.available ? "rs_tip" : "rs_down"))}">${ACT_ICON.reset}<span>${L("rs_btn")}</span></button>
+    ${actBtn(["remove", true]).replace('class="btn act"', 'class="btn act rm"')}</div><div id="resetbox"></div>`;
+  const pairing = sec("pair", L("sec_pair"), `<div id="pair"></div>`, true, L("pc_tip"));
   // what the Matter Server log says of the node over 24h (subscriptions lost, sessions closed…)
   const sv = r.server;
   const cover = sv ? [D.time - sv.since < 86000 ? F("srv_cover", {t: dt(sv.since)}) : "", sv.missed_s > 60 ? F("srv_missed", {d: dur1(sv.missed_s)}) : ""].filter(Boolean).join(" · ") : "";
@@ -1394,14 +1373,25 @@ async function openNode(id, again) {
       [L("t_boot"), r.boot_reason == null ? "—" : esc(L("boot")[r.boot_reason] || r.boot_reason)], [L("t_down"), dur(r.downtime_7d_min)]])],
     [L("sub_contact"), grid([[L("t_rhythm"), r.rhythm_s == null ? esc(L("rhythm_wait")) : esc(F("rhythm_v", {u: dur1(r.rhythm_s), l: dur1(r.silent_limit_s)})), "wide"],
       [L("t_src"), r.contact_src ? esc(L("csrc")[r.contact_src] || r.contact_src) : "—"], [L("t_gap"), r.active_gap_max_s == null ? "—" : dur(Math.round(r.active_gap_max_s / 60))]])]];
-  // signalBody: the curves; histBody: outages and parent changes. Both come with the history
-  // of the node, asked once the panel is open: "loading" stands in for them meanwhile
-  const draw = (signalBody, histBody) => general + tools + sec("signal", L("sec_signal"), signalBody, true) + pairing +
-    sec("hist", L("sub_hist"), histBody, true) +
-    sec("tech", L("tech"), groups.map(g => subsec(...g)).join("") + subsec(L("srv_t"), srvBody), false);
-  const wait = `<p class="mut">${L("loading")}</p>`;
+  const ident = sec("tech", esc(L("br_idn")), groups.map(g => subsec(...g)).join("") + subsec(L("srv_t"), srvBody), false);
+  // h: the history of the node (7 days), asked once the panel is open: null while it loads, false when it failed
+  const draw = h => {
+    const s = h ? h.s : [];
+    const wait = `<p class="mut">${L(h === null ? "loading" : "error")}</p>`;
+    const sigChart = !h ? wait : (s.length < 2 ? `<p class="mut">${L("hist_wait")}</p>` : "") + chart(s.map(x => [x[0], x[3]]), "dBm", "var(--acc)",
+      // the link quality decides when it is known (advice.weak_link): no RSSI threshold then, the rule said
+      thread && linkLqi(r) == null ? TH.rssi_bad : null);
+    const sig = net(r) === "ethernet" ? "" : sec("signal", esc(L("sec_signal")), lines([[L("sig_now"), signal(r) || "—"], [L("d_7d"), h ? mma(s.map(x => x[3]), Math.round, " dBm") : "—"]]) + sigChart, true);
+    const resp = sec("resp", esc(L("d_resp_t")), lines([[L("d_resp_last"), last], [L("d_7d"), h ? mma(s.map(x => x[4]), x => x, "").split(" / ").map(x => x === "—" ? x : ms(Number(x))).join(" / ") : "—"]]) +
+      (!h ? wait : chart(s.map(x => [x[0], x[4]]), "ms", "var(--warn)")), true);
+    const outs = h ? (h.outages || []).slice(-15).reverse().map(o => `<li>${dt(o[0])} → ${o[1] ? dt(o[1]) : L("ongoing")}</li>`) : [];
+    const stab = sec("n_stab", esc(L("br_stab")), lines([[L("d_last"), r.last_report ? esc(ago(r.last_report)) : esc(L("never"))], [L("d_out"), `${c(r.outages_24h)} / ${c(r.outages_7d)}`]]) + listMore(outs), true);
+    const pcs = h ? (h.parent_changes || []).slice(-15).reverse().map(x => `<li>${dt(x[0])} · ${esc(clean(x[1]))} → ${esc(clean(x[2]))}</li>`) : [];
+    const pch = thread ? sec("n_pch", esc(F("nd_pch", {n: h ? (h.parent_changes || []).length : "…"})), pcs.length ? listMore(pcs) : `<p class="mut">${esc(L("none"))}</p>`, false) : "";
+    return header + adv + netSec + sig + resp + stab + pch + pairing + ident + tools;
+  };
   const top0 = again ? $("#sheet").scrollTop : 0;
-  if (!again) openSheet(draw(wait, wait));
+  if (!again) openSheet(draw(null));
   loadPair(id, again);
   try {
     const d = await (await fetch("api/node?id=" + encodeURIComponent(id), {cache: "no-store"})).json();
@@ -1410,22 +1400,15 @@ async function openNode(id, again) {
     // the history has one point every 15 min: end the curves on the values shown in the table now
     const nowRssi = linkRssi(r), nowRtt = r.rtt_fail ? null : r.rtt_ms;
     if (nowRssi != null || nowRtt != null) s.push([Date.now() / 1000, r.available ? 1 : 0, linkName(r), nowRssi, nowRtt]);
-    const out = (d.outages || []).slice(-15).reverse().map(o => `<li>${dt(o[0])} → ${o[1] ? dt(o[1]) : L("ongoing")}</li>`);
-    const pc = (d.parent_changes || []).slice(-15).reverse().map(x => `<li>${dt(x[0])} : ${esc(x[1])} → ${esc(x[2])}</li>`);
-    const signalChart = net(r) === "ethernet" ? "" : `<h4 class="sub">${L("sig7")}</h4>${chart(s.map(x => [x[0], x[3]]), "dBm", "var(--acc)",
-      // the link quality decides when it is known (advice.weak_link): no RSSI threshold then, the rule said
-      thread && linkLqi(r) == null ? TH.rssi_bad : null, thread && linkLqi(r) != null ? L("thr_lqi") : null)}`;
-    $("#sheet").innerHTML = draw((s.length < 2 ? `<p class="mut">${L("hist_wait")}</p>` : "") + signalChart +
-      `<h4 class="sub">${L("resp7")}</h4>${chart(s.map(x => [x[0], x[4]]), "ms", "var(--warn)")}`,
-      hist(L("outages"), out, L("none_f")) + (thread ? hist(L("pchanges"), pc, L("none")) : ""));
+    $("#sheet").innerHTML = draw({s, outages: d.outages, parent_changes: d.parent_changes});
   } catch (e) {
-    $("#sheet").innerHTML = draw(`<p class="mut">${L("error")}</p>`, `<p class="mut">${L("error")}</p>`);
+    $("#sheet").innerHTML = draw(false);
   }
   renderPair(); renderReset();   // the panel was drawn again: its pairing block and its reset question too
   if (again) $("#sheet").scrollTop = top0;
 }
 
-// panel of a border router: everything known about it, and "Remove" when it is offline
+// panel of a border router: its state on top, then sections of lines "label | value"; Delete at the bottom
 function openBr(id) {
   const b = (D.border_routers || []).find(x => x.id === id);
   if (!b) return;
@@ -1434,54 +1417,56 @@ function openBr(id) {
   const through = rows.filter(r => r.route && r.route.br === b.name).map(r => r.name).sort();
   const kids = rows.filter(r => r.parent === b.name).map(r => r.name).sort();
   const c = v => v == null || v === "" ? "—" : esc(v);
-  const yn = v => v == null ? "—" : L(v ? "yes" : "no");
+  const yn = v => v == null ? "—" : esc(L(v ? "yes" : "no").replace(/^./, x => x.toUpperCase()));
   const k = brState(b);
-  const state = b.online ? L("br_online") : F("br_offline_since", {t: b.since ? dt(b.since) : "?"});
-  const adv = b.online ? "" : `<div class="advice bad">${IC.bad}<div><b>${esc(state.replace(/^./, x => x.toUpperCase()))}</b><br>${esc(L("br_offline_adv"))}</div></div>`;
-  // Same order as the panel of a node: on top what it is and how it is doing, then sections that
-  // fold (kept in this browser): OMR prefix, stability, network, the nodes that use it (only when
-  // there are some), technical details (closed). Removing it from the list: at the bottom.
+  const state = b.online ? L("br_online") : F("br_offline_since", {t: b.since ? dt(b.since) : "?"}).replace(/^./, x => x.toUpperCase());
   const sec = (key, title, body, open, tip) => `<details class="sec" data-sec="${key}"${secOpen(key, open) ? " open" : ""}><summary${tip ? ` title="${esc(tip)}"` : ""}>${title}</summary>${body}</details>`;
-  const top = [[L("br_state"), `<span class="st ${k}">${k === "ok" ? IC.ok : k === "bad" ? IC.bad : IC.warn}${esc(state)}</span>`],
-    [L("br_net"), c(b.network_name)]];
-  // "End device": a small "i" says what it means for a border router
-  const endTip = ["child", "reed", "end_device", "sleepy_end_device"].includes(b.role) ? tipI(L("br_end_tip")) : "";
-  if (b.online) top.push([L("d_role"), esc(brRole(b.role)) + endTip]);
-  // OMR prefix: once. The border router of Home Assistant: the anchoring (Thread Anchor) and its
-  // report; another one: the prefix it announces
+  const lines = list => `<div class="krs">${list.map(([l, v]) => `<div class="kr"><span>${l}</span><span>${v}</span></div>`).join("")}</div>`;
+  const mono = v => v == null || v === "" ? "—" : `<span class="mono">${esc(v)}</span>`;
+  const header = `<header><span class="st ${k} ic">${k === "ok" ? IC.ok : k === "bad" ? IC.bad : IC.warn}</span><div><h3>${esc(b.name)}</h3></div>
+    <span class="st ${k} brbadge">${esc(state)}</span>
+    <button class="x" aria-label="${esc(L("rs_close"))}" title="${esc(L("rs_close"))}">✕</button></header>`;
+  // the Thread network: role (and primary), network, partition, credentials for the phones, subnet
+  const endTip = b.online && ["child", "reed", "end_device", "sleepy_end_device"].includes(b.role) ? tipI(L("br_end_tip")) : "";
+  const role = b.online ? esc(brRole(b.role)) + endTip + (b.primary ? " · " + esc(L("br_primary_l")) : "") : "—";
+  const net = sec("br_netw", esc(L("br_net")), lines([[L("d_role"), role], [L("br_netw"), c(b.network_name)], [L("br_part"), mono(b.partition)],
+    [L("br_pref_l"), yn(!!b.preferred)], [L("br_subnet"), yn(b.same_subnet)]]), true);
+  // the OMR prefix: state of the fixed prefix (the border router of Home Assistant carries it), the prefix,
+  // since when, the changes of the network over 24 h, and the button when one can be fixed
   const a = b.ha ? D.anchor : null;
-  const anc = a ? anchorLines(a) : [];
-  const own = b.online && b.omr && !(a && a.wanted === b.omr) ? grid([[L("br_prefix_own"), c(b.omr), "wide"]]) : "";
-  // the prefix is the one of the network: its changes over 24 h, as counted for the network
+  const pr = [];
+  if (b.ha) {
+    const on = a && a.wanted ? (a.enforced ? ["okv", "anc_st_on"] : ["warnv", "anc_st_out"]) : ["", "anc_st_none"];
+    pr.push([L("l_pfx"), `<span class="${on[0]}">${esc(L(on[1]))}</span>`]);
+  }
+  const pfx = (a && a.wanted) || b.omr;
+  if (pfx) pr.push([L("br_prefix"), mono(pfx)]);
+  const since = a && a.enforced && a.report && a.report.anchored_since;
+  if (since) pr.push([L("br_pfx_since"), esc(new Date(since).toLocaleString(LANG, {dateStyle: "short", timeStyle: "short"}))]);
   const chg = (D.network || {}).omr_changes_24h;
-  const chgRow = chg == null ? "" : grid([[L("br_pfx_chg"), chg]]);
-  const prefix = anc.length || own ? sec("br_omr", esc(L("anc_title")), `<div class="anc">${anc.join("")}</div>${own}${chgRow}`, true, L("anc_tip")) : "";
-  // stability: detaches of the last day and of the last 7 days, together
-  const det = (b.detaches || []).slice().reverse().map(x => `<li>${dt(x)}</li>`);
-  const stab = sec("br_stab", esc(L("br_stab")), grid([[L("br_det"), c(b.detached_24h)]]) +
-    `<h4 class="sub">${L("br_detaches")}</h4>` + (det.length ? `<ul>${det.join("")}</ul>` : `<p class="mut">${L("none")}</p>`), true);
+  if (chg != null) pr.push([L("br_pfx_chg"), chg]);
+  if (a && a.proposal) pr.push([esc(F("anc_prop", {p: a.proposal})), `<button class="btn" id="ancSet" data-p="${esc(a.proposal)}">${esc(L("anc_btn"))}</button>`]);
+  const prefix = pr.length ? sec("br_omr", esc(L("anc_title")), lines(pr), true, L("anc_tip")) : "";
+  // stability: last contact, detaches over 24 h and 7 days (the last 15 are kept: "15+")
+  const week = (b.detaches || []).filter(x => x > Date.now() / 1000 - 7 * 86400).length;
   const u = b.usb_latency;
-  const netRows = [[L("br_subnet"), yn(b.same_subnet)], [L("br_primary_l") + tipI(L("br_primary_tip")), b.online ? yn(b.primary) : "—"],
-    [L("br_pref_l") + tipI(L("br_pref_tip")), b.preferred ? `<span class="brp">${IC.phonekey}</span> ${esc(L("yes"))}` : esc(L("no"))],
-    [L("br_last"), b.last_contact ? ago(b.last_contact) + (b.contact_src ? ` <small class="mut">(${esc(L("br_src")[b.contact_src] || b.contact_src)})</small>` : "") : L("br_never")]];
-  if (u && u.avg_ms != null) netRows.push([L("br_usb_l"), esc(F("br_ms", {v: u.avg_ms < 10 ? dec(u.avg_ms) : Math.round(u.avg_ms)}))]);
-  const netw = sec("br_netw", esc(L("br_netw")), grid(netRows), true);
-  // the nodes that use it: only the lists that have some
-  const list = (key, title, names) => names.length ? sec(key, esc(F(title, {n: names.length})), `<p>${names.map(esc).join(", ")}</p>`, true) : "";
-  const users = b.online ? list("br_through", "br_through", through) + list("br_children", "br_children", kids) : "";
-  const tech = [[L("br_model"), [b.vendor, b.model].filter(Boolean).map(esc).join(" · ") || "—"], [L("br_id"), c(b.id)], [L("br_ext"), c(b.ext_address)],
-    [L("br_xpan"), c(b.ext_pan)], [L("br_part"), c(b.partition)], [L("br_if"), c(b.interface)],
-    [L("br_addr"), (b.addresses || []).map(esc).join("<br>") || "—"]];
-  // remove it from the list (online or not: e.g. its Thread turned off on purpose), at the bottom, confirmed
-  const remove = `<div class="sheet-acts"><button class="btn" id="brRemove" data-brid="${esc(b.id)}" title="${esc(L("br_remove_tip"))}">${ACT_ICON.remove || ""}<span>${L("br_remove")}</span></button></div>`;
-  openSheet(head(esc(b.name), [b.vendor, b.model].filter(Boolean).map(esc).join(" · ")) + adv + grid(top) +
-    prefix + stab + netw + users + sec("br_tech", L("tech"), grid(tech), false) + remove);
+  const st = [[L("br_last"), b.last_contact ? ago(b.last_contact) : L("br_never")],
+    [L("br_det"), c(b.detached_24h)], [L("br_det7"), week >= 15 ? "15+" : week]];
+  if (u && u.avg_ms != null) st.push([L("br_usb_l"), esc(F("br_ms", {v: u.avg_ms < 10 ? dec(u.avg_ms) : Math.round(u.avg_ms)}))]);
+  const stab = sec("br_stab", esc(L("br_stab")), lines(st), true);
+  // the nodes that use it, as pills: only the lists that have some
+  const pills = (key, names) => names.length ? `<h4 class="sub">${esc(F(key, {n: names.length}))}</h4><div class="pills">${names.map(n => `<span class="ftag">${esc(n)}</span>`).join("")}</div>` : "";
+  const users = b.online && (through.length || kids.length) ? sec("br_nodes", esc(L("nodes")), pills("br_through", through) + pills("br_children", kids), true) : "";
+  const ident = sec("br_tech", esc(L("br_idn")), lines([[L("br_model"), c([b.vendor, b.model].filter(Boolean).join(" · "))], [L("br_id"), mono(b.id)],
+    [L("br_ext"), mono(b.ext_address)], [L("br_xpan"), mono(b.ext_pan)], [L("br_if"), c(b.interface)],
+    [L("br_addr"), (b.addresses || []).length ? (b.addresses || []).map(x => `<span class="mono">${esc(x)}</span>`).join("<br>") : "—"]]), false);
+  // delete it from the list (online or not: e.g. its Thread turned off on purpose), at the bottom right, confirmed
+  const remove = `<div class="brdel"><button class="btn" id="brRemove" data-brid="${esc(b.id)}">${ACT_ICON.remove || ""}<span>${esc(L("br_delete"))}</span></button></div>`;
+  openSheet(header + net + prefix + stab + users + ident + remove);
 }
 async function removeBr(id) {
   const b = (D.border_routers || []).find(x => x.id === id);
-  // still a router or the leader of the Thread network: said, it would no longer be watched
-  const active = b && b.online && (b.role === "router" || b.role === "leader");
-  if (!b || !confirm(F("br_remove_confirm", {n: b.name}) + (active ? "\n\n" + L("br_remove_active") : ""))) return;
+  if (!b || !confirm(F("br_remove_confirm", {n: b.name}))) return;
   let ok = false;
   try {
     ok = (await (await fetch("api/br_forget", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id})})).json()).ok;
@@ -1526,7 +1511,8 @@ function renderPair() {
          <div class="pcline"><span class="pccode">${esc(manualFmt(c.manual))}</span><button class="btn" data-copy="${esc(c.manual)}">${L("copy")}</button></div>
          <div class="pcline pcsub"><button class="btn quiet" data-pc="replace">${L("pc_replace")}</button><button class="btn quiet" data-pc="delete" data-key="${esc(c.key)}">${L("pc_delete_code")}</button></div>
          ${c.qr ? "" : `<small class="mut">${L("pc_none_qr")}</small>`}</div></div>` + (c.auto ? `<small class="mut">${L("pc_auto")}</small>` : "")
-    : `<div class="pcdrop"><div class="pcline">${canScan() ? `<button class="btn" data-pc="scan">${IC_CAM}${L("sc_btn")}</button>` : ""}<label class="btn">${IC_CAM}${L("pc_cam")}<input type="file" accept="image/*" capture="environment" hidden></label>
+    : `<div class="krs"><div class="kr"><span>${L("pc_code")}</span><span>${L("pc_kept_no")}</span></div></div>
+       <div class="pcdrop"><div class="pcline">${canScan() ? `<button class="btn" data-pc="scan">${IC_CAM}${L("sc_btn")}</button>` : ""}<label class="btn">${IC_CAM}${L("pc_cam")}<input type="file" accept="image/*" capture="environment" hidden></label>
          </div><label class="pczone" title="${esc(L("pc_drop"))}" aria-label="${esc(L("pc_drop"))}">${IC_DROP}<input type="file" accept="image/*" hidden></label></div>
        <form class="pcf"><input name="c" placeholder="${esc(L("pc_ph"))}" autocomplete="off" spellcheck="false" maxlength="80"><button class="btn">${L("save")}</button></form>` +
       (free.length ? `<form class="pca"><select name="k" aria-label="${esc(L("pc_attach"))}">${free.map(f =>
@@ -1820,6 +1806,7 @@ function texts() {
   $("#report span").textContent = L("report"); $("#report").title = L("report_tip");
   $("#codes span").textContent = L("pc_list"); $("#codes").title = L("pc_list_tip");
   $("#pairbtn span").textContent = L("pa_btn"); $("#pairbtn").title = L("pa_tip");
+  $("#renamebtn").title = L("rn_tip");
   $("#q").placeholder = L("search"); $("#q").setAttribute("aria-label", L("search"));
   $("#noteTitle").textContent = L("note_t"); $("#noteText").textContent = L("note");
   $("#sheet").setAttribute("aria-label", L("h_node"));
@@ -1827,6 +1814,7 @@ function texts() {
 function renderAll() {
   if (!D) return;
   keepFocus(() => { renderHero(); renderTodo(); renderAnchor(); renderBrs(); renderList(); });
+  $("#renamebtn span").textContent = L("rn_btn") + (D.rename_todo ? " (" + D.rename_todo + ")" : "");
   $("#codes").style.display = D.pair_free ? "" : "none";   // only while a code waits for its device
   const rd = D.reading;
   $("#live").className = "live" + (D.live ? "" : " poll") + (rd && D.live ? " reading" : "");
@@ -1965,6 +1953,18 @@ $("#refresh").addEventListener("click", async () => { await reread(); load(true)
 $("#report").addEventListener("click", openReport);
 $("#codes").addEventListener("click", openCodes);
 $("#pairbtn").addEventListener("click", () => pairStart());
+// the same function as the button of Home Assistant; it says what it did in a toast
+$("#renamebtn").addEventListener("click", async () => {
+  const b = $("#renamebtn");
+  if (b.disabled) return;
+  b.disabled = true;
+  try {
+    const res = await (await fetch("api/rename_nodes", {method: "POST", cache: "no-store"})).json();
+    toast(res.text || L("rn_busy"));
+  } catch (e) { toast(L("error")); }
+  b.disabled = false;
+  load(true);
+});
 const layout = () => {
   const was = document.body.classList.contains("narrow");
   document.body.classList.toggle("narrow", window.innerWidth <= 760);

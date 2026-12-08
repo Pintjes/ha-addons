@@ -218,10 +218,10 @@ base = {"id": "0x4D", "name": "Prise Exemple", "area": "Cave", "network": "threa
         "battery": False, "since": 1000.0}
 unplug = advice.t("Unplug it for 10s")
 adv, det = advice_of(dict(base, heard_by=hm[NODE]), gave_up=["0x4D"])
-assert unplug not in adv and "Voisine" in det, (adv, det)
+assert unplug not in adv and adv == advice.t("Launch the recovery attempt"), (adv, det)
 adv, _ = advice_of(dict(base), gave_up=["0x4D"])            # personne ne l'entend : toujours pas de preuve (2.35.0)
-assert unplug not in adv and adv == advice.t("Unreachable: Thread diagnostic to do"), adv
+assert not adv, adv   # nobody hears it, the pings gave up: no advice (the page says only that it is unavailable)
 adv, det = advice_of(dict(base, heard_by=hm[NODE], stale_prefix={"prefix": "fd00:cccc:dddd:1::/64", "br": None,
                                                                     "t": None, "at": None}), gave_up=["0x4D"])
-assert unplug not in adv and "fd00:cccc" in det and "Voisine" in det, (adv, det)
+assert not adv, (adv, det)   # old prefix: no advice (display only, the cause stays in the data)
 print("OK")

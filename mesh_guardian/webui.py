@@ -345,6 +345,17 @@ class WebUI:
                     except Exception as err:  # noqa: BLE001
                         LOG.warning("anchor: %s", err)
                         return self._send(200, json.dumps({"ok": False, "result": "error", "error": str(err)}, ensure_ascii=False))
+                if path == "/api/rename_nodes":   # the button "Rename nodes": the function of the Home Assistant button
+                    try:
+                        labels = getattr(ui.w, "labels", None)
+                        if not labels:
+                            raise RuntimeError("no labels")
+                        said = labels.rename(t("the page"))
+                        ui.table.cache_t = 0
+                        return self._send(200, json.dumps({"ok": said is not None, "text": said}, ensure_ascii=False))
+                    except Exception as err:  # noqa: BLE001
+                        LOG.warning("rename_nodes: %s", err)
+                        return self._send(200, '{"ok": false, "text": null}')
                 if path == "/api/br_forget":   # remove a border router from the list (online or not)
                     try:
                         body = self._body()

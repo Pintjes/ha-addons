@@ -147,9 +147,8 @@ base = {"id": "0x4D", "name": "Prise Exemple", "area": "Cave", "network": "threa
         "battery": False, "since": 1000.0, "heard_by": e}
 assert unplug not in advice_of(dict(base))
 assert advice_of(dict(base, search={"result": "frozen", "text": "x"})) == \
-    advice.t("Network stack stuck: last resort, cut its power for 10s (your call)")
-assert advice_of(dict(base, search={"result": "old_prefix_only", "text": "x"})) == \
-    advice.t("Only has the old address prefix: a remedy on the border router is possible")
+    advice.t("Stuck: cut the power for 10 s")
+assert advice_of(dict(base, search={"result": "old_prefix_only", "text": "x"})) in (None, "")   # no advice (2.41.3)
 # ML-EID (adresse mesh-locale stable) depuis les dernieres valeurs de la node, envoyee dans la requete
 import base64  # noqa: E402
 import ipaddress  # noqa: E402

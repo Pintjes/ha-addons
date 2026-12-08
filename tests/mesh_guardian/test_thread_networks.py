@@ -147,13 +147,13 @@ r._no_network(3)
 r._no_network(3)
 assert len(said) == 1 and "3" in said[0], said
 
-# (d) a router whose only weak link is a border router: the two devices named, not an area
+# (d) a router whose only weak link is a border router: "near {area}" like any other (2.41.3: one text)
 row = {"id": "0xF004", "name": "Lamp demo", "area": "Hall", "network": "thread", "available": True, "battery": False,
        "role": "router", "parent": None, "best_link": "Hub demo #0001", "best_rssi": -77, "best_lqi": 1}
 ctx = {"now": 5000.0, "tried": {}, "forced": {}, "weak_since": {}, "unstable": {}, "history": lambda rid: [],
        "gave_up": set(), "ghosts": [], "omr_changes": 0}
 advice.advise([row], [{"name": "Hub demo #0001", "online": True}], ctx)
-assert row["advice"] == t("Add a router between {a} and {b}", a="Lamp demo", b="Hub demo #0001"), row["advice"]
+assert row["advice"] == t("Add a router near {area}", area="Hall"), row["advice"]
 # the other end is a node of the same area: near that area, as before
 peer = {"id": "0xF005", "name": "Plug demo", "area": "Hall", "network": "thread", "available": True, "battery": False,
         "role": "router", "parent": None, "best_link": None}

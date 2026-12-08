@@ -91,7 +91,6 @@ FR = {
     "it did not come back after the recovery pings": "pas revenue après les pings de récupération",
     "Check its batteries": "Vérifier les piles",
     "Check its power": "Vérifier l'alimentation",
-    "Offline: cause unknown, the recovery attempt looks for it": "Hors ligne : cause inconnue, la tentative de récupération la cherche",
     "Answers now and then: unplug it for 10s": "Répond par intermittence : débrancher 10 s",
     "Answers now and then: remove the battery for 10s": "Répond par intermittence : retirer la pile 10 s",
     "Answers now and then: try the recovery attempt": "Répond par intermittence : lancer la tentative de récupération",
@@ -158,10 +157,22 @@ FR = {
     "{name} detaches ({n}× in 24h): check its power and its network": "{name} décroche ({n}× en 24 h) : vérifier son alimentation et son réseau",
     "Announced on the fabric, unknown to the Matter Server: {ids}": "Annoncée sur le fabric, inconnue du Matter Server : {ids}",
     "{node}: {action}": "{node} : {action}",
-    "{parent} restarts ({n}× in 24h): finding a new link could improve the situation":
-        "{parent} redémarre ({n}× en 24 h) : rechercher un nouveau lien pourrait améliorer la situation",
-    "{parent} detaches ({n}× in 24h): finding a new link could improve the situation":
-        "{parent} décroche ({n}× en 24 h) : rechercher un nouveau lien pourrait améliorer la situation",
+    "Check the power": "Vérifier l'alimentation",
+    "Launch the recovery attempt": "Lancer la tentative de récupération",
+    "Stuck: cut the power for 10 s": "Bloquée : couper le courant 10 s",
+    "Move the node": "Déplacer la node",
+    "Update its firmware": "Mettre à jour son firmware",
+    "{n}× in 24 h": "{n}× en 24 h",
+    # "Good to know" cards (2.41.3): short texts
+    "{name}: USB/IP cut since {at}": "{name} : USB/IP coupé depuis {at}",
+    "USB/IP {server} slow: {avg} ms (max {max} ms)": "USB/IP {server} lent : {avg} ms (max {max} ms)",
+    "USB/IP {server}: peaks at {max} ms (avg. {avg} ms)": "USB/IP {server} : pics à {max} ms (moy. {avg} ms)",
+    "OMR prefix {p} published, no longer imposed": "Préfixe OMR {p} publié, plus imposé",
+    "Fixed prefix {p} lost (current: {cur})": "Préfixe imposé {p} perdu (actuel : {cur})",
+    "OMR prefix {fav} instead of {wanted} · {n} node concerned": "Préfixe OMR {fav} au lieu de {wanted} · {n} node concernée",
+    "OMR prefix {fav} instead of {wanted} · {n} nodes concerned": "Préfixe OMR {fav} au lieu de {wanted} · {n} nodes concernées",
+    "OMR prefix changed {n}× in 24 h": "Préfixe OMR changé {n}× en 24 h",
+    "Recovery paused: {why}": "Récupération en pause : {why}",
     "Change the batteries": "Changer les piles",
     "none": "aucun",
     # healer
@@ -275,10 +286,6 @@ FR = {
     "Recovery of {node}: ArmFailSafe refused ({res})": "Récupération de {node} : ArmFailSafe refusé ({res})",
     "Recovery of {node}: ConnectNetwork refused ({res})": "Récupération de {node} : ConnectNetwork refusé ({res})",
     "OMR prefix {p} still published, no longer imposed": "Préfixe OMR {p} encore publié, plus imposé",
-    "OMR prefix {p} still published, no longer imposed: the other border routers (Google TV…) can publish "
-    "their prefixes again and the network change its prefix":
-        "Préfixe OMR {p} encore publié, plus imposé : les autres border routers (Google TV…) peuvent republier "
-        "leurs préfixes et le réseau changer de préfixe",
     "Thread leader: {before} → {after}": "Leader Thread : {before} → {after}",
     "Thread partitions: {before} → {after}": "Partitions Thread : {before} → {after}",
     "Border router {name}: detach ({d}s)": "Border router {name} : décrochage ({d} s)",
@@ -347,6 +354,7 @@ FR = {
     "; not renamed: {names}": " ; non renommées : {names}",
     "unavailable": "indisponible",
     "the button in Home Assistant": "le bouton dans Home Assistant",
+    "the page": "la page",
     'Ping of all nodes already running': 'Ping de toutes les nodes déjà en cours',
     'Ping of all nodes: {n} nodes': 'Ping de toutes les nodes : {n} nodes',
     'Ping of all nodes interrupted: {err}': 'Ping de toutes les nodes interrompu : {err}',
@@ -403,14 +411,6 @@ FR = {
     "{name}: USB/IP link cut ({server})": "{name} : lien USB/IP coupé ({server})",
     "{server} does not answer": "{server} ne répond pas",
     # USB/IP Link: latency of the link that carries the radio
-    "USB/IP link to {server} slow: {avg} ms on average (worst {max} ms), the radio of the border router "
-    "can drop: check the network between Home Assistant and that computer (Wi-Fi, cable, load)":
-        "Lien USB/IP vers {server} lent : {avg} ms en moyenne (pire {max} ms), la radio du border router "
-        "peut décrocher : vérifier le réseau entre Home Assistant et cet ordinateur (Wi-Fi, câble, charge)",
-    "USB/IP link to {server} with peaks: {max} ms at worst for {avg} ms on average, the radio of the border "
-    "router can drop: check the network between Home Assistant and that computer (Wi-Fi, cable, load)":
-        "Lien USB/IP vers {server} avec des pics : jusqu'à {max} ms pour {avg} ms en moyenne, la radio du border "
-        "router peut décrocher : vérifier le réseau entre Home Assistant et cet ordinateur (Wi-Fi, câble, charge)",
     # Thread Anchor: pause, catch-up, takeover, proposal
     "Thread Anchor is stopped": "Thread Anchor est arrêté",
     "Thread Anchor stopped: OMR prefix {p} still published, no longer imposed":
@@ -430,26 +430,10 @@ FR = {
     "Sweep skipped: {why}": "Balayage sauté : {why}",
     "Catch-up after the cut: every node that dropped is back": "Rattrapage après la coupure : toutes les nodes tombées sont revenues",
     "Catch-up after the cut: {n} nodes pinged ({names})": "Rattrapage après la coupure : {n} nodes relancées ({names})",
-    "The other border routers (Google TV…) took over the OMR prefix: {fav} instead of {wanted}; "
-    "{n} node took it, it comes back to {wanted} with the border router of Home Assistant":
-        "Les autres border routers (Google TV…) ont repris la main sur le préfixe OMR : {fav} au lieu de {wanted} ; "
-        "{n} node l'a pris, elle reviendra sur {wanted} avec le border router de Home Assistant",
-    "The other border routers (Google TV…) took over the OMR prefix: {fav} instead of {wanted}; "
-    "{n} nodes took it, they come back to {wanted} with the border router of Home Assistant":
-        "Les autres border routers (Google TV…) ont repris la main sur le préfixe OMR : {fav} au lieu de {wanted} ; "
-        "{n} nodes l'ont pris, elles reviendront sur {wanted} avec le border router de Home Assistant",
-    "Recovery of lost nodes paused while {why}: the nodes that drop meanwhile are pinged once it is back":
-        "Récupération des nodes perdues en pause, cause : {why} ; les nodes qui tombent entre-temps seront relancées à son retour",
     "Fixed OMR prefix {p} back in place on the border router":
         "Préfixe OMR imposé {p} de nouveau en place sur le border router",
     "Fixed OMR prefix {p} no longer in place on the border router (now: {cur})":
         "Préfixe OMR imposé {p} plus en place sur le border router (actuellement : {cur})",
-    "Fixed OMR prefix {p} no longer in place on the border router (now: {cur}): the other border "
-    "routers (Google TV…) can publish their prefixes again and the network change its prefix":
-        "Préfixe OMR imposé {p} plus en place sur le border router (actuellement : {cur}) : les autres border "
-        "routers (Google TV…) peuvent republier leurs préfixes et le réseau changer de préfixe",
-    "{name}: USB/IP link cut since {at}, the radio it carries is out":
-        "{name} : lien USB/IP coupé depuis {at}, la radio qu'il porte est hors service",
     # alive test of the recovery attempt, announcement in a node's place (trial)
     "{node}: alive test: {radio}; {ping}": "{node} : test de vie : {radio} ; {ping}",
     "heard on the radio by {who} {ago} ago": "entendue à la radio par {who} il y a {ago}",
@@ -483,8 +467,6 @@ FR = {
     # Thread diagnostic by Thread Anchor (recovery attempt)
     "Network stack stuck: last resort, cut its power for 10s (your call)":
         "Pile réseau figée : dernier recours, couper son alimentation 10 s (à toi de décider)",
-    "Only has the old address prefix: a remedy on the border router is possible":
-        "N'a que l'ancien préfixe d'adresse : un remède sur le border router est possible",
     "no answer from Thread Anchor": "pas de réponse de Thread Anchor",
     "Thread diagnostic ({where}) failed: {why}": "Diagnostic Thread ({where}) impossible : {why}",
     "answers through the mesh ({ms} ms)": "répond par le maillage ({ms} ms)",
@@ -505,18 +487,12 @@ FR = {
         "à distance : couper son alimentation 10 s est le dernier recours, à toi de décider",
     "{node}: recovery attempt not sent: stayed on the old prefix {prefix}, its new address is not known":
         "{node} : tentative de récupération non envoyée : restée sur l'ancien préfixe {prefix}, sa nouvelle adresse n'est pas connue",
-    "Stayed on an old address prefix, no longer used on the network":
-        "Restée sur un ancien préfixe d'adresse, plus utilisé sur le réseau",
     "heard by {name} {m} min ago ({rssi} dBm)": "entendue par {name} il y a {m} min ({rssi} dBm)",
     "Alive but unreachable: try the recovery attempt": "Vivante mais injoignable : lancer la tentative de récupération",
     "{alive}: it has power and its radio works, it cannot be reached at its address (announcement or prefix out of date)":
         "{alive} : elle a du courant et sa radio fonctionne, mais elle est injoignable à son adresse (annonce ou préfixe périmé)",
-    "Stayed on the old address prefix after {br} changed it at {at}":
-        "Restée sur l'ancien préfixe d'adresse après le changement fait par {br} à {at}",
     "{prefix}: its new address is not known, no command reaches it until it announces itself again":
         "{prefix} : sa nouvelle adresse n'est pas connue, aucune commande ne l'atteint tant qu'elle ne s'annonce pas à nouveau",
-    "The border routers changed the address prefix {n}× in 24h: each time every node must take a new address, the ones that do not follow drop":
-        "Les border routers ont changé le préfixe d'adresse {n}× en 24 h : à chaque fois, toutes les nodes doivent prendre une nouvelle adresse, celles qui ne suivent pas décrochent",
     "{node}: reset from a distance, to pair again": "{node} : réinitialisée à distance, à appairer à nouveau",
     "{node}: removed from Home Assistant": "{node} : supprimée de Home Assistant",
     "{what} failed, started again: {err}": "{what} en échec, relancé : {err}",

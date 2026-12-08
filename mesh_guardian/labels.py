@@ -74,19 +74,20 @@ class LabelSync:
         self.w.dirty = True
 
     def rename(self, origin):
-        """Write the Home Assistant name to every node that needs it (button)."""
+        """Write the Home Assistant name to every node that needs it (button). Returns the sentence it says
+        (None when a run is already under way)."""
         if not self.busy.acquire(blocking=False):
-            return
+            return None
         try:
             self.check()
             if not self.todo:
-                self.w.emit("names", t("No node to rename",
-                                       origin=origin), wrote=0, failed=[])
-                return
+                said = t("No node to rename", origin=origin)
+                self.w.emit("names", said, wrote=0, failed=[])
+                return said
             wrote, failed = 0, []
             for nid, (wanted, current, name, area, available) in list(self.todo.items()):
                 if self.w.stop.is_set():
-                    return
+                    return None
                 if not available:
                     failed.append(f"{name} ({t('unavailable')})")
                     continue
@@ -104,11 +105,12 @@ class LabelSync:
                             node=nid, before=current, after=wanted)
                 time.sleep(1)
             self.last["last_rename"] = time.strftime("%d/%m %H:%M")
-            self.w.emit("names", tn("{n} node renamed", "{n} nodes renamed", wrote, origin=origin)
-                        + (t("; not renamed: {names}", names=", ".join(failed)) if failed else ""),
-                        wrote=wrote, failed=failed)
+            said = (tn("{n} node renamed", "{n} nodes renamed", wrote, origin=origin)
+                    + (t("; not renamed: {names}", names=", ".join(failed)) if failed else ""))
+            self.w.emit("names", said, wrote=wrote, failed=failed)
             time.sleep(5)
             self.check()
+            return said
         finally:
             self.busy.release()
 

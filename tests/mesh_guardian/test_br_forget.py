@@ -115,7 +115,6 @@ assert w2.br_forgotten == {}                                          # forgotte
 page = open(os.path.join(MG, "web", "index.html"), encoding="utf-8").read()
 assert "const remove = `<div" in page and "br_remove_online" not in page
 assert "if (!b || !confirm(" in page
-# 2.40.12: still a router or the leader -> the confirmation says it will no longer be watched
-assert 'const active = b && b.online && (b.role === "router" || b.role === "leader");' in page
-assert page.count("br_remove_active:") == 2 and 'L("br_remove_active")' in page
+# 2.41.3: the confirmation is short, with no paragraph about being watched
+assert "br_remove_active" not in page and 'br_remove_confirm:"Delete {n}?"' in page
 print("OK")

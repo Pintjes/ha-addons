@@ -22,16 +22,15 @@ def advice_of(**kw):
     return row["advice"] or ""
 
 
-unknown = advice.t("Offline: cause unknown, the recovery attempt looks for it")
 # proof: the ping got no answer, nobody heard it
-assert advice_of(ping_ok=False) == advice.t("Check its power")
-assert advice_of(ping_ok=False, battery=True) == advice.t("Check its batteries")
-# no proof: no ping result yet, or absent from the topology only
-assert advice_of(ping_ok=None) == unknown
-assert advice_of() == unknown
+assert advice_of(ping_ok=False) == advice.t("Check the power")
+assert advice_of(ping_ok=False, battery=True) == advice.t("Change the batteries")
+# no proof: no ping result yet, or absent from the topology only: no advice (2.41.3, nothing about an unknown cause)
+assert advice_of(ping_ok=None) == ""
+assert advice_of() == ""
 # heard by a neighbor: never a power advice
 assert "power" not in advice_of(ping_ok=False, heard_by={"by": "Voisine", "ago_s": 60, "rssi": -70}).lower()
-# French text exists
+# French texts exist
 src = open(MG + "/i18n.py", encoding="utf-8").read()
-assert "Hors ligne : cause inconnue" in src
+assert "Vérifier l'alimentation" in src and "Changer les piles" in src
 print("OK")

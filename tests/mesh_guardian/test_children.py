@@ -83,9 +83,11 @@ assert w.preferred is None and not w.is_preferred({"xa": BR})
 w.set_preferred(None)
 assert not w.is_preferred({"xa": BR})
 
-# (4) la page : icone et « i » du border router prefere, en anglais et en francais
+# (4) la page : icone du border router prefere, en anglais et en francais (2.41.3 : le libelle seul, sans bulle "i")
 page = open(os.path.join(MG, "web", "index.html"), encoding="utf-8").read()
-assert "IC.phonekey" in page and 'tipI(L("br_pref_tip"))' in page and page.count("br_pref_tip:") == 2 and page.count("br_pref_l:") == 2
-# 2.40.1 : le texte court choisi par l'utilisateur, exactement
-assert 'br_pref_tip:"Identifiants Android / iOS (HA)"' in page and 'br_pref_tip:"Android / iOS credentials (HA)"' in page
+assert "IC.phonekey" in page and "br_pref_tip" not in page and page.count("br_pref_l:") == 2
+assert 'br_pref_l:"Identifiants Android & iOS"' in page and 'br_pref_l:"Android & iOS credentials"' in page
+# fiche : les deux listes de nodes (2.41.3)
+assert 'br_through:"Routées via ce border router ({n})"' in page and 'br_children:"Enfants directs ({n})"' in page
+assert 'br_through:"Routed via this border router ({n})"' in page and 'br_children:"Direct children ({n})"' in page
 print("OK")

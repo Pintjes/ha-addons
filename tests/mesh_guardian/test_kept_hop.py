@@ -19,7 +19,6 @@ except ImportError:
 import advice  # noqa: E402
 import nodetable  # noqa: E402
 import quality  # noqa: E402
-from i18n import t  # noqa: E402
 
 LAMP, PLUG, HUB = 0xA1, 0xA2, 0xB1          # made-up extended addresses
 labels = {LAMP: "Lamp demo", PLUG: "Plug demo", HUB: "Hub demo #0001"}
@@ -56,45 +55,11 @@ base = {"id": "0xF004", "name": "Lamp demo", "area": "Hall", "network": "thread"
         "role": "router", "parent": None, "best_link": "Hub demo #0001", "best_rssi": -76, "best_lqi": 1,
         "best_dirs": dirs, "route": {"cost": 4}, "hop_alt_cost": 4, "outages_24h": 0, "ping_ok": True,
         "_alt": ["Plug demo"]}
+# 2.41.3: a weak link kept by Thread (other routers heard well) is no longer an advice, with or without trouble
 r = advice_of(dict(base))
-det = r["advice_detail"]
-poor = t("{a} hears {b} poorly ({signal})", a="Hub demo #0001", b="Lamp demo", signal="LQI 1")
-well = t("{a} hears {b} well ({signal})", a="Lamp demo", b="Hub demo #0001", signal="LQI 3, -76 dBm")
-assert r["advice_level"] == "low" and poor in det and well in det and det.index(poor) < det.index(well), det
-assert t("this path costs {d}, the one through {alt} as much: Thread keeps it", d=4, alt="Plug demo") in det, det
-assert "Hub demo #0001 (Wi-Fi" not in det and "near Hub demo #0001" in det, "look at the receiver of the weak direction"
-for word in ("Add a router", "unplug", "power", "probably"):
-    assert word not in det, (word, det)
-# (d) the panel: the short text once
-assert not r["advice_more"].startswith(r["advice"]) and r["advice_more"].startswith(poor), r["advice_more"]
-# a higher cost through the other routers
-det = advice_of(dict(base, hop_alt_cost=5))["advice_detail"]
-assert t("this path costs {d}, the one through {alt} {c}: Thread keeps the lowest", d=4, c=5, alt="Plug demo") in det
-# a lower one (tables read at different times): nothing concluded from the cost
-det = advice_of(dict(base, hop_alt_cost=2))["advice_detail"]
-assert "costs" not in det and t("Thread keeps this path") in det, det
-# not computed: said
-det = advice_of(dict(base, hop_alt_cost=None))["advice_detail"]
-assert t("Thread keeps this path (the cost through the other routers is not known)") in det
-# one direction not given: said, never guessed
-det = advice_of(dict(base, best_dirs={"lqi_in": None, "rssi_in": None, "lqi_out": 1, "rssi_out": None}))["advice_detail"]
-assert t("what {a} hears from {b} is not given by the nodes", a="Lamp demo", b="Hub demo #0001") in det, det
-# none given: one sentence, both ends to look at
-det = advice_of(dict(base, best_dirs=None))["advice_detail"]
-assert t("which direction is weak is not given by the nodes") in det and "Lamp demo and Hub demo #0001" in det, det
-
-# ---- (c) where to look, from the signal of the weak direction
-noisy = dict(dirs, rssi_out=-60)
-det = advice_of(dict(base, best_dirs=noisy))["advice_detail"]
-assert "strong signal with a low quality" in det and "near Hub demo #0001" in det, det
-far = {"lqi_in": 1, "rssi_in": -95, "lqi_out": 3, "rssi_out": None}
-det = advice_of(dict(base, best_dirs=far, best_rssi=-95))["advice_detail"]
-assert t("low signal: bring {a} and {b} closer or clear the way between them", a="Lamp demo", b="Hub demo #0001") in det
-# trouble (outages): high, and the short text says where to look
+assert r["advice"] is None and r["advice_tip"] is None, (r["advice"], r["advice_tip"])
 r = advice_of(dict(base, outages_24h=2))
-assert r["advice_level"] == "high" and r["advice"] == t("Weak link with {peer}, kept by Thread: check near {x}",
-                                                         peer="Hub demo #0001", x="Hub demo #0001"), r["advice"]
-assert "if outages" not in r["advice_detail"]
+assert r["advice"] is None, r["advice"]
 
 # ---- (e) radio score: kept link not weak, a weak link without other routers still weak
 rows = [dict(base, hop_alts=["Plug demo"]), dict(base, name="Bulb demo", hop_alts=[]),
@@ -102,11 +67,7 @@ rows = [dict(base, hop_alts=["Plug demo"]), dict(base, name="Bulb demo", hop_alt
 q = types.SimpleNamespace(w=types.SimpleNamespace(table=types.SimpleNamespace(cache={"rows": rows})))
 assert quality.Quality._links(q) == (3, 2), quality.Quality._links(q)
 
-# ---- texts in French, page
-src = open(MG + "/i18n.py", encoding="utf-8").read()
-for fr in ("gardé par Thread : rien à faire tant qu'il fonctionne", "entend mal {b}", "le sens faible n'est pas donné",
-           "celui par {alt} autant : Thread le garde"):
-    assert fr in src, fr
+# ---- page
 page = open(MG + "/web/index.html", encoding="utf-8").read()
-assert page.count("thr_lqi:") == 2 and "adviceMore(r)" in page and 'L(low ? "w_info" : "w_warn")' in page
+assert "thr_lqi" not in page and "(annonce)" not in page and 'L(low ? "w_info" : "w_warn")' in page
 print("OK")

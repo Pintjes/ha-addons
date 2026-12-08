@@ -59,15 +59,10 @@ def advice_of(row):
 base = {"id": "0xF004", "name": "Lamp demo", "area": "Hall", "network": "thread", "available": True, "battery": False,
         "role": "router", "parent": None, "best_link": "Hub demo #0001", "best_rssi": -77, "best_lqi": 1,
         "outages_24h": 0, "ping_ok": True}
-add = t("Add a router between {a} and {b}", a="Lamp demo", b="Hub demo #0001")
-keep = t("Weak link with {peer}, kept by Thread: nothing to do while it works", peer="Hub demo #0001")
-# (a) other routers heard well: no router is missing, low while the node is fine
-adv, lvl, det = advice_of(dict(base, _alt=["Plug demo"]))
-assert adv == keep and lvl == "low" and "Plug demo" in det, (adv, lvl, det)
-# (b) the same with outages: high, and where to look (2.40.30; directions not given: both ends)
-adv, lvl, _ = advice_of(dict(base, _alt=["Plug demo"], outages_24h=2))
-assert adv == t("Weak link with {peer}, kept by Thread: check near {x}", peer="Hub demo #0001",
-                x=t("{a} and {b}", a="Lamp demo", b="Hub demo #0001")) and lvl == "high", (adv, lvl)
+add = t("Add a router near {area}", area="Hall")
+# (a) other routers heard well: no router is missing, nothing is said (2.41.3: no advice, display only)
+assert advice_of(dict(base, _alt=["Plug demo"]))[0] is None
+assert advice_of(dict(base, _alt=["Plug demo"], outages_24h=2))[0] is None
 # (c) no other router heard well: add a router, low while fine, high with trouble
 assert advice_of(dict(base, _alt=[]))[:2] == (add, "low")
 assert advice_of(dict(base, _alt=[], ping_ok=False))[:2] == (add, "high")
@@ -76,8 +71,14 @@ assert advice_of(dict(base, _alt=None))[0] == add
 assert advice_of(dict(base))[0] == add
 # a link that is not weak: no advice at all
 assert advice_of(dict(base, best_lqi=3, best_rssi=-60, _alt=[]))[0] is None
-# a low advice does not hide a high one (restarts) in the short text
+# the signal alone goes to the hover text
+row = dict(base, _alt=[])
+advice.advise([row], [{"name": "Hub demo #0001", "online": True}],
+              {"now": 5000.0, "tried": {}, "forced": {}, "weak_since": {}, "unstable": {}, "history": lambda rid: [],
+               "gave_up": set(), "ghosts": [], "omr_changes": 0})
+assert row["advice_tip"] and "LQI 1" in row["advice_tip"], row["advice_tip"]
+# restarts of its own: the high advice is the one said
 row = dict(base, _alt=["Plug demo"], reboots_24h=5, boot_reason="Software watchdog reset", uptime_s=600)
 adv, lvl, det = advice_of(row)
-assert lvl == "high" and not adv.startswith(keep) and keep in det, (adv, lvl, det)
+assert lvl == "high" and adv, (adv, lvl, det)
 print("OK")
