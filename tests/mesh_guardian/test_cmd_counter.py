@@ -56,8 +56,6 @@ assert body.index("ws.send(") < body.index("self._count_command(command)") < bod
 # /api/table and the page
 assert '"matter_commands": self.h.command_counts()' in open(os.path.join(MG, "nodetable.py"), encoding="utf-8").read()
 page = open(os.path.join(MG, "web", "index.html"), encoding="utf-8").read()
-assert "D.matter_commands" in page and "function cmdTip(" in page
-for k in ("f_cmd:", "f_cmd_tip:", "f_cmd_day:", "f_cmd_since:"):
-    assert page.count(k) == 2, k                        # English and French
-assert 'f_cmd:"Commandes Matter · 1 h"' in page and 'f_cmd:"Matter commands · 1h"' in page
+# the card at the top no longer shows the counter (2.41.2): the figures stay in the data of /api/table
+assert "cmdTip" not in page and "f_cmd" not in page
 print("OK")

@@ -4,6 +4,18 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.2] - 2026-12-08
+
+### Changed
+
+- **The card at the top of the page is simpler.** The verdict is its title alone, with no sub-text: *All good*, *3 nodes unavailable*, *Thread storm*, *1 border router offline · 2 partitions*. Under it, four tiles of one format (label, big value, one line): *Nodes* (available / total; Thread, Wi-Fi, and Ethernet when there is one), *Border routers* (online / total; leader), *Partitions* (number; fixed prefix active or inactive), *Automatic recovery* (enabled or disabled; nodes recovered in 24 h, with the split between after an action and on their own on hover). A tile in default takes the color of the state: red when nodes are unavailable, orange for a storm, a border router offline or several partitions.
+- **The fixed prefix line moves from the card of the border router to the *Partitions* tile.**
+- **The panel of a border router shows *Prefix changes in 24 h*.**
+
+### Removed
+
+- The tiles *Matter commands · 1 h*, *Back · 24 h* and *Prefix changes · 24 h* from the card at the top (the figures stay in the data).
+
 ## [2.41.1] - 2026-12-08
 
 ### Changed
