@@ -99,6 +99,17 @@ class App(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 time.sleep(0.3)
             self.wfile.write(b"0\r\n\r\n")
+        elif path == "/long":
+            # A script on one line of 8 MB, sent in pieces
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            piece = b'a=fetch("/api/x");' + b"b" * 82
+            for _ in range(8 * 1024 * 1024 // len(piece) // 40):
+                data = piece * 40
+                self.wfile.write(f"{len(data):x}\r\n".encode() + data + b"\r\n")
+            self.wfile.write(b"1\r\n\n\r\n0\r\n\r\n")
         elif path == "/bin":
             self.answer(200, b'\x00\xff href="/x" \xe9', [("Content-Type", "application/octet-stream")])
         elif path == "/accel":

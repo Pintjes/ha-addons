@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -204,10 +205,15 @@ class Build(unittest.TestCase):
         config = (HERE.parent / "config.yaml").read_text(encoding="utf-8")
         schema = config[config.index("  apps:\n    - name: str\n"):config.index("  rewrite_prefixes:\n    - str")]
         settings = re.findall(r"^      ([a-z_]+): ", schema, re.M) + ["name"]
-        words = (HERE.parent / "translations" / "en.yaml").read_text(encoding="utf-8")
-        fields = words[words.index("    fields:\n"):words.index("  rewrite_prefixes:\n")]
-        self.assertEqual(sorted(re.findall(r"^      ([a-z_]+):\n        name: .+\n        description: .+$", fields, re.M)),
-                         sorted(settings))
+        # In every language of the form, not only in English
+        languages = sorted((HERE.parent / "translations").glob("*.yaml"))
+        self.assertEqual([file.name for file in languages], ["en.yaml", "fr.yaml"])
+        for file in languages:
+            words = file.read_text(encoding="utf-8")
+            self.assertIn("    fields:\n", words, file.name)
+            fields = words[words.index("    fields:\n"):words.index("  rewrite_prefixes:\n")]
+            self.assertEqual(sorted(re.findall(r"^      ([a-z_]+):\n        name: .+\n        description: .+$",
+                                               fields, re.M)), sorted(settings), file.name)
 
     def test_a_suggestion_comes_with_the_line_to_copy(self):
         for setting, line in (("hide_proxy", "hide_proxy: true"), ("verify_tls", 'verify_tls: "off"'),
@@ -407,9 +413,9 @@ class Answers(unittest.TestCase):
     """What njs/side_door.js does to the answer of an app (run with node)."""
 
     def answer(self, headers=None, chunks=("<html><head></head></html>",), entry=None, status=200, asked=None,
-               uri=None, **variables):
+               uri=None, several=False, **variables):
         source = (HERE.parent / "njs" / "side_door.js").read_text(encoding="utf-8")
-        apps = build({"apps": [dict(A, **(entry or {}))]})[1]
+        apps = build({"apps": [dict(A, **(entry or {}))] + ([B] if several else [])})[1]
         known = {"sd_app": "1", "sd_prefix": INGRESS, "sd_public": "https://ha.test", "sd_plain": "0"}
         return node("njs_harness.mjs", json.dumps({
             "source": run.script(source, apps, "sdtest", "/* WORKER SCRIPT */"), "status": status,
@@ -474,23 +480,62 @@ class Answers(unittest.TestCase):
 
     def test_an_app_cannot_set_the_cookie_of_home_assistant(self):
         out = self.answer({"Set-Cookie": ["ingress_session=x; Path=/", "app=1; Path=/"]})
-        self.assertEqual(out["headers"]["Set-Cookie"], ["app=1; Path=/"])
+        self.assertEqual(out["headers"]["Set-Cookie"], [f"app=1; Path={INGRESS}/"])
         out = self.answer({"Set-Cookie": ["ingress_session=x; Path=/"]})
         self.assertNotIn("Set-Cookie", out["headers"])
         out = self.answer({"Set-Cookie": ["=ingress_session=x; Path=/", " = ingress_session=y"]})
         self.assertNotIn("Set-Cookie", out["headers"])
 
     def test_cookies_with_a_name_the_browser_would_refuse_are_renamed(self):
-        sent = ["__Secure-csrf=1; Path=/; Secure; SameSite=None", "__Host-id=2; Path=/; Secure",
+        # As nginx gives them: "Path=/" already moved under the path of the app
+        p = f"Path={INGRESS}/"
+        sent = [f"__Secure-csrf=1; {p}; Secure; SameSite=None", f"__Host-id=2; {p}; Secure",
                 "__secure-low=3; Secure", " __Host-sp=4; Secure", "plain=5; Secure", "x__Secure-y=6"]
         # Plain HTTP: no "Secure", so both kinds are renamed
         self.assertEqual(self.answer({"Set-Cookie": sent}, sd_plain="1")["headers"]["Set-Cookie"], [
-            "side_door.__Secure-csrf=1; Path=/; SameSite=Lax", "side_door.__Host-id=2; Path=/",
+            f"side_door.__Secure-csrf=1; {p}; SameSite=Lax", f"side_door.__Host-id=2; {p}",
             "side_door.__secure-low=3", "side_door.__Host-sp=4", "plain=5", "x__Secure-y=6"])
         # HTTPS: "__Secure-" is kept, "__Host-" never has the path it needs
         self.assertEqual(self.answer({"Set-Cookie": sent})["headers"]["Set-Cookie"], [
-            "__Secure-csrf=1; Path=/; Secure; SameSite=None", "side_door.__Host-id=2; Path=/; Secure",
+            f"__Secure-csrf=1; {p}; Secure; SameSite=None", f"side_door.__Host-id=2; {p}; Secure",
             "__secure-low=3; Secure", "side_door.__Host-sp=4; Secure", "plain=5; Secure", "x__Secure-y=6"])
+
+    def test_a_long_line_in_many_pieces_is_rewritten_without_being_copied_again_and_again(self):
+        """A script on one line (16 MB in pieces of 4 KB): each piece was
+        copied with all those before it, seconds of the only worker of nginx."""
+        piece = 'a=fetch("/api/x");' + "b" * 82
+        text = piece * (16 * 1024 * 1024 // len(piece))
+        chunks = [text[n:n + 4096] for n in range(0, len(text), 4096)] + ["\n", ""]
+        started = time.monotonic()
+        out = self.answer({"Content-Type": "application/javascript"}, chunks)
+        took = time.monotonic() - started
+        self.assertEqual(out["body"], text.replace('fetch("/api/x")', f'fetch("{INGRESS}/api/x")') + "\n")
+        self.assertLess(took, 8, f"{took:.1f} s")
+        # Lines that end inside the pieces: each is sent as soon as it is whole
+        out = self.answer({"Content-Type": "application/javascript"},
+                          ['x=fetch("/a");\ny=fe', 'tch("/b");', '\nz=1', ''])
+        self.assertEqual(out["body"], f'x=fetch("{INGRESS}/a");\ny=fetch("{INGRESS}/b");\nz=1')
+
+    def test_a_cookie_never_reaches_beyond_the_path_of_its_app(self):
+        """A "Path=" nginx did not move (rewrite off, or an app under a folder
+        that names "/") would send the cookie to every other app."""
+        def paths(sent, entry=None, **variables):
+            return self.answer({"Set-Cookie": sent}, entry=entry, **variables)["headers"]["Set-Cookie"]
+        own = f"{INGRESS}/"
+        # Single app at "/", rewrite off: what the app writes is moved
+        self.assertEqual(paths(["a=1; Path=/", "b=2; path=/x/y; HttpOnly", "c=3", "d=4; Path=relative",
+                                f"e=5; Path={own}sub", f"f=6; Path={INGRESS}", "g=7; Path=/api/hassio_ingress/"],
+                               entry={"rewrite": False}),
+                         [f"a=1; Path={own}", f"b=2; path={own}x/y; HttpOnly", "c=3", "d=4; Path=relative",
+                          f"e=5; Path={own}sub", f"f=6; Path={INGRESS}", f"g=7; Path={own}api/hassio_ingress/"])
+        # An app under a folder: its own paths follow it, "/" stays in it
+        folder = {"url": "http://192.168.1.10:8000/app/"}
+        self.assertEqual(paths(["a=1; Path=/", "b=2; Path=/app/x", f"c=3; Path={own}x", "d=4; Path=/other/"],
+                               entry=folder),
+                         [f"a=1; Path={own}", f"b=2; Path={own}x", f"c=3; Path={own}x", f"d=4; Path={own}"])
+        # A tab of a row of tabs: under the path of that tab
+        tabs = self.answer({"Set-Cookie": ["a=1; Path=/"]}, several=True)
+        self.assertEqual(tabs["headers"]["Set-Cookie"], [f"a=1; Path={INGRESS}/app/immo/"])
 
     def test_an_app_gets_its_renamed_cookies_under_their_own_names(self):
         sent = "side_door.__Secure-csrf=1; side_door.__Host-id=2; a=3; ingress_session=x; side_door.other=4"

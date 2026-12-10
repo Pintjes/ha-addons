@@ -284,7 +284,10 @@ function appCookies(r) {
 //   "SameSite=None" without "Secure". Over HTTPS these marks are left alone.
 // - A name in "__Secure-" (plain HTTP) or "__Host-" (always) is renamed (see
 //   PREFIXED): the browser would refuse the cookie.
-function cookies(r, plain) {
+// - "Path=" outside the path of the app (a path nginx did not move: "rewrite"
+//   off, or an app under a folder that names "/"): moved under it, as in
+//   web/shim.js. Otherwise the browser would send the cookie to every other app.
+function cookies(r, plain, a) {
     var list = r.headersOut['Set-Cookie'];
     if (!list) {
         return;
@@ -297,8 +300,14 @@ function cookies(r, plain) {
         delete r.headersOut['Set-Cookie'];
         return;
     }
+    var ingress = a ? (r.variables.sd_prefix || '') + a.path : '';
     r.headersOut['Set-Cookie'] = list.map(function (cookie) {
         cookie = cookie.replace(/;\s*domain=[^;]*/ig, '');
+        if (ingress) {
+            cookie = cookie.replace(/(;\s*path=)([^;]*)/ig, function (all, start, path) {
+                return start + cookiePath(path.trim(), ingress, a.base);
+            });
+        }
         if (plain) {
             cookie = cookie
                 .replace(/;\s*(secure|partitioned)(?=\s*(;|$))/ig, '')
@@ -309,6 +318,21 @@ function cookies(r, plain) {
         }
         return cookie;
     });
+}
+
+// The path of a cookie of the app, never outside the path of the app: kept
+// when it is under it; a path of the app on its own server is moved under it;
+// any other path starting with "/" becomes the path of the app. A value that
+// does not start with "/" is left: the browser ignores it and uses the folder
+// of the page, which is under the path of the app.
+function cookiePath(path, ingress, base) {
+    if (path.charAt(0) !== '/' || path === ingress.slice(0, -1) || path.indexOf(ingress) === 0) {
+        return path;
+    }
+    if (path.indexOf(base) === 0) {
+        return ingress + path.slice(base.length);
+    }
+    return ingress;
 }
 
 function withoutFrameAncestors(policy) {
@@ -488,8 +512,8 @@ function headers(r) {
     try {
         // First: nothing that fails afterwards may leave the cookies as the
         // app wrote them
-        cookies(r, r.variables.sd_plain === '1');
         var a = app(r);
+        cookies(r, r.variables.sd_plain === '1', a);
         var type = rewritable(r, a);
         var completed = framePolicy(r, type === 'html' && a.inject);
         workerScope(r, a);
@@ -556,13 +580,15 @@ function body(r, data, flags) {
         prefixed = true;
         return;
     }
-    chunks.push(data);
+    // Kept as pieces (a copy of each, once) until a line ends: a long line
+    // (a script on one line) is not copied again at each piece
+    chunks.push(Buffer.from(data));
     size += data.length;
-    var whole = Buffer.concat(chunks);
     if (size > LARGEST) {
         // A line too long to be text: relayed as it is from here on
-        r.sendBuffer(whole, flags);
+        r.sendBuffer(Buffer.concat(chunks), flags);
         chunks = [];
+        size = 0;
         kind = 'as it is';
         return;
     }
@@ -570,11 +596,12 @@ function body(r, data, flags) {
     // coming (a stream of data) reaches the browser without waiting for its
     // end. What the add-on changes never spans two lines, and a line break
     // never falls inside a UTF-8 character.
-    var cut = flags.last ? whole.length : whole.lastIndexOf(10) + 1;
-    if (cut === 0 && !flags.last) {
-        chunks = [whole];
+    var newline = data.lastIndexOf(10);
+    if (newline === -1 && !flags.last) {
         return;
     }
+    var whole = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
+    var cut = flags.last ? whole.length : whole.length - data.length + newline + 1;
     // The end of the answer is always passed on, even when it comes empty
     var ready = whole.slice(0, cut);
     var rest = whole.slice(cut);

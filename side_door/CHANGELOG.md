@@ -4,6 +4,21 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.10.3] - 2026-12-10
+
+### Fixed
+
+- A cookie an app set with a path outside its own (`Path=/` with `rewrite`
+  off, or with an app under a folder) was sent by the browser to every other
+  app of Side Door. Its path is now always moved under the path of the app. A
+  cookie kept by the browser before this version stays where it is until it
+  expires or is removed.
+- A script written on one long line (a minified bundle) was copied again with
+  each piece received: several seconds of work during which no app of Side
+  Door answered. Each piece is now copied once.
+- The configuration form in French has a name and a help for every setting of
+  an app.
+
 ## [2.10.2] - 2026-12-07
 
 ### Fixed

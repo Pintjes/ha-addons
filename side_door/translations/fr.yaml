@@ -6,6 +6,40 @@ configuration:
   apps:
     name: "Plusieurs applications"
     description: "Une entrée par application : le nom de son onglet et son adresse suffisent, et quand cette liste est remplie l'adresse ci-dessus est ignorée. Les autres réglages sont expliqués dans l'onglet Documentation."
+    fields:
+      name:
+        name: "Nom"
+        description: "Le nom de l'onglet, utilisé aussi dans le lien d'un bouton de tableau de bord."
+      url:
+        name: "Adresse"
+        description: "L'adresse par laquelle Home Assistant joint l'application, par exemple http://192.168.1.10:8000."
+      start:
+        name: "Page de départ"
+        description: "Seulement quand l'application ne s'ouvre pas à son adresse, par exemple web/index.html."
+      headers:
+        name: "En-têtes"
+        description: "Envoyés à l'application avec chaque requête, écrits « Nom: valeur » et séparés par « | », par exemple pour un jeton d'accès."
+      hidden:
+        name: "Mise de côté"
+        description: "L'application n'a pas d'onglet et n'est pas relayée ; ses réglages sont gardés."
+      rewrite:
+        name: "Réécrire les chemins (activé si absent)"
+        description: "Activé tant qu'il est absent, même si l'interrupteur montre désactivé. L'activer puis le désactiver écrit désactivé (supprimer sa ligne en YAML pour revenir) : seulement pour une application qui gère l'en-tête X-Ingress-Path."
+      inject_script:
+        name: "Injecter le script (activé si absent)"
+        description: "Activé tant qu'il est absent, même si l'interrupteur montre désactivé. L'activer puis le désactiver écrit désactivé (supprimer sa ligne en YAML pour revenir) : seulement pour une application qui se comporte mal avec le script."
+      hide_proxy:
+        name: "Masquer le relais"
+        description: "Pour une application qui demande une connexion seulement à travers Side Door. Qui peut ouvrir cette application peut alors y entrer sans connexion."
+      service_worker:
+        name: "Service workers"
+        description: "auto (si absent) ou off, qui les refuse et retire celui déjà installé."
+      verify_tls:
+        name: "Vérifier le certificat"
+        description: "Pour une application en https:// : auto (si absent) le vérifie quand l'adresse est un nom ; on ou off décide."
+      users:
+        name: "Partagée avec"
+        description: "Noms d'utilisateur Home Assistant, séparés par des virgules, qui peuvent ouvrir cette application. Absent : administrateurs seulement. Lire d'abord Security dans l'onglet Documentation."
   rewrite_prefixes:
     name: "Autres textes à réécrire"
     description: "Avancé. Texte placé juste avant un chemin commençant par / que Side Door ne réécrit pas de lui-même, par exemple data-url=\"."

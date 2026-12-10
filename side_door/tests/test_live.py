@@ -231,6 +231,21 @@ class Live(unittest.TestCase):
         self.assertNotIn("partitioned", cookie.lower())
         self.assertNotIn("domain", cookie.lower())
 
+    def test_a_cookie_never_reaches_beyond_the_path_of_its_app(self):
+        # "rewrite" off: nginx does not move "Path=/", Side Door still does
+        cookie = get("/app/raw/cookie")[1].get("Set-Cookie")
+        self.assertIn(f"Path={INGRESS}/app/raw/", cookie)
+        self.assertNotIn("Path=/;", cookie)
+
+    def test_a_long_line_reaches_the_browser_rewritten_and_in_time(self):
+        started = time.monotonic()
+        status, _, body = get("/app/one/long")
+        took = time.monotonic() - started
+        self.assertEqual(status, 200)
+        self.assertEqual(body.count(f'fetch("{APP}api/x")'.encode()), 8 * 1024 * 1024 // 100 // 40 * 40)
+        self.assertNotIn(b'fetch("/api/x")', body)
+        self.assertLess(took, 5, f"{took:.1f} s")
+
     def test_cookie_over_https_is_left_alone(self):
         cookie = get("/app/one/cookie", {"X-Forwarded-Proto": "https"})[1].get("Set-Cookie")
         self.assertIn("Secure", cookie)
