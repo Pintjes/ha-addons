@@ -19,7 +19,7 @@ LIST = """Exportable USB devices
 ======================
  - 192.168.1.10
         2-3: Espressif : unknown product (303a:831a)
-           : USB\\VID_303A&PID_831A\\10:20:BA:05:B6:F4
+           : USB\\VID_303A&PID_831A\\00:00:00:00:00:01
            : Miscellaneous Device / ? / Interface Association (ef/02/01)
         1-4: Logitech, Inc. : Unifying Receiver (046d:c52b)
 """
@@ -825,6 +825,92 @@ finally:
     gate.set()
 assert [e for e, _ in lk.events] == ["radio_stuck", "detach_failed", "hold"], lk.events
 assert "did not end within 0.2 s" in lk.events[1][1] and lk.all_attached()   # laisse tel quel, pas « repris tel quel »
+
+# attente entre deux passes : une passe longue (attache, redemarrage d'une app) n'est pas une pause de la machine
+class _Stop:
+    def __init__(self, ck):
+        self.ck, self.extra = ck, []
+
+    def is_set(self):
+        return False
+
+    def wait(self, s):                   # le temps passe ; `extra` : un pas qui dure plus que demande
+        self.ck.tick(s + (self.extra.pop(0) if self.extra else 0))
+        return False
+
+
+class _Resumed:
+    def __init__(self):
+        self.gaps = []
+
+    def resumed(self, gap):
+        self.gaps.append(gap)
+
+
+ck2 = Clocks()
+cw2, rs = ul.ClockWatch(wall=ck2.wall, mono=ck2.mono), _Resumed()
+st2 = _Stop(ck2)
+for pass_s in (5, 19, 25, 60, 130):     # passes longues, sans pause : rien (avant 0.4.9, des 21 s : « pause »)
+    ck2.tick(pass_s)
+    ul.wait_next(st2, cw2, rs, 10)
+assert rs.gaps == [], rs.gaps
+ck2.tick(3)
+ck2.w += 52                              # vraie pause pendant la passe : monotone arretee, murale remise a l'heure
+ul.wait_next(st2, cw2, rs, 10)
+assert rs.gaps == [52.0], rs.gaps
+st2.extra = [0, 60]                      # pause pendant l'attente, comptee par la monotone : un pas de 2 s dure 62 s
+ul.wait_next(st2, cw2, rs, 10)
+assert rs.gaps == [52.0, 60.0], rs.gaps
+
+# commande bloquee dans le noyau (detache qui attend des transferts) : run() rend la main, sans jamais attendre
+# sans limite le processus tue (subprocess.run attendait sa fin pour toujours)
+import subprocess  # noqa: E402
+import time  # noqa: E402
+
+
+class _StuckProc:
+    returncode = None
+
+    def __init__(self, *a, **kw):
+        self.killed = False
+        _StuckProc.last = self
+
+    def communicate(self, timeout=None):
+        assert timeout is not None, "attente sans limite d'un processus impossible a tuer"
+        raise subprocess.TimeoutExpired("usbip", timeout)
+
+    def kill(self):
+        self.killed = True
+
+    def wait(self, timeout=None):
+        assert timeout is not None, "attente sans limite d'un processus impossible a tuer"
+        raise subprocess.TimeoutExpired("usbip", timeout)
+
+
+_t0 = time.monotonic()
+try:
+    ul.run(["usbip", "detach", "-p", "0"], timeout=1, popen=_StuckProc)
+    raise AssertionError("pas d'erreur")
+except RuntimeError as err:
+    assert "no end within 1 s" in str(err), err
+assert _StuckProc.last.killed and time.monotonic() - _t0 < 1
+
+
+class _OkProc:
+    def __init__(self, args, **kw):
+        self.args = args
+
+    def communicate(self, timeout=None):
+        self.returncode = 0 if self.args[1] == "port" else 1
+        return ("Port 00: <Port in Use>\n", "") if self.returncode == 0 else ("", "usbip: error: busy\nlast line\n")
+
+
+assert ul.run(["usbip", "port"], popen=_OkProc).startswith("Port 00")
+try:
+    ul.run(["usbip", "attach"], popen=_OkProc)
+    raise AssertionError("pas d'erreur")
+except RuntimeError as err:
+    assert str(err) == "last line", err
 # textes du journal : chaque cle utilisee a sa traduction francaise
 import ast  # noqa: E402
 _src = open(os.path.join(os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "usbip_link"), "usbip_link.py"),

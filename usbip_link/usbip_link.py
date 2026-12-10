@@ -51,7 +51,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-VERSION = "0.4.8"
+VERSION = "0.4.9"
 LOG = logging.getLogger("usbip_link")
 STATE_TOPIC = "usbip_link/state"
 DISCOVERY = "homeassistant"
@@ -81,6 +81,7 @@ OTBR_UP_S = 90           # s given to a border router just restarted to answer o
 OTBR_LEARN_S = 60        # s between two looks for its REST API, until it has answered once
 RECOVER_DELAYS_S = (30, 60, 120, 300)   # wait before each new attachment after freeing a stuck radio; then given up
 DETACH_WAIT_S = 20       # s: a detach that takes longer is left running (it must never block the checks)
+KILL_WAIT_S = 2          # s given to a command killed after its timeout to end; else left behind (stuck in the kernel)
 
 TEXTS = {
     "fr": {
@@ -343,12 +344,23 @@ def percentile(values, pct):
     return ordered[max(0, -(-len(ordered) * pct // 100) - 1)]
 
 
-def run(args, timeout=20):
-    """Output of a command; raises RuntimeError with its error text when it fails."""
-    res = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
-    if res.returncode != 0:
-        raise RuntimeError((res.stderr or res.stdout or f"exit {res.returncode}").strip().splitlines()[-1])
-    return res.stdout
+def run(args, timeout=20, popen=subprocess.Popen):
+    """Output of a command; raises RuntimeError with its error text when it fails or does not end within
+    `timeout` s. Never blocks longer: a command stuck in the kernel (a detach waiting for transfers that never
+    end) cannot be killed, and subprocess.run would then wait for it for good; it is left behind instead."""
+    proc = popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.communicate(timeout=KILL_WAIT_S)
+        except subprocess.TimeoutExpired:
+            LOG.debug("%s: still running after kill, left behind", args[:3])
+        raise RuntimeError(f"{' '.join(args[:3])}: no end within {timeout} s") from None
+    if proc.returncode != 0:
+        raise RuntimeError((err or out or f"exit {proc.returncode}").strip().splitlines()[-1])
+    return out
 
 
 # ---------------------------------------------------------------- the link
@@ -1015,6 +1027,27 @@ class RadioWatch:
         return RECOVER_DELAYS_S[self.tries - 1]
 
 
+def wait_next(stop, watch, link, interval):
+    """Waits `interval` s before the next check, in steps of WATCH_STEP_S: a pause of the machine is seen within
+    seconds. The pass that just ended is judged on the drift of the two clocks only: its work (an attach, a
+    restart of an app) can last far longer than 20 s, and that is not a pause; the time a step lasted against
+    the time asked is looked at only for the steps of this wait."""
+    gap = watch.poll()
+    if gap:
+        link.resumed(gap)
+        return
+    waited = 0
+    while waited < interval and not stop.is_set():
+        step = min(WATCH_STEP_S, interval - waited)
+        if stop.wait(step):
+            break
+        waited += step
+        gap = watch.poll(step)
+        if gap:
+            link.resumed(gap)
+            break
+
+
 def main():
     global LANG
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
@@ -1042,9 +1075,6 @@ def main():
     watch = ClockWatch()
     while not stop.is_set():
         mq.retry(time.time())
-        gap = watch.poll()            # a pause during the work of the last pass
-        if gap:
-            link.resumed(gap)
         try:
             changed = link.check()
         except Exception as err:  # noqa: BLE001 - one bad pass must not end the add-on
@@ -1065,16 +1095,7 @@ def main():
             link.events = []
             mq.publish()
             last_pub, last_latency = time.time(), latency
-        waited = 0
-        while waited < interval and not stop.is_set():   # in steps: a pause of the machine is seen within seconds
-            step = min(WATCH_STEP_S, interval - waited)
-            if stop.wait(step):
-                break
-            waited += step
-            gap = watch.poll(step)
-            if gap:
-                link.resumed(gap)
-                break
+        wait_next(stop, watch, link, interval)
     # the devices stay attached: a restart of the add-on must not cut the radio of the border router
 
 

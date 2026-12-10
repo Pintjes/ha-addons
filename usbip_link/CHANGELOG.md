@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.9] - 2026-12-10
+
+### Fixed
+
+- A long pass of checks (an attachment, then the restart of the OpenThread border router, together over
+  20 s) was taken for a pause of the machine: at the next check the device was detached, attached again and
+  the border router restarted, which could start the same thing over. A pass is now judged on the drift of
+  the two clocks only; the time a wait lasts against the time asked is looked at for the steps of the wait
+  only. A real pause is still seen.
+- A command stuck in the kernel (a detach waiting for transfers that never end) could stop the checks for
+  good: after its timeout it was killed, then waited for without limit, and such a process never ends.
+  Every `usbip` command (and `mount`, `modprobe`) now gives up after its timeout and is left behind.
+- The image no longer asks for an exact revision of the Alpine `usbip` package: Alpine keeps only the last
+  one, so an install or an update would have failed at its next update. The package is taken at its
+  version in the Alpine branch of the base image.
+
 ## [0.4.8] - 2026-12-06
 
 ### Docs
