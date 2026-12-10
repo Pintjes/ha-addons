@@ -4,6 +4,13 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.2] - 2026-12-10
+
+### Changed
+
+- Memory window: the "i" buttons are gone. Each tab shows its name, the
+  active one in colour, with one short grey line under the tabs.
+
 ## [1.8.1] - 2026-12-10
 
 ### Security

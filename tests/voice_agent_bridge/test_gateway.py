@@ -709,13 +709,10 @@ class PreferenceTests(unittest.TestCase):
         self.assertNotIn('id="notesbtn"', html)  # the old Instructions button is gone
         tabs = [html.index(f'id="{t}"') for t in ("memtabnotes", "memtabprefs", "memtabfacts")]
         self.assertEqual(tabs, sorted(tabs))  # general instructions, behaviour, memories
-        for info in ("infonotes", "infoprefs", "infofacts"):
-            self.assertIn(f'<button class="info" id="{info}"', html)  # a button: click and touch
+        self.assertNotIn('class="info"', html)  # no "i" buttons: one grey line under the tabs
+        self.assertIn('<div class="tabline" id="meminfo">', html)
         for text in ("General instructions", "Behaviour", "Memories", "Consignes générales", "Comportement",
-                     "Souvenirs", "Written by the owner. Always followed",
-                     "Écrites par le propriétaire. Toujours suivies",
-                     "Never about safety.", "Jamais sur la sécurité.",
-                     "Information, not rules.", "Des informations, pas des règles."):
+                     "Souvenirs", "Instructions applied to every request.", "Instructions appliquées à chaque demande."):
             self.assertIn(text, html)
         self.assertNotIn('"Faits"', html)
         self.assertNotIn('"Préférences"', html)
