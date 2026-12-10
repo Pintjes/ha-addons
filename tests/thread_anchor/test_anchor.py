@@ -157,6 +157,10 @@ assert a0.public()["favored"] == "fd00:eeee:ffff:1::/64" and a0.public()["wanted
 for opts in ({"omr_prefix": "fd00:aaaa:bbbb:1::/48"}, {"omr_prefix": "abc"}, {"omr_prefix": P, "omr_preference": "max"}):
     a = ta.Anchor(opts, docker=FakeDocker())
     assert not a.enabled and a.config_error, opts
+    # the reason is in the published state (entity attributes, Mesh Guardian), not only in the log
+    assert a.public()["config_error"] == a.config_error and a.public()["wanted"] is None, opts
+assert ta.Anchor({"omr_prefix": P}, docker=FakeDocker()).public()["config_error"] is None
+assert ta.Anchor({}, docker=FakeDocker()).public()["config_error"] is None
 
 # prefixe non local (hors fc00::/7) : refuse, rien n'est impose
 for glob in ("2001:db8:1:2::/64", "2a02:a03f:1:2::/64", "fe80::/64"):
@@ -449,7 +453,8 @@ assert state["thread_role"] == "child" and state["thread_routers"] == 3
 assert state["thread_link"]["parent"]["rloc16"] == "0x3400"        # 0.1.9 : le lien est dans l'etat
 # les champs lus par Mesh Guardian sont toujours la
 for key in ("wanted", "preference", "mode", "current", "current_preference", "enforced", "favored",
-            "favored_preference", "local", "applied", "applied_at", "otbr_started_at", "error", "version", "updated"):
+            "favored_preference", "local", "applied", "applied_at", "otbr_started_at", "error", "version", "updated",
+            "config_error"):
     assert key in state, key
 # arret propre : « offline » retenu, attendu, puis deconnexion ; l'etat retenu n'est pas reecrit
 c.sent = []
@@ -2172,4 +2177,143 @@ ak2.check()
 dk.now += 30
 ak2.check()
 assert ak2.public()["error_kind"] == "too_old"
+
+# ---- 0.1.18: another tool that sets another custom prefix: alert only, the prefix is always set again
+OTHER = "custom (fd00:9999:8888:1:0:0:0:0/64, prf:high)"
+dc = FakeDocker()
+ac = ta.Anchor({"omr_prefix": P}, docker=dc, clock=dc.clock)
+assert not ac.restarted()               # first look at the container, as the loop does
+ac.check()
+assert ac.enforced() and ac.applied == 1 and ac.public()["conflict"] is None
+sets = lambda: [c for c in dc.calls if c.startswith("br omrconfig custom")]   # noqa: E731
+for n in (1, 2):                       # overwritten twice within 10 min: set again, no alert yet
+    dc.config, dc.now = OTHER, dc.now + 30
+    ac.check()
+    assert ac.enforced() and ac.applied == 1 + n and len(sets()) == 1 + n and ac.conflict is None
+ac.events = []
+dc.config, dc.now = OTHER, dc.now + 30  # third time: the alert is raised, and the prefix is set again
+ac.check()
+st = ac.public()
+assert ac.applied == 4 and len(sets()) == 4 and st["enforced"] and dc.config != OTHER
+assert st["error_kind"] == "conflict" and "fd00:9999:8888:1::/64" in st["error"], st["error"]
+assert st["conflict"]["prefix"] == "fd00:9999:8888:1::/64" and st["conflict"]["preference"] == "high"
+assert st["conflict"]["since"] and st["anchored_since"]
+assert [k for k, _ in ac.events].count("conflict") == 1 and "anchor_set" in [k for k, _ in ac.events]
+since = st["conflict"]["since"]
+ac.events = []
+for _ in range(20):                    # the other tool keeps overwriting: set again every time, one warning only
+    dc.config, dc.now = OTHER, dc.now + 30
+    ac.check()
+    assert ac.enforced() and ac.public()["error_kind"] == "conflict"
+assert len(sets()) == 24 and ac.applied == 24
+assert [k for k, _ in ac.events].count("anchor_set") == 20 and "conflict" not in [k for k, _ in ac.events]
+assert ac.conflict["since"] == since
+# the other tool stops: the alert stays 10 min after its last overwrite, then ends (said once)
+last = dc.now
+ac.events = []
+while dc.now + 30 - last < ta.CONFLICT_WINDOW_S:
+    dc.now += 30
+    ac.check()
+    assert ac.enforced() and ac.public()["error_kind"] == "conflict"
+dc.now = last + ta.CONFLICT_WINDOW_S
+ac.check()
+st = ac.public()
+assert st["enforced"] and st["conflict"] is None and st["error"] is None and st["error_kind"] is None
+assert [k for k, _ in ac.events].count("conflict_end") == 1 and len(sets()) == 24
+# back on auto after a restart of the border router is not an overwrite
+dc.restart("2026-11-17T12:00:00Z")
+dc.now += 30
+assert ac.restarted()
+ac.check("restart")
+assert ac.enforced() and ac.conflict is None and ac.overwrites == [] and len(sets()) == 25
+# overwrites far apart (more than 10 min): never an alert, the prefix is set again each time
+dw = FakeDocker()
+aw = ta.Anchor({"omr_prefix": P}, docker=dw, clock=dw.clock)
+aw.check()
+for _ in range(6):
+    dw.config, dw.now = OTHER, dw.now + 301
+    aw.check()
+    assert aw.enforced() and aw.conflict is None
+# the same prefix with another preference is an overwrite too
+dp = FakeDocker()
+ap = ta.Anchor({"omr_prefix": P}, docker=dp, clock=dp.clock)
+ap.check()
+for _ in range(3):
+    dp.config, dp.now = "custom (fd00:aaaa:bbbb:1:0:0:0:0/64, prf:low)", dp.now + 30
+    ap.check()
+assert ap.conflict == {"prefix": P, "preference": "low", "since": ap.conflict["since"]} and ap.enforced()
+# watch only (no omr_prefix): a custom prefix set by someone else is never a conflict
+dn = FakeDocker()
+dn.config = OTHER
+an_w = ta.Anchor({}, docker=dn, clock=dn.clock)
+for _ in range(5):
+    dn.now += 30
+    an_w.check()
+assert an_w.conflict is None and an_w.public()["error"] is None and dn.config == OTHER
+
+# ---- 0.1.18: a stop (SIGTERM) ends the app quickly, whatever the border router does
+# the gate: a command waiting for it gives up as soon as the app stops (not after 60 s)
+gs = ta.Gate()
+assert gs.acquire(1)
+got = []
+th = threading.Thread(target=lambda: got.append(gs.acquire(60)))
+th.start()
+time.sleep(0.1)
+t0 = time.monotonic()
+gs.stop.set()
+th.join(3)
+assert not th.is_alive() and got == [False] and time.monotonic() - t0 < 1.0 and gs.queue == []
+gs.release()
+
+# otctl: no new command once stopping, and the pause between two tries ends at once
+ds = FakeDocker()
+an_stop = ta.Anchor({"omr_prefix": P}, docker=ds, clock=ds.clock)
+ds.script["br omrconfig"] = ["", "", ""]          # ignored three times: tries 3 s apart
+threading.Timer(0.2, an_stop.stopping.set).start()
+t0 = time.monotonic()
+try:
+    an_stop.otctl("br", "omrconfig")
+    raise AssertionError("no Stopping")
+except ta.Stopping:
+    pass
+assert time.monotonic() - t0 < 1.5 and len(ds.attempts) == 1, ds.attempts
+before = list(ds.cmds)
+assert not an_stop.check() and ds.cmds == before            # stopping: nothing sent, no error said
+assert an_stop.public()["error"] is None and an_stop.events == []
+
+
+class HangingDocker(FakeDocker):
+    """A `docker exec` that does not come back (border router stuck) until released."""
+
+    def __init__(self):
+        super().__init__()
+        self.release, self.entered = threading.Event(), threading.Event()
+
+    def exec(self, container, cmd):
+        self.entered.set()
+        self.release.wait(30)
+        return super().exec(container, cmd)
+
+
+# serve: the loop is stuck in a command; the stop still publishes `offline` and returns within join_s
+dh = HangingDocker()
+ah = ta.Anchor({"omr_prefix": P}, docker=dh, clock=dh.clock)
+bh = Broker()
+bh.up = True
+mqh = ta.Mqtt(ah, service=bh.service, factory=bh.factory, clock=bh.clock)
+done = threading.Event()
+th = threading.Thread(target=lambda: (ta.serve(ah, mqh, ah.stopping, tick=0.05, join_s=0.5), done.set()))
+th.start()
+assert dh.entered.wait(5)                     # the loop is inside a `docker exec` that hangs
+t0 = time.monotonic()
+ah.stopping.set()                             # what the SIGTERM handler does
+assert done.wait(3), "serve did not return"
+took = time.monotonic() - t0
+assert took < 2.0, took                       # stop.wait(1) + join_s, not the 30 s of the exec
+ch = bh.clients[-1]
+assert ch.sent[-1] == ("thread_anchor/state/available", "offline", True) and ch.log[-1] == ("loop_stop",)
+assert mqh.client is None
+dh.release.set()                              # the stuck command comes back: nothing more is sent
+time.sleep(0.2)
+assert ch.sent[-1] == ("thread_anchor/state/available", "offline", True)
 print("OK")

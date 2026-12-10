@@ -34,7 +34,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "0.1.17"
+VERSION = "0.1.18"
 LOG = logging.getLogger("thread_anchor")
 STATE_TOPIC = "thread_anchor/state"
 DISCOVERY = "homeassistant"
@@ -52,6 +52,9 @@ CHILDREN_KEEP_S = 7 * 86400                # a node not learned again for this l
 TICK_S = 5               # s between two looks at the border router container (restart detection)
 HEARTBEAT_S = 300        # the state is published again this often, even unchanged
 MQTT_RETRY_S = 60        # s before the MQTT broker is looked for again when it was not found
+CONFLICT_MAX = 3         # overwrites of the prefix by another tool, within CONFLICT_WINDOW_S: conflict alert
+CONFLICT_WINDOW_S = 600  # the alert ends after this long without an overwrite
+STOP_JOIN_S = 2         # on a stop, the loop gets this long to end before `offline` is published
 DIAG_REQUEST_TOPIC = "thread_anchor/diag/request"
 DIAG_RESULT_TOPIC = "thread_anchor/diag/result"
 DIAG_TIMEOUT_S = 15      # at most this long for one diagnostic
@@ -113,6 +116,9 @@ TEXTS = {
         "No access to the Docker API; turn Protection mode off":
             "Pas d'accès à l'API Docker ; désactiver le mode protection",
         "Connected to MQTT": "Connecté à MQTT",
+        "Another tool sets the OMR prefix {p} ({prf}): set again":
+            "Un autre outil impose le préfixe OMR {p} ({prf}) : réimposé",
+        "No more conflict on the OMR prefix": "Plus de conflit sur le préfixe OMR",
         "Diagnostic request ignored (no usable id): {err}": "Demande de diagnostic ignorée (pas d'id utilisable) : {err}",
         "Latency request ignored (no usable id): {err}": "Demande de mesure ignorée (pas d'id utilisable) : {err}",
         "count 10 to 200, interval_s 0.5 to 3": "count de 10 à 200, interval_s de 0,5 à 3",
@@ -245,26 +251,32 @@ class OtctlNoAnswer(RuntimeError):
     """ot-ctl printed nothing, every time: the command was ignored (another one is pending)."""
 
 
+class Stopping(RuntimeError):
+    """The app is stopping: no new `ot-ctl` command is sent."""
+
+
 class Gate:
     """One `ot-ctl` command at a time, first come first served. The interpreter of OpenThread is
     unique: a command received while an asynchronous one (meshdiag, networkdiagnostic, ping) is
     pending is ignored without a word. The gate is taken for ONE command, never for a whole scan."""
 
-    def __init__(self):
+    def __init__(self, stop=None):
         self.cv, self.busy, self.queue = threading.Condition(), False, []
+        self.stop = stop or threading.Event()    # set: whoever waits gives up at once
 
     def acquire(self, timeout):
-        """True when the gate is ours; False after `timeout` s of waiting (real time)."""
+        """True when the gate is ours; False after `timeout` s of waiting (real time), or at once
+        when the app is stopping."""
         ticket, end = object(), time.monotonic() + timeout
         with self.cv:
             self.queue.append(ticket)
             while self.busy or self.queue[0] is not ticket:
                 left = end - time.monotonic()
-                if left <= 0:
+                if left <= 0 or self.stop.is_set():
                     self.queue.remove(ticket)
                     self.cv.notify_all()
                     return False
-                self.cv.wait(left)
+                self.cv.wait(min(left, 0.5))    # short waits: a stop is seen within half a second
             self.queue.pop(0)
             self.busy = True
             return True
@@ -665,7 +677,9 @@ class Anchor:
         self.container = self.containers[0]
         self.interval = max(10, int(options.get("check_interval") or 30))
         self.docker, self.clock = docker or Docker(), clock
-        self.gate, self.sleep = Gate(), time.sleep   # every ot-ctl of the add-on goes through `otctl`
+        self.stopping = threading.Event()            # set on SIGTERM: no new command, waits end at once
+        self.gate = Gate(self.stopping)              # every ot-ctl of the add-on goes through `otctl`
+        self.sleep = self.stopping.wait              # the pause between two tries ends on a stop
         self.role = self.routers = None              # Thread role of the border router, routers it sees
         self.link, self.link_at, self.link_role = None, 0.0, None   # its link with the parent and neighbors
         self.mode = self.current = self.current_prf = self.error = self.error_kind = self.applied_at = None
@@ -675,6 +689,8 @@ class Anchor:
         self.last_check = None
         self.events = []
         self.unfollowed = False      # the "network does not follow" warning was given for this episode
+        self.overwrites = []         # times the border router was found on another custom prefix (recent)
+        self.conflict = None         # {"prefix", "preference", "since"}: another tool keeps overwriting it (alert only)
         self.memory = memory         # file that keeps anchored_since over a restart of the add-on
         self.anchored_since = self._remember()
         self.history = history       # file that keeps the changes of parent over a restart of the add-on
@@ -778,9 +794,13 @@ class Anchor:
         OTCTL_RETRY_S apart, then OtctlNoAnswer. With `deadline` (clock time), `limit` is the budget
         named in the message of the timeout."""
         for attempt in range(1, OTCTL_TRIES + 1):
+            if self.stopping.is_set():
+                raise Stopping("stopping")
             if deadline is not None and deadline - self.clock() < 1:
                 raise RuntimeError(f"timeout ({limit} s)")
             if not self.gate.acquire(OTCTL_LOCK_S):
+                if self.stopping.is_set():
+                    raise Stopping("stopping")
                 raise OtctlNoAnswer(t("ot-ctl: no answer (another command pending?)"))
             try:
                 extra = []
@@ -831,9 +851,12 @@ class Anchor:
         try:
             self.mode, self.current, self.current_prf = parse_omrconfig(self._otctl("br", "omrconfig"))
             applied_now = False
+            if self.enabled:
+                self._watch_conflict()
             if self.enabled and not self.enforced():
                 self._since(None)   # read, and not in place: the anchoring is seen lost
-                was = f"{self.mode} {self.current or ''} {self.current_prf or ''}".strip()
+            if self.enabled and not self.enforced():
+                was =f"{self.mode} {self.current or ''} {self.current_prf or ''}".strip()
                 out = self._otctl("br", "omrconfig", "custom", self.prefix, self.preference)
                 if "Done" not in out:
                     raise RuntimeError((out.strip().splitlines() or ["(empty)"])[-1])
@@ -872,12 +895,16 @@ class Anchor:
                                            p=self.favored or "-", prf=self.favored_prf or "?", w=self.prefix,
                                            wprf=self.preference), logging.WARNING)
             self.error = self.error_kind = None
+            if self.conflict:
+                self.error, self.error_kind = self._conflict_text(), "conflict"
         except DockerError as err:
             kind, key = classify_docker_error(err)
             self._fail(t(key), kind=kind, raw=str(err))
         except OtctlNoAnswer as err:
             # the border router is there, another command kept it busy: what was read stays as it was
             self._fail(str(err), keep=True, kind="no_answer")
+        except Stopping:
+            pass     # the app stops: nothing is wrong with the border router, the state stays as it was
         except Exception as err:  # noqa: BLE001
             if "InvalidCommand" in str(err):
                 self._fail(t("This border router does not know `br omrconfig` (OpenThread too old): {err}", err=err),
@@ -885,6 +912,34 @@ class Anchor:
             else:
                 self._fail(t("Border router unreachable"), kind="other", raw=str(err) or type(err).__name__)
         return self._signature() != before
+
+    def _conflict_text(self):
+        return t("Another tool sets the OMR prefix {p} ({prf}): set again",
+                 p=self.conflict["prefix"] or "-", prf=self.conflict["preference"] or "?")
+
+    def _watch_conflict(self):
+        """Another tool that sets another custom prefix (another app, a script, `ot-ctl` by hand) and
+        this app answer each other, and the whole network is renumbered in turn. The border router
+        found on ANOTHER custom prefix is an overwrite (back on `auto` after a restart is not). The
+        prefix of the options is always set again (alert only): after CONFLICT_MAX overwrites within
+        CONFLICT_WINDOW_S the state says it (`conflict`, one warning per episode), until no overwrite
+        is seen for CONFLICT_WINDOW_S."""
+        foreign = self.mode == "custom" and (self.current, self.current_prf) != (self.prefix, self.preference)
+        now = self.clock()
+        self.overwrites = [w for w in self.overwrites if now - w < CONFLICT_WINDOW_S]
+        if foreign:
+            self.overwrites.append(now)
+        if self.conflict:
+            if foreign:
+                # the last prefix the other tool set; `since` stays the start of the episode
+                self.conflict["prefix"], self.conflict["preference"] = self.current, self.current_prf
+            elif not self.overwrites:
+                self.conflict = None
+                self.emit("conflict_end", t("No more conflict on the OMR prefix"))
+            return
+        if len(self.overwrites) >= CONFLICT_MAX:
+            self.conflict = {"prefix": self.current, "preference": self.current_prf, "since": self._now_iso()}
+            self.emit("conflict", self._conflict_text(), logging.WARNING)
 
     def _signature(self):
         """What counts as a change of the state: all of it, except the values of the link that move at
@@ -1024,7 +1079,9 @@ class Anchor:
                 "current": self.current, "current_preference": self.current_prf, "enforced": self.enforced(),
                 "favored": self.favored, "favored_preference": self.favored_prf, "local": self.local,
                 "applied": self.applied, "applied_at": self.applied_at, "otbr_started_at": self.started_at,
-                "error": self.error, "error_kind": self.error_kind, "anchored_since": self.anchored_since, "followed": self.followed(),
+                "error": self.error, "error_kind": self.error_kind, "config_error": self.config_error,
+                "conflict": self.conflict,
+                "anchored_since": self.anchored_since, "followed": self.followed(),
                 "thread_role": self.role, "thread_routers": self.routers, "thread_link": self.link}
 
 
@@ -1913,10 +1970,11 @@ class Mqtt:
         self.publish()
 
     def publish(self):
-        if self.client is not None:
+        c = self.client      # read once: `stop` may clear it from another thread
+        if c is not None:
             state = dict(self.anchor.public(), version=VERSION,
                          updated=datetime.now().astimezone().isoformat(timespec="seconds"))
-            self.client.publish(STATE_TOPIC, json.dumps(state), retain=True)
+            c.publish(STATE_TOPIC, json.dumps(state), retain=True)
 
     def publish_stats(self):
         """The hourly changes of the counters of the link (`thread_anchor/link_stats`, retained), when a
@@ -1955,8 +2013,14 @@ def main():
     elif not anchor.enabled:
         LOG.info(t("No omr_prefix: the border router is only watched, nothing is set"))
     mq = Mqtt(anchor)
-    stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    stop = anchor.stopping
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    serve(anchor, mq, stop)
+
+
+def run_loop(anchor, mq, stop, tick=TICK_S):
+    """The checks and the publications, until `stop` is set."""
     last_pub = 0.0
     while not stop.is_set():
         changed = False
@@ -1968,6 +2032,8 @@ def main():
                 changed = anchor.check()
         except Exception as err:  # noqa: BLE001 - one bad pass must not end the add-on
             LOG.warning("check: %s", err)
+        if stop.is_set():
+            break
         if changed or anchor.events or time.time() - last_pub > HEARTBEAT_S:
             anchor.events = []
             mq.publish()
@@ -1977,7 +2043,20 @@ def main():
             mq.publish_stats()
         except Exception as err:  # noqa: BLE001 - the state does not depend on it
             LOG.warning("children / link stats: %s", err)
-        stop.wait(TICK_S)
+        stop.wait(tick)
+
+
+def serve(anchor, mq, stop, tick=TICK_S, join_s=STOP_JOIN_S):
+    """Runs the loop in its own thread, so that a stop never waits for a command in progress (a
+    `docker exec` can take up to 30 s): once `stop` is set, the loop gets `join_s` to end, then
+    `offline` is published and the app exits (a command still running is left to the border router)."""
+    worker = threading.Thread(target=run_loop, args=(anchor, mq, stop, tick), daemon=True, name="loop")
+    worker.start()
+    while not stop.wait(1):
+        if not worker.is_alive():      # the loop ended by itself (never expected): stop all the same
+            break
+    stop.set()
+    worker.join(join_s)
     mq.stop()
 
 

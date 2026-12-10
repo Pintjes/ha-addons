@@ -4,6 +4,21 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.18] - 2026-12-10
+
+### Added
+
+- Alert when another tool sets another custom OMR prefix (another app, a script, `ot-ctl` by hand): after 3
+  overwrites within 10 minutes, the state says it (`error_kind: conflict`, new field `conflict`), with one warning
+  in the log. The prefix of the options is still set again each time. The alert ends after 10 minutes without an
+  overwrite.
+
+### Fixed
+
+- A refused `omr_prefix` or `omr_preference` is now in the state (new field `config_error`), not only in the log.
+- A stop of the app is quick (a few seconds) even while a command to the border router does not answer: no
+  new command once stopping, `offline` published at once.
+
 ## [0.1.17] - 2026-12-06
 
 ### Changed

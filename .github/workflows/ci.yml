@@ -103,6 +103,18 @@ jobs:
         run: |
           docker build -t ta-test thread_anchor
           docker run --rm --entrypoint python3 ta-test -c "import sys; sys.path.insert(0, '/'); import thread_anchor, paho.mqtt.client; print('modules OK', thread_anchor.VERSION)"
+          # A stop must be quick and clean: exit 0 within 5 s (no Docker socket, no broker here)
+          mkdir -p /tmp/ta-data
+          echo '{"language": "en", "omr_prefix": "fd00:aaaa:bbbb:1::/64", "omr_preference": "high", "otbr_addon": "core_openthread_border_router", "check_interval": 30, "debug": false}' > /tmp/ta-data/options.json
+          docker run -d --name ta-live -v /tmp/ta-data:/data ta-test
+          sleep 4
+          start=$(date +%s); docker stop ta-live >/dev/null
+          code=$(docker inspect -f '{{.State.ExitCode}}' ta-live)
+          took=$(( $(date +%s) - start ))
+          docker logs ta-live
+          echo "docker stop: exit $code in ${took}s"
+          docker rm -f ta-live >/dev/null
+          [ "$code" = 0 ] && [ "$took" -lt 5 ] || exit 1
       - name: Start test (Voice Agent Bridge)
         if: matrix.arch == 'amd64' && matrix.addon == 'voice_agent_bridge'
         run: |
