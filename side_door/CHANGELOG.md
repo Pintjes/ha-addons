@@ -4,6 +4,14 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.10.4] - 2026-12-10
+
+### Fixed
+
+- A script written on one long line still held every app of Side Door while
+  its paths were moved: the time grew with the square of the line (about 1.5 s
+  for 1 MB, over a minute for 8 MB). The paths are now moved in a time that
+  grows with the length of the line.
 ## [2.10.3] - 2026-12-10
 
 ### Fixed

@@ -161,6 +161,43 @@ function replaceAll(text, from, to) {
     return text.indexOf(from) === -1 ? text : text.split(from).join(to);
 }
 
+// Whether the end of a text is also its start ("//" or "a/a/"): such a text
+// can be found again inside a place where it was found
+function overlaps(text) {
+    for (var size = 1; size < text.length; size++) {
+        if (text.slice(0, size) === text.slice(text.length - size)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Every path of the app right after a prefix, moved under the ingress path.
+// With the base "/", "prefix//host..." is another site: left as it is.
+// Cut with split, not a regular expression with a function: in njs, the cost
+// of that grows with the square of the text (a script of 8 MB on one line
+// held nginx for more than a minute).
+function movePaths(text, prefix, base, ingress) {
+    var from = prefix + base;
+    if (text.indexOf(from) === -1) {
+        return text;
+    }
+    if (base !== '/') {
+        return text.split(from).join(prefix + ingress);
+    }
+    if (overlaps(from)) {
+        // A rare prefix of the configuration: the regular expression finds
+        // what split would miss
+        return text.replace(new RegExp(escapeRegExp(from) + '(?!\\/)', 'g'), function () { return prefix + ingress; });
+    }
+    var pieces = text.split(from);
+    var out = [pieces[0]];
+    for (var i = 1; i < pieces.length; i++) {
+        out.push(pieces[i].charAt(0) === '/' ? from : prefix + ingress, pieces[i]);
+    }
+    return out.join('');
+}
+
 // The texts of an answer, with the addresses of the app moved
 function rewrite(r, a, type, text) {
     var ingress = (r.variables.sd_prefix || '') + a.path;
@@ -169,11 +206,7 @@ function rewrite(r, a, type, text) {
         // are told apart: 'src="/' must not catch 'imgSrc="/' in a script.
         // "//host/..." is another site, not a path: left as it is.
         a.prefixes.forEach(function (prefix) {
-            if (text.indexOf(prefix + a.base) === -1) {
-                return;
-            }
-            var found = new RegExp(escapeRegExp(prefix + a.base) + (a.base === '/' ? '(?!\\/)' : ''), 'g');
-            text = text.replace(found, function () { return prefix + ingress; });
+            text = movePaths(text, prefix, a.base, ingress);
         });
         // Full addresses of the app itself, as some apps write them in their
         // answers. They stay full addresses: an app may refuse a bare path.

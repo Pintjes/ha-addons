@@ -237,14 +237,27 @@ class Live(unittest.TestCase):
         self.assertIn(f"Path={INGRESS}/app/raw/", cookie)
         self.assertNotIn("Path=/;", cookie)
 
+    def test_the_cookie_of_a_websocket_never_reaches_beyond_the_path_of_its_app(self):
+        # The answer 101 that opens a WebSocket goes through the same filter
+        for name in ("one", "raw"):
+            connection = http.client.HTTPConnection("127.0.0.1", 8792, timeout=10)
+            connection.request("GET", f"/app/{name}/ws", headers=dict(
+                FROM_HA, Upgrade="websocket", Connection="Upgrade", **{"Sec-WebSocket-Version": "13",
+                                                                     "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ=="}))
+            answer = connection.getresponse()
+            cookie = answer.getheader("Set-Cookie")
+            connection.close()
+            self.assertEqual(answer.status, 101, name)
+            self.assertEqual(cookie, f"ws=1; Path={INGRESS}/app/{name}/; HttpOnly", name)
+
     def test_a_long_line_reaches_the_browser_rewritten_and_in_time(self):
         started = time.monotonic()
         status, _, body = get("/app/one/long")
         took = time.monotonic() - started
         self.assertEqual(status, 200)
-        self.assertEqual(body.count(f'fetch("{APP}api/x")'.encode()), 1024 * 1024 // 100 // 40 * 40)
+        self.assertEqual(body.count(f'fetch("{APP}api/x")'.encode()), 8 * 1024 * 1024 // 100 // 40 * 40)
         self.assertNotIn(b'fetch("/api/x")', body)
-        self.assertLess(took, 8, f"{took:.1f} s")
+        self.assertLess(took, 5, f"{took:.1f} s")
 
     def test_cookie_over_https_is_left_alone(self):
         cookie = get("/app/one/cookie", {"X-Forwarded-Proto": "https"})[1].get("Set-Cookie")

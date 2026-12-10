@@ -11,6 +11,7 @@ import io
 import json
 import os
 import pathlib
+import random
 import re
 import shutil
 import subprocess
@@ -413,9 +414,9 @@ class Answers(unittest.TestCase):
     """What njs/side_door.js does to the answer of an app (run with node)."""
 
     def answer(self, headers=None, chunks=("<html><head></head></html>",), entry=None, status=200, asked=None,
-               uri=None, several=False, **variables):
+               uri=None, several=False, options=None, **variables):
         source = (HERE.parent / "njs" / "side_door.js").read_text(encoding="utf-8")
-        apps = build({"apps": [dict(A, **(entry or {}))] + ([B] if several else [])})[1]
+        apps = build(dict({"apps": [dict(A, **(entry or {}))] + ([B] if several else [])}, **(options or {})))[1]
         known = {"sd_app": "1", "sd_prefix": INGRESS, "sd_public": "https://ha.test", "sd_plain": "0"}
         return node("njs_harness.mjs", json.dumps({
             "source": run.script(source, apps, "sdtest", "/* WORKER SCRIPT */"), "status": status,
@@ -499,6 +500,25 @@ class Answers(unittest.TestCase):
         self.assertEqual(self.answer({"Set-Cookie": sent})["headers"]["Set-Cookie"], [
             f"__Secure-csrf=1; {p}; Secure; SameSite=None", f"side_door.__Host-id=2; {p}; Secure",
             "__secure-low=3; Secure", "side_door.__Host-sp=4; Secure", "plain=5; Secure", "x__Secure-y=6"])
+
+    def test_paths_are_moved_as_the_regular_expression_did(self):
+        """The paths after a prefix are cut with split (linear in njs): the
+        answer is the one the regular expression gave, "prefix//host" kept."""
+        tokens = ['href="', 'src="', "url(", 'url("', "/", "//", "app/", "x", '"', "'", " ", "(", "a/"]
+        for seed in range(6):
+            pick = random.Random(seed).choice
+            text = "".join(pick(tokens) for _ in range(3000))
+            for base, entry, extra in [("/", None, []), ("/app/", {"url": "http://192.168.1.10:8000/app/"}, []),
+                                       ("/", None, ["/", "a/a"])]:
+                expected = text
+                for prefix in run.PREFIXES + extra:
+                    expected = re.sub(re.escape(prefix + base) + ("(?!/)" if base == "/" else ""),
+                                      lambda _: prefix + INGRESS + "/", expected)
+                out = self.answer({"Content-Type": "application/javascript"}, [text, ""],
+                                  entry=dict(entry or {}, inject_script=False),
+                                  options={"rewrite_prefixes": extra} if extra else None)
+                self.assertNotEqual(expected, text)
+                self.assertEqual(out["body"], expected, (seed, base, extra))
 
     def test_a_long_line_in_many_pieces_is_rewritten_without_being_copied_again_and_again(self):
         """A script on one line (16 MB in pieces of 4 KB): each piece was
