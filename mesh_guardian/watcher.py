@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.5"
+VERSION = "2.41.6"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -1464,7 +1464,7 @@ class Watch:
         5540) on addresses where it answers the ping, when it no longer announces itself: the
         Matter Server can then find its address again. Short TTL, withdrawn by proxy_withdraw.
         False when it cannot be done (fabric not known, name already announced by the node)."""
-        from zeroconf import NonUniqueNameException, ServiceInfo   # noqa: PLC0415
+        from zeroconf import IPVersion, NonUniqueNameException, ServiceInfo   # noqa: PLC0415
         node = str(node).upper().zfill(16)
         raw = []
         for ip in ips:
@@ -1478,22 +1478,40 @@ class Watch:
                            server=f"{PROXY_HOST}{node.lower()}.local.", properties={"SII": "5000", "SAI": "300"},
                            host_ttl=120, other_ttl=120)
         with self.lock:
-            self.proxies[node] = info
+            old = self.proxies.get(node)
+        if old is not None:
+            # already announced in its place (kept by proxy_hold, or a recovery attempt): never a
+            # second registration, which fails and used to drop the record of the one still
+            # published (it could no longer be withdrawn). Same addresses: nothing to do; else updated
+            if set(old.addresses_by_version(IPVersion.All)) == set(raw):   # .addresses: IPv4 only
+                return True
+            try:
+                self.zc.update_service(info)
+            except Exception as err:  # noqa: BLE001
+                LOG.warning("announcement in the place of %s, update: %s", self.node_disp(node), err)
+                return False
+            with self.lock:
+                self.proxies[node] = info
+            LOG.info("announcement in the place of %s moved to %s", self.node_disp(node), ", ".join(ips))
+            return True
         try:
             self.zc.register_service(info, allow_name_change=False)
-            LOG.info("announced in the place of %s on %s", self.node_disp(node), ", ".join(ips))
-            return True
         except NonUniqueNameException:
             LOG.info("not announced in the place of %s: the name is announced already", self.node_disp(node))
+            return False
         except Exception as err:  # noqa: BLE001
             LOG.warning("announcement in the place of %s: %s", self.node_disp(node), err)
+            return False
         with self.lock:
-            self.proxies.pop(node, None)
-        return False
+            self.proxies[node] = info   # kept only once published: proxy_withdraw can always find it
+        LOG.info("announced in the place of %s on %s", self.node_disp(node), ", ".join(ips))
+        return True
 
     def proxy_withdraw(self, node):
         node = str(node).upper().zfill(16)
         with self.lock:
+            if node in self.proxy_holds:
+                return   # kept until the node announces itself (check_proxy_holds drops the hold first)
             info = self.proxies.pop(node, None)
         if info is None:
             return
