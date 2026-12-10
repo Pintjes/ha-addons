@@ -4,6 +4,11 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.7] - 2026-12-10
+
+- Shorter texts, facts only.
+- Docs: cutting the power is advised only when the node is proven stuck.
+
 ## [2.41.6] - 2026-12-10
 
 - Fix: an announcement made in a node's place is always withdrawn.

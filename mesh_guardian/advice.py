@@ -186,28 +186,26 @@ def kept_hop(r, alt, level):
         parts = [t("which direction is weak is not given by the nodes")]
     cost, via = (r.get("route") or {}).get("cost"), r.get("hop_alt_cost")
     if cost is not None and via is not None and via >= cost:
-        parts.append(t("this path costs {d}, the one through {alt} as much: Thread keeps it", d=cost, alt=_names(alt))
+        parts.append(t("cost {d}, same through {alt}", d=cost, alt=_names(alt))
                      if via == cost else
-                     t("this path costs {d}, the one through {alt} {c}: Thread keeps the lowest", d=cost, c=via, alt=_names(alt)))
+                     t("cost {d}, {c} through {alt}", d=cost, c=via, alt=_names(alt)))
     elif cost is not None and via is not None:
         # a lower cost through them: the route tables were read at different times, nothing to conclude
         parts.append(t("Thread keeps this path"))
     else:
-        parts.append(t("Thread keeps this path (the cost through the other routers is not known)"))
+        parts.append(t("Thread keeps this path"))
     parts.append(t("it hears {alt} well: no router is missing", alt=_names(alt)))
     # where to look: at the receiver of the weak direction; its signal says noise or distance
     where = poor[0][0] if len(poor) == 1 else t("{a} and {b}", a=node, b=peer)
     rssi = poor[0][1] if len(poor) == 1 else None
     if rssi is not None and rssi > NOISE_RSSI:
-        todo = t("strong signal with a low quality: look for 2.4 GHz interference near {x} (Wi-Fi access point, "
-                 "Wi-Fi channel overlapping the Thread channel)", x=where)
+        todo = t("strong signal, low quality: look for 2.4 GHz interference near {x} (Wi-Fi on the Thread channel)", x=where)
     elif rssi is not None and rssi <= WEAK_RSSI:
         todo = t("low signal: bring {a} and {b} closer or clear the way between them", a=node, b=peer)
     else:
-        todo = t("look near {x} for 2.4 GHz interference (Wi-Fi access point, Wi-Fi channel overlapping the "
-                 "Thread channel) or an obstacle", x=where)
+        todo = t("look near {x} for 2.4 GHz interference (Wi-Fi on the Thread channel) or an obstacle", x=where)
     if level == "low":
-        short = t("Weak link with {peer}, kept by Thread: nothing to do while it works", peer=peer)
+        short = t("Weak link with {peer}, kept by Thread: nothing to do", peer=peer)
         todo = t("if outages or slow answers appear: {todo}", todo=todo)
     else:
         short = t("Weak link with {peer}, kept by Thread: check near {x}", peer=peer, x=where)
@@ -507,7 +505,7 @@ class Advisor:
                 if now - self.forced.get(child, 0) < FORCED_S:
                     why = t("after a parent search requested with the button")
                 elif child in rebooted:
-                    why = t("after the node rebooted (battery removed or power cycled)")
+                    why = t("after the node rebooted")
                 elif old["parent"] not in by_name or old["parent"] in rebooted:
                     why = t("its old parent disappeared or rebooted")
                 else:

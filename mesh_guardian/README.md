@@ -45,7 +45,7 @@ is fine and, if not, which node and what to do. Every node — Thread, Wi-Fi and
 Ethernet — with its status and role, its parent (or first hop for a router)
 and signal, the border router it reaches Home Assistant through and in how many
 hops, its response time, power and battery, last contact and a one-line advice
-such as *Remove the battery 10s*. Ping a node, make it look for a new link or
+such as *Find a new link*. Ping a node, make it look for a new link or
 interview it again from its line; keep the pairing code of each device and pair
 a device again from the page. A node that suddenly goes silent can be
 flagged minutes before Home Assistant marks it unavailable (with the *Passive

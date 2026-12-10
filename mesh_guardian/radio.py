@@ -437,7 +437,7 @@ class Radio:
         if getattr(self, "_no_net_said", False):
             return
         self._no_net_said = True
-        LOG.warning(t("Thread network of the nodes not known: none of the {n} Thread nodes gives its extended PAN ID",
+        LOG.warning(t("None of the {n} Thread nodes gives its extended PAN ID",
                       n=n))
 
     def early_networks(self, wait_s=90):

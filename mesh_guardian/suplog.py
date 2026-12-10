@@ -290,7 +290,7 @@ class SupervisorLog:
             except urllib.error.HTTPError as err:
                 self.status.update({"ok": False, "error": f"HTTP {err.code}", "http": err.code})
                 if err.code in (401, 403):
-                    LOG.warning(t("Supervisor log not readable (HTTP {code}): restarts are detected by the live link only",
+                    LOG.warning(t("Supervisor log not readable (HTTP {code}): restarts seen by the live link only",
                                   code=err.code))
                     return
             except Exception as err:  # noqa: BLE001

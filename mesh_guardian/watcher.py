@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.6"
+VERSION = "2.41.7"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -1556,7 +1556,7 @@ class Watch:
             st = self.stale_prefix(node)
             if st:
                 self.emit("node_stale_prefix",
-                          t("{node}: stayed on the old prefix {prefix} after {br} changed it at {at}: its new address is not known",
+                          t("{node}: still on the old prefix {prefix} ({br}, {at})",
                             node=self.node_disp(node), prefix=st["prefix"], br=st["br"], at=st["at"]),
                           node=node, name=self.node_name(node), prefix=st["prefix"], br=st["br"])
 

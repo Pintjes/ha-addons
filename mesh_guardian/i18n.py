@@ -14,7 +14,7 @@ CODES_EN = {
     "detached": "detached", "child": "end device", "router": "router", "leader": "leader router",
     "unspecified": "unspecified", "unassigned": "unassigned", "sleepy_end_device": "sleepy end device",
     "end_device": "end device", "reed": "end device", "not_initialized": "not initialized", "inactive": "inactive",
-    "active": "active", "unknown": "unknown", "offline": "offline",
+    "active": "active", "unknown": "not read", "offline": "offline",
 }
 
 FR = {
@@ -22,7 +22,7 @@ FR = {
     "detached": "détaché", "child": "appareil final", "router": "routeur", "leader": "routeur leader",
     "unspecified": "non précisé", "unassigned": "non attribué", "sleepy_end_device": "appareil final dormant",
     "end_device": "appareil final", "reed": "appareil final", "not_initialized": "non initialisée", "inactive": "inactive",
-    "active": "active", "unknown": "inconnu", "offline": "hors ligne",
+    "active": "active", "unknown": "non lu", "offline": "hors ligne",
     # restart of the Matter Server / Home Assistant
     'The Matter Server restarted at {t}': 'Le Matter Server a redémarré à {t}',
     'Home Assistant restarted at {t}': 'Home Assistant a redémarré à {t}',
@@ -34,8 +34,8 @@ FR = {
     'The Matter Server started at {t}': 'Le Matter Server a démarré à {t}',
     'Home Assistant was updated to {v} at {t}': 'Home Assistant a été mis à jour en {v} à {t}',
     'Supervisor log: {n} lines read, {r} restarts found': 'Journal du Supervisor : {n} lignes lues, {r} redémarrages trouvés',
-    'Supervisor log not readable (HTTP {code}): restarts are detected by the live link only':
-        'Journal du Supervisor illisible (HTTP {code}) : les redémarrages sont détectés par le lien direct seulement',
+    "Supervisor log not readable (HTTP {code}): restarts seen by the live link only":
+        "Journal du Supervisor illisible (HTTP {code}) : redémarrages vus par le lien direct seulement",
     '{n} node out of {total} is reconnecting, nothing to do': '{n} node sur {total} se reconnecte, rien à faire',
     '{n} of {total} nodes are reconnecting, nothing to do': '{n} nodes sur {total} se reconnectent, rien à faire',
     '{n} node out of {total} did not come back': "{n} node sur {total} n'est pas revenue",
@@ -49,7 +49,8 @@ FR = {
     "yes ({n} spontaneous change(s) seen)": "oui ({n}×)",
     "Cannot save the radio advice state: {err}": "Sauvegarde des conseils radio impossible : {err}",
     '▲ better': '▲ meilleur',
-    "after the node rebooted (battery removed or power cycled)": "après redémarrage de la node (pile retirée ou remise sous tension)",
+    "after the node rebooted":
+        "après redémarrage de la node",
     "not seen in {h}h of observation": "non ({h} h)",
     "under observation ({h}h)": "en observation ({h} h)",
     '▼ worse': '▼ moins bon',
@@ -86,18 +87,11 @@ FR = {
     "its parent {parent} is unavailable too": "son parent {parent} est aussi indisponible",
     "Power cut in {area}?": "Coupure de courant dans {area} ?",
     "{n} other mains-powered nodes of the room dropped at the same time": "{n} autres nodes sur secteur de la pièce sont tombées au même moment",
-    "Remove the battery for 10s": "Retirer la pile 10 s",
-    "Unplug it for 10s": "Débrancher 10 s",
     "it did not come back after the recovery pings": "pas revenue après les pings de récupération",
     "Check its batteries": "Vérifier les piles",
     "Check its power": "Vérifier l'alimentation",
-    "Answers now and then: unplug it for 10s": "Répond par intermittence : débrancher 10 s",
-    "Answers now and then: remove the battery for 10s": "Répond par intermittence : retirer la pile 10 s",
-    "Answers now and then: try the recovery attempt": "Répond par intermittence : lancer la tentative de récupération",
     "Thread diagnostic under way": "Diagnostic Thread en cours",
     "Unreachable: Thread diagnostic to do": "Injoignable : diagnostic Thread à faire",
-    "it did not come back after the recovery pings; nothing proves yet that it is stuck: the recovery attempt asks the mesh for it":
-        "pas revenue après les pings de récupération ; rien ne prouve encore qu'elle est figée : la tentative de récupération interroge le maillage",
     "Weak Wi-Fi signal with {ap}": "Signal Wi-Fi faible avec {ap}",
     "Weak Wi-Fi signal": "Signal Wi-Fi faible",
     "{rssi} dBm: move the node or an access point closer": "{rssi} dBm : rapprocher la node ou une borne",
@@ -112,7 +106,6 @@ FR = {
     "Find a new link ({n} routers on the floor)": "Rechercher un nouveau lien ({n} routeurs à l'étage)",
     "routers of the same floor it could attach to": "routeurs du même étage auxquels elle peut se rattacher",
     "Find a new link": "Rechercher un nouveau lien",
-    "it attaches again and picks the best parent it hears": "elle se rattache et choisit le meilleur parent qu'elle entend",
     "Move the node: the router of the room does not hear it well": "Déplacer la node : le routeur de la pièce ne l'entend pas bien",
     "Move the node: none of the {n} routers of the room hears it well": "Déplacer la node : aucun des {n} routeurs de la pièce ne l'entend bien",
     "Add a router in {area}": "Ajouter un routeur dans {area}",
@@ -121,29 +114,26 @@ FR = {
     " · {n} node depends on it": " · {n} node en dépend",
     " · {n} nodes depend on it": " · {n} nodes en dépendent",
     "Add a router between {a} and {b}": "Ajouter un routeur entre {a} et {b}",
-    "weak link with {peer}: a router has no parent to change, it needs a closer router": "lien faible avec {peer} : un routeur n'a pas de parent à changer, il lui faut un routeur plus proche",
-    "Weak link with {peer}, kept by Thread: nothing to do while it works":
-        "Lien faible avec {peer}, gardé par Thread : rien à faire tant qu'il fonctionne",
+    "Weak link with {peer}, kept by Thread: nothing to do":
+        "Lien faible avec {peer}, gardé par Thread : rien à faire",
     "Weak link with {peer}, kept by Thread: check near {x}": "Lien faible avec {peer}, gardé par Thread : vérifier près de {x}",
     "what {a} hears from {b} is not given by the nodes": "ce que {a} entend de {b} n'est pas donné par les nodes",
     "which direction is weak is not given by the nodes": "le sens faible n'est pas donné par les nodes",
     "{a} hears {b} poorly ({signal})": "{a} entend mal {b} ({signal})",
     "{a} hears {b} well ({signal})": "{a} entend bien {b} ({signal})",
-    "this path costs {d}, the one through {alt} as much: Thread keeps it":
-        "ce chemin coûte {d}, celui par {alt} autant : Thread le garde",
-    "this path costs {d}, the one through {alt} {c}: Thread keeps the lowest":
-        "ce chemin coûte {d}, celui par {alt} {c} : Thread garde le moins coûteux",
+    "cost {d}, same through {alt}":
+        "coût {d}, autant par {alt}",
+    "cost {d}, {c} through {alt}":
+        "coût {d}, {c} par {alt}",
     "Thread keeps this path": "Thread garde ce chemin",
-    "Thread keeps this path (the cost through the other routers is not known)":
-        "Thread garde ce chemin (le coût par les autres routeurs n'est pas connu)",
     "it hears {alt} well: no router is missing": "elle entend bien {alt} : aucun routeur ne manque",
     "{a} and {b}": "{a} et {b}",
-    "strong signal with a low quality: look for 2.4 GHz interference near {x} (Wi-Fi access point, Wi-Fi channel overlapping the Thread channel)":
-        "signal fort mais qualité basse : chercher une interférence 2,4 GHz près de {x} (point d'accès Wi-Fi, canal Wi-Fi qui chevauche le canal Thread)",
+    "strong signal, low quality: look for 2.4 GHz interference near {x} (Wi-Fi on the Thread channel)":
+        "signal fort, qualité basse : chercher une interférence 2,4 GHz près de {x} (Wi-Fi sur le canal Thread)",
     "low signal: bring {a} and {b} closer or clear the way between them":
         "signal bas : rapprocher {a} et {b} ou dégager le passage entre eux",
-    "look near {x} for 2.4 GHz interference (Wi-Fi access point, Wi-Fi channel overlapping the Thread channel) or an obstacle":
-        "chercher près de {x} une interférence 2,4 GHz (point d'accès Wi-Fi, canal Wi-Fi qui chevauche le canal Thread) ou un obstacle",
+    "look near {x} for 2.4 GHz interference (Wi-Fi on the Thread channel) or an obstacle":
+        "chercher près de {x} une interférence 2,4 GHz (Wi-Fi sur le canal Thread) ou un obstacle",
     "if outages or slow answers appear: {todo}": "si des pannes ou des réponses lentes apparaissent : {todo}",
     "Restarts ({n}× in 24h): update its firmware": "Redémarre ({n}× en 24 h) : mettre à jour son firmware",
     "last restart: {reason}": "dernier redémarrage : {reason}",
@@ -267,8 +257,8 @@ FR = {
     "Stopping": "Arrêt",
     "{n} known Matter nodes loaded": "{n} nodes Matter connues chargées",
     'Thread network: {nets}{others}': 'Réseau Thread : {nets}{others}',
-    "Thread network of the nodes not known: none of the {n} Thread nodes gives its extended PAN ID":
-        "Réseau Thread des nodes inconnu : aucune des {n} nodes Thread ne donne son Extended PAN ID",
+    "None of the {n} Thread nodes gives its extended PAN ID":
+        "Aucune des {n} nodes Thread ne donne son Extended PAN ID",
     "{n} Matter nodes": "{n} nodes Matter",
     "{n} Matter node": "{n} node Matter",
     "{n} border routers": "{n} border routers",
@@ -279,8 +269,8 @@ FR = {
     '"{name}" offline': '« {name} » hors ligne',
     'Google Cast "{name}" offline': 'Google Cast « {name} » hors ligne',
     'AirPlay "{name}" offline': 'AirPlay « {name} » hors ligne',
-    "Recovery of {node}: back, fail-safe not closed (it expires by itself)":
-        "Récupération de {node} : revenue, fail-safe non refermé (il expire de lui-même)",
+    "Recovery of {node}: back, fail-safe not closed (expires by itself)":
+        "Récupération de {node} : revenue, fail-safe non refermé (expire seul)",
     "Recovery of {node}: {err}": "Récupération de {node} : {err}",
     "Recovery of {node}: no answer to ArmFailSafe ({err})": "Récupération de {node} : pas de réponse à ArmFailSafe ({err})",
     "Recovery of {node}: ArmFailSafe refused ({res})": "Récupération de {node} : ArmFailSafe refusé ({res})",
@@ -366,7 +356,8 @@ FR = {
     "Last parent search": "Dernière recherche de parents",
     "after a parent search requested with the button": "après une recherche de parent demandée avec le bouton",
     "{node}: looking for a better parent": "{node} : recherche d'un meilleur parent",
-    "{node}: new parent not known yet": "{node} : résultat en attente de la node",
+    "{node}: result awaited from the node":
+        "{node} : résultat en attente de la node",
     "{node}: no answer from the node": "{node} : pas de réponse de la node",
     "{node}: Thread restart of a router (trial), first link {link}": "{node} : relance du Thread d'un routeur (essai), premier lien {link}",
     "{node}: Thread restart of the leader (trial), first link {link}": "{node} : relance du Thread du leader (essai), premier lien {link}",
@@ -404,8 +395,8 @@ FR = {
     "{node}: reachable on the network, not back in Home Assistant yet":
         "{node} : joignable sur le réseau, pas encore revenue dans Home Assistant",
     "{node}: recovery attempt refused": "{node} : tentative de récupération refusée",
-    "{node}: no longer announced on the network, its address is not known: the recovery attempt could not be sent":
-        "{node} : ne s'annonce plus sur le réseau, son adresse n'est pas connue : la tentative de récupération n'a pas pu être envoyée",
+    "{node}: no longer announces itself, recovery attempt not sent":
+        "{node} : ne s'annonce plus sur le réseau, tentative de récupération non envoyée",
     # USB/IP Link add-on (radio plugged into another computer)
     "{name}: USB/IP link back ({server})": "{name} : lien USB/IP rétabli ({server})",
     "{name}: USB/IP link cut ({server})": "{name} : lien USB/IP coupé ({server})",
@@ -418,10 +409,10 @@ FR = {
     "radio {names} cut off (USB/IP)": "radio {names} coupée (USB/IP)",
     "OMR prefix no longer in place ({err})": "préfixe OMR plus en place ({err})",
     "Recovery of lost nodes paused: {why}": "Récupération des nodes perdues en pause : {why}",
-    "Recovery of lost nodes resumed after {m} min: {n} node that dropped meanwhile pinged in {s} s":
-        "Récupération des nodes perdues reprise après {m} min : {n} node tombée entre-temps sera relancée dans {s} s",
-    "Recovery of lost nodes resumed after {m} min: {n} nodes that dropped meanwhile pinged in {s} s":
-        "Récupération des nodes perdues reprise après {m} min : {n} nodes tombées entre-temps seront relancées dans {s} s",
+    "Recovery resumed after {m} min: {n} node pinged in {s} s":
+        "Récupération reprise après {m} min : {n} node relancée dans {s} s",
+    "Recovery resumed after {m} min: {n} nodes pinged in {s} s":
+        "Récupération reprise après {m} min : {n} nodes relancées dans {s} s",
     "The other border routers took over the OMR prefix: {fav} instead of {wanted}":
         "Les autres border routers ont repris la main sur le préfixe OMR : {fav} au lieu de {wanted}",
     "OMR prefix {wanted} favored again on the network ({m} min)":
@@ -438,24 +429,23 @@ FR = {
     "{node}: alive test: {radio}; {ping}": "{node} : test de vie : {radio} ; {ping}",
     "heard on the radio by {who} {ago} ago": "entendue à la radio par {who} il y a {ago}",
     "not heard on the radio by its neighbors": "pas entendue à la radio par ses voisins",
-    "radio not checked (address of its radio not known)": "radio non vérifiée (adresse radio inconnue)",
+    "radio not checked (radio address in no table)":
+        "radio non vérifiée (adresse radio absente des tables)",
     "answers the network ping on {ip}": "répond au ping réseau sur {ip}",
     "no answer to the network ping ({ips})": "pas de réponse au ping réseau ({ips})",
     "no address to ping": "aucune adresse à pinguer",
     "{node}: announced in its place on {ip} (trial), for the recovery attempt":
         "{node} : annoncée à sa place sur {ip} (essai), pour la tentative de récupération",
-    "{node}: recovery attempt not sent: stayed on the old prefix {prefix} after {br} changed it at {at}, its new address is not known":
-        "{node} : tentative de récupération non envoyée : restée sur l'ancien préfixe {prefix} après le changement fait par {br} à {at}, sa nouvelle adresse n'est pas connue",
+    "{node}: attempt not sent, still on the old prefix {prefix} ({br}, {at})":
+        "{node} : tentative non envoyée, restée sur l'ancien préfixe {prefix} ({br}, {at})",
     # node left on an OMR prefix the border routers no longer publish
-    "{node}: stayed on the old prefix {prefix} after {br} changed it at {at}: its new address is not known":
-        "{node} : restée sur l'ancien préfixe {prefix} après le changement fait par {br} à {at} : sa nouvelle adresse n'est pas connue",
+    "{node}: still on the old prefix {prefix} ({br}, {at})":
+        "{node} : restée sur l'ancien préfixe {prefix} ({br}, {at})",
     # gentle way: announcement kept, automatic diagnostic
-    "{node}: announced in its place on {ip}, waiting for it to come back (the announcement stays until it "
-    "announces itself; its radio is not restarted)":
-        "{node} : annoncée à sa place sur {ip}, en attente de son retour (l'annonce reste jusqu'à ce qu'elle "
-        "s'annonce elle-même ; sa radio n'est pas redémarrée)",
-    "{node}: the Thread diagnostic gave no way to reach it, nothing else sent":
-        "{node} : le diagnostic Thread n'a donné aucun moyen de la joindre, rien d'autre n'est envoyé",
+    "{node}: announced in its place on {ip}, waiting for it to come back":
+        "{node} : annoncée à sa place sur {ip}, en attente de son retour",
+    "{node}: no reachable address from the Thread diagnostic, nothing else sent":
+        "{node} : aucune adresse joignable par le diagnostic Thread, rien d'autre envoyé",
     "Automatic Thread diagnostic failed: {err}": "Diagnostic Thread automatique en échec : {err}",
     "{node}: automatic Thread diagnostic: {diag}": "{node} : diagnostic Thread automatique : {diag}",
     "{node}: back once announced in its place on its current address":
@@ -465,8 +455,6 @@ FR = {
     "{node}: still not announcing itself on the prefix of the network after 24 h, announcement in its place withdrawn":
         "{node} : ne s'annonce toujours pas elle-même sur le préfixe du réseau après 24 h, annonce à sa place retirée",
     # Thread diagnostic by Thread Anchor (recovery attempt)
-    "Network stack stuck: last resort, cut its power for 10s (your call)":
-        "Pile réseau figée : dernier recours, couper son alimentation 10 s (à toi de décider)",
     "no answer from Thread Anchor": "pas de réponse de Thread Anchor",
     "Thread diagnostic ({where}) failed: {why}": "Diagnostic Thread ({where}) impossible : {why}",
     "answers through the mesh ({ms} ms)": "répond par le maillage ({ms} ms)",
@@ -477,22 +465,14 @@ FR = {
         "Diagnostic Thread ({where}) : {ping} ; adresses : {addrs}",
     "{node}: announced in its place on {ip} (address given by the Thread diagnostic)":
         "{node} : annoncée à sa place sur {ip} (adresse donnée par le diagnostic Thread)",
-    "{node}: only has the old prefix ({addrs}): it did not take the prefix of the network. A remedy on the "
-    "border router of Home Assistant is possible (a route to the old prefix for a while), with your agreement":
-        "{node} : n'a que l'ancien préfixe ({addrs}) : elle n'a pas pris le préfixe du réseau. Un remède sur le "
-        "border router de Home Assistant est possible (une route vers l'ancien préfixe pendant un moment), avec ton accord",
-    "{node}: heard by {who} but no answer through the mesh: its network stack is stuck. No remote way "
-    "is left: cutting its power for 10 s is the last resort, your call":
-        "{node} : entendue par {who} mais aucune réponse par le maillage : sa pile réseau est figée. Plus aucune voie "
-        "à distance : couper son alimentation 10 s est le dernier recours, à toi de décider",
-    "{node}: recovery attempt not sent: stayed on the old prefix {prefix}, its new address is not known":
-        "{node} : tentative de récupération non envoyée : restée sur l'ancien préfixe {prefix}, sa nouvelle adresse n'est pas connue",
+    "{node}: old prefix only ({addrs}). Possible remedy: temporary route to the old prefix on the HA border router (needs approval).":
+        "{node} : ancien préfixe seulement ({addrs}). Remède possible : route temporaire vers l'ancien préfixe sur le border router de HA (avec accord).",
+    "{node}: heard by {who}, no answer through the mesh: network stack stuck. Last resort: cut its power for 10 s (your call).":
+        "{node} : entendue par {who}, aucune réponse par le maillage : pile réseau figée. Dernier recours : couper l'alimentation 10 s (à décider).",
+    "{node}: attempt not sent, still on the old prefix {prefix}":
+        "{node} : tentative non envoyée, restée sur l'ancien préfixe {prefix}",
     "heard by {name} {m} min ago ({rssi} dBm)": "entendue par {name} il y a {m} min ({rssi} dBm)",
     "Alive but unreachable: try the recovery attempt": "Vivante mais injoignable : lancer la tentative de récupération",
-    "{alive}: it has power and its radio works, it cannot be reached at its address (announcement or prefix out of date)":
-        "{alive} : elle a du courant et sa radio fonctionne, mais elle est injoignable à son adresse (annonce ou préfixe périmé)",
-    "{prefix}: its new address is not known, no command reaches it until it announces itself again":
-        "{prefix} : sa nouvelle adresse n'est pas connue, aucune commande ne l'atteint tant qu'elle ne s'annonce pas à nouveau",
     "{node}: reset from a distance, to pair again": "{node} : réinitialisée à distance, à appairer à nouveau",
     "{node}: removed from Home Assistant": "{node} : supprimée de Home Assistant",
     "{what} failed, started again: {err}": "{what} en échec, relancé : {err}",

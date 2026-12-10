@@ -377,7 +377,7 @@ class Reattach:
                     return False
         parent, rssi, lqi = self._view(nid, read_parent=True)   # only the values of the table: no other source
         if not known or not parent:
-            row.update({"result": "unknown", "text": t("{node}: new parent not known yet", node=name)})
+            row.update({"result": "unknown", "text": t("{node}: result awaited from the node", node=name)})
             self.results[nid] = {"state": "pending", "text": row["text"], "at": time.time()}
             return False
         parent_before, rssi_before, lqi_before = before
@@ -781,8 +781,7 @@ class Reattach:
             if err.startswith("no answer to the network diagnostic") and not ping.get("ok") and sure \
                     and res.get("alive") is not True:
                 return {"text": text, "omr": [], "result": "frozen", "outcome": t(
-                    "{node}: heard by {who} but no answer through the mesh: its network stack is stuck. No remote way "
-                    "is left: cutting its power for 10 s is the last resort, your call", node=name, who=hb["by"])}
+                    "{node}: heard by {who}, no answer through the mesh: network stack stuck. Last resort: cut its power for 10 s (your call).", node=name, who=hb["by"])}
             return {"text": text, "omr": [], "result": "unknown", "outcome": "", "busy": err == "busy"}
         # the diagnostic answered (the ping may not: some nodes answer one and not the other)
         omr = [str(x) for x in res.get("omr_addresses") or []]
@@ -796,8 +795,7 @@ class Reattach:
             return {"text": text, "omr": omr, "result": "omr", "outcome": ""}
         if old:
             return {"text": text, "omr": [], "result": "old_prefix_only", "outcome": t(
-                "{node}: only has the old prefix ({addrs}): it did not take the prefix of the network. A remedy on the "
-                "border router of Home Assistant is possible (a route to the old prefix for a while), with your agreement",
+                "{node}: old prefix only ({addrs}). Possible remedy: temporary route to the old prefix on the HA border router (needs approval).",
                 node=name, addrs=", ".join(old))}
         return {"text": text, "omr": [], "result": "unknown", "outcome": ""}
 
@@ -810,7 +808,7 @@ class Reattach:
         elif a["radio_known"]:
             radio = t("not heard on the radio by its neighbors")
         else:
-            radio = t("radio not checked (address of its radio not known)")
+            radio = t("radio not checked (radio address in no table)")
         if a["ok"]:
             net = t("answers the network ping on {ip}", ip=", ".join(a["ok"]))
         elif a["ko"]:
@@ -858,24 +856,22 @@ class Reattach:
                                     + " · " + alive_txt)
                             else:
                                 self._recover_result(nid, name, "announced", t(
-                                    "{node}: announced in its place on {ip}, waiting for it to come back (the announcement "
-                                    "stays until it announces itself; its radio is not restarted)", node=name,
+                                    "{node}: announced in its place on {ip}, waiting for it to come back", node=name,
                                     ip=", ".join(d["omr"])) + " · " + alive_txt)
                             return
                         if d["result"] in ("old_prefix_only", "frozen"):
                             self._recover_result(nid, name, d["result"], d["outcome"] + " · " + alive_txt)
                             return
                         self._recover_result(nid, name, "unknown", t(
-                            "{node}: the Thread diagnostic gave no way to reach it, nothing else sent", node=name)
+                            "{node}: no reachable address from the Thread diagnostic, nothing else sent", node=name)
                             + " · " + alive_txt)
                         return
                 if st:
                     # still on a prefix the border routers left: its address is not known, the
                     # command cannot leave (the Matter Server gives up at once)
                     self._recover_result(nid, name, "stale", (t(
-                        "{node}: recovery attempt not sent: stayed on the old prefix {prefix} after {br} changed it at {at}, "
-                        "its new address is not known", node=name, prefix=st["prefix"], br=st["br"], at=st["at"]) if st.get("br")
-                        else t("{node}: recovery attempt not sent: stayed on the old prefix {prefix}, its new address is not known",
+                        "{node}: attempt not sent, still on the old prefix {prefix} ({br}, {at})", node=name, prefix=st["prefix"], br=st["br"], at=st["at"]) if st.get("br")
+                        else t("{node}: attempt not sent, still on the old prefix {prefix}",
                                node=name, prefix=st["prefix"]))
                         + " · " + alive_txt)
                     return
@@ -957,7 +953,7 @@ class Reattach:
                         except Exception as err:  # noqa: BLE001
                             LOG.debug("commissioning complete of %s, back: %s", name, err)
                     if not closed:
-                        LOG.info(t("Recovery of {node}: back, fail-safe not closed (it expires by itself)", node=name))
+                        LOG.info(t("Recovery of {node}: back, fail-safe not closed (expires by itself)", node=name))
                     self._recover_result(nid, name, "back", t("{node}: back after the recovery attempt", node=name))
                     return
             self._recover_result(nid, name, "noanswer", t("{node}: still unavailable after the recovery attempt", node=name))
@@ -987,8 +983,7 @@ class Reattach:
             announced = (self.w.matter.get(nid) or {}).get("online") if hasattr(self.w, "matter") else None
             # never "out of reach" for a node its neighbors hear: alive on the radio, not reachable in Matter
             self._recover_result(nid, name, "unreachable",
-                                 (t("{node}: no longer announced on the network, its address is not known: "
-                                    "the recovery attempt could not be sent", node=name) if announced is False
+                                 (t("{node}: no longer announces itself, recovery attempt not sent", node=name) if announced is False
                                   else t("{node}: heard on the radio but no answer to the recovery attempt", node=name) if heard
                                   else t("{node}: out of reach, the recovery attempt could not be sent", node=name))
                                  + (" · " + alive_txt if alive_txt else ""))

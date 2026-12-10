@@ -42,7 +42,7 @@ assert "self.global_lock = threading.RLock()" in w
 # (3) no recovery log line written in English only
 r = open(os.path.join(MG, "reattach.py"), encoding="utf-8").read()
 assert 'LOG.info("recovery of' not in r and 'LOG.warning("recovery of' not in r
-for key in ("Recovery of {node}: back, fail-safe not closed (it expires by itself)", "Recovery of {node}: {err}",
+for key in ("Recovery of {node}: back, fail-safe not closed (expires by itself)", "Recovery of {node}: {err}",
             "Recovery of {node}: no answer to ArmFailSafe ({err})", "Recovery of {node}: ArmFailSafe refused ({res})",
             "Recovery of {node}: ConnectNetwork refused ({res})"):
     assert f't("{key}"' in r and f'"{key}"' in src_i18n, key

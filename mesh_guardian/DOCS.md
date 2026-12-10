@@ -466,7 +466,9 @@ names, areas, addresses or prefixes) to copy or download and paste in an issue.
   Matter Server could not set up its subscription again, a long exchange; one
   command is much shorter and can get through a link that loses most messages.
   The result comes within a few minutes: back, still unavailable, or out of
-  reach (nothing got through: cut its power for 10 s). Needs the Matter Server
+  reach (nothing got through). The advice of the node then gives the next step;
+  cutting its power is advised only when the Thread diagnostic proves it stuck
+  (*Stuck: cut the power for 10 s*). Needs the Matter Server
   based on matter.js (app 9 and later): the older one refuses any command
   to an unavailable node, and the result is then "out of reach".
 - **Interview** — the Matter Server reads again everything the node describes

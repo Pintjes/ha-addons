@@ -389,8 +389,8 @@ class Anchor:
                 self.blocked_since, self.block_reason = None, None
                 self.catchup_at = now + CATCHUP_SETTLE_S
                 events.append(("recovery_resumed",
-                               tn("Recovery of lost nodes resumed after {m} min: {n} node that dropped meanwhile pinged in {s} s",
-                                  "Recovery of lost nodes resumed after {m} min: {n} nodes that dropped meanwhile pinged in {s} s",
+                               tn("Recovery resumed after {m} min: {n} node pinged in {s} s",
+                                  "Recovery resumed after {m} min: {n} nodes pinged in {s} s",
                                   len(self.dropped), m=lasted // 60, s=CATCHUP_SETTLE_S),
                                {"seconds": lasted, "dropped": len(self.dropped)}))
             fav = (self.state or {}).get("favored") if isinstance(self.state, dict) else None
