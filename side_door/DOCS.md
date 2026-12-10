@@ -149,7 +149,7 @@ apps:
 
 At each start (and each restart), Side Door looks at every app with a few
 plain `GET` requests: no cookie, no login, none of your `headers`. It sends at
-most 4 requests per app, waits 5 seconds at most, and writes what it learnt in
+most 5 requests per app, waits 5 seconds at most, and writes what it learnt in
 `/data/detected.json` (inside Side Door).
 
 - **`start`** is found, and used, when the root of the app redirects to a page
@@ -192,7 +192,7 @@ What detection cannot do:
 - Why Plex needs `start: web/index.html` is not established: detection finds
   it only if the root of Plex redirects to it. If the Log tab does not say so,
   keep writing it.
-- An app that counts every request sees 1 to 4 more at each start.
+- An app that counts every request sees 1 to 5 more at each start.
 
 A target set with `target_url` takes the default settings.
 
