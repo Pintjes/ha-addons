@@ -62,10 +62,10 @@ assert(/tile bad"[^>]*><span>Nodes<\/span>/.test(h) && h.includes("1 / 4"), "nod
 d.rows = [node(1), node(2, {available: false})];
 assert(render("en", d).includes("<h3>1 node unavailable</h3>"), "singular");
 
-// storm, border router offline, partitions: orange
+// 2.41.4: a storm is not in the title; border router offline, partitions: orange
 d = base(); d.network.storm = true;
 h = render("en", d);
-assert(h.includes("<h3>Thread storm</h3>") && h.includes("verdict warn"), "storm");
+assert(h.includes("<h3>All good</h3>") && !h.includes("storm") && !page.includes("v_storm"), "storm not in the title");
 d = base(); d.border_routers[1].online = false; d.network.partitions = 2;
 h = render("en", d);
 assert(h.includes("<h3>1 border router offline · 2 partitions</h3>") && h.includes("verdict warn"), "offline + partitions");
@@ -108,7 +108,7 @@ assert(h.includes("Leader : <b>Hub A</b>") && h.includes("Préfixe imposé : ") 
 assert(h.includes("Récupérées en 24 h : <b>7</b>") && h.includes("Retours en 24 h\nAprès action : 7\nSeules : 19"), "fr recovered");
 d = base(); d.border_routers[0].online = false; d.network.partitions = 2; d.network.storm = true;
 h = render("fr", d);
-assert(h.includes("<h3>Tempête Thread · 1 border router hors ligne · 2 partitions</h3>"), "fr title");
+assert(h.includes("<h3>1 border router hors ligne · 2 partitions</h3>"), "fr title");
 d = base(); d.rows[1].available = false; d.rows[2].available = false;
 assert(render("fr", d).includes("<h3>2 nodes indisponibles</h3>"), "fr nodes");
 

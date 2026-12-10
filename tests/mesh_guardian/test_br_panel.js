@@ -61,6 +61,7 @@ d = base(); d.anchor.enforced = false;
 assert(render("en", d, "b0").includes('class="warnv">Not in place'), "not in place");
 h = render("en", base(), "b1");
 assert(!h.includes("<span>Fixed prefix</span>") && h.includes('<span class="mono">fd00:1:2:3::/64</span>'), "no fixed prefix line elsewhere");
+assert(!h.includes("Changes in 24 h"), "2.41.4: prefix changes only in the panel of the border router of Home Assistant");
 d = base(); d.border_routers[1].online = false; d.border_routers[1].since = now - 3000;
 h = render("en", d, "b1");
 assert(h.includes('st bad brbadge">Offline since T') && !h.includes("Routed via") && !h.includes("advice"), "offline: red badge, no nodes, no red block");

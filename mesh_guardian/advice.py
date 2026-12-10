@@ -394,8 +394,8 @@ def advise(rows, brs, ctx):
         notes.append(("bad" if omr.get("error") else "warn", text + (f" ({omr['error']})" if omr.get("error") else "")))
     anc = ctx.get("anchor") or {}
     if anc.get("takeover"):
-        notes.append(("warn", tn("OMR prefix {fav} instead of {wanted} · {n} node concerned",
-                                 "OMR prefix {fav} instead of {wanted} · {n} nodes concerned",
+        notes.append(("warn", tn("OMR prefix {fav} instead of {wanted} · {n} node affected",
+                                 "OMR prefix {fav} instead of {wanted} · {n} nodes affected",
                                  anc.get("renumbered") or 0, fav=anc.get("favored"), wanted=anc.get("wanted"))))
     if anc.get("paused"):
         notes.append(("info", t("Recovery paused: {why}", why=anc["paused"])))
