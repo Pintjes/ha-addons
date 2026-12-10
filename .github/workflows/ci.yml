@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # every Monday: the images are built on the users' machines, from packages that move; a package gone
+  # from its repository must show here, not at an install
+  schedule:
+    - cron: "17 5 * * 1"
 
 jobs:
   lint:
@@ -81,6 +85,7 @@ jobs:
           context: ${{ matrix.addon }}
           platforms: ${{ matrix.arch == 'amd64' && 'linux/amd64' || 'linux/arm64' }}
           push: false
+          no-cache: ${{ github.event_name == 'schedule' }}
           cache-from: type=gha,scope=${{ matrix.addon }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.addon }}-${{ matrix.arch }}
       - name: Start test (Mesh Guardian)
