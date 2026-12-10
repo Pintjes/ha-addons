@@ -437,8 +437,8 @@ conversations in **Logbook** and in **Settings → Voice assistants → ⋮ → 
 
 - Claude can do what the app's Home Assistant access allows, unless
   **Read-only** is on.
-- The instructions ask Claude never to unlock, open or disarm locks, garage
-  doors, gates, alarms, vehicles or pool covers without your explicit "yes".
+- Sensitive actions (unlocking, opening, disarming, changes to Home Assistant)
+  need your explicit "yes" to Domaestro's question; the app enforces it.
   Add your own rules in the instructions.
 - The endpoint is only reachable inside Home Assistant unless you map port 8791.
   If you map it, set a **Gateway key**.
