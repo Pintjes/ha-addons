@@ -2174,14 +2174,18 @@ class PlannedActions(unittest.TestCase):
     def test_unlock_open_disarm_need_the_yes(self):
         for domain, service in (("lock", "unlock"), ("alarm_control_panel", "alarm_disarm"),
                                 ("cover", "open_cover"), ("cover", "set_cover_position"),
-                                ("scene", "turn_on")):
-            args = {"domain": domain, "service": service, "entity_id": f"{domain}.x", "in_seconds": 600,
+                                ("switch", "turn_on")):
+            entity = "switch.garage_left" if domain == "switch" else f"{domain}.x"
+            args = {"domain": domain, "service": service, "entity_id": entity, "in_seconds": 600,
                     "label": "x"}
             self.assertEqual(self.s.add(dict(args))[1], "needs_yes", (domain, service))
             self.assertEqual(self.s.add(dict(args, confirmed="yes"), armed=True)[1], "needs_yes")  # a real true only
             # 1.8.1: confirmed true is the model's word only; the request must be armed (a clear yes)
             self.assertEqual(self.s.add(dict(args, confirmed=True))[1], "needs_yes")
             self.assertEqual(self.s.add(dict(args, confirmed=True), armed=True)[1], "")
+        # A scene is planned without the yes
+        self.assertEqual(self.s.add({"domain": "scene", "service": "turn_on", "entity_id": "scene.x",
+                                     "in_seconds": 600, "label": "x"})[1], "")
         # A switch or button of a door, gate or garage too (1.8.1)
         for entity in ("switch.garage_left", "button.portail_open", "switch.front_door"):
             args = {"domain": entity.split(".")[0], "service": "press" if "button" in entity else "turn_on",
@@ -2423,12 +2427,12 @@ class ExplicitYesGate(unittest.TestCase):
                                             ("alarm_control_panel", "alarm_disarm", "alarm_control_panel.a"),
                                             ("cover", "open_cover", "cover.a"), ("cover", "set_cover_position", "cover.a"),
                                             ("cover", "toggle", "cover.a"), ("valve", "open_valve", "valve.a"),
-                                            ("scene", "turn_on", "scene.a"), ("homeassistant", "toggle", "cover.a"),
+                                            ("homeassistant", "toggle", "cover.a"),
                                             ("homeassistant", "turn_on", "lock.a,light.b"),
                                             ("switch", "turn_on", "switch.garage_left"),
                                             ("switch", "turn_on", "switch.relay_1"),  # by its name
                                             ("button", "press", "button.b1"),
-                                            ("script", "turn_on", "script.x"), ("automation", "trigger", "automation.x"),
+                                            ("automation", "trigger", "automation.x"),
                                             ("homeassistant", "restart", "")):
                 args = {"domain": domain, "service": service, "entity_id": entity or None}
                 self.assertTrue(need("ha_call_service", args), (domain, service, entity))
@@ -2444,7 +2448,11 @@ class ExplicitYesGate(unittest.TestCase):
                                             ("cover", "close_cover", "cover.a"), ("lock", "lock", "lock.a"),
                                             ("alarm_control_panel", "alarm_arm_away", "alarm_control_panel.a"),
                                             ("climate", "set_temperature", "climate.a"),
-                                            ("homeassistant", "turn_off", "light.a,switch.kettle")):
+                                            ("homeassistant", "turn_off", "light.a,switch.kettle"),
+                                            # Running a scene or a script is free
+                                            ("scene", "turn_on", "scene.a"), ("scene", "apply", ""),
+                                            ("script", "turn_on", "script.x"), ("script", "good_night", ""),
+                                            ("homeassistant", "turn_on", "scene.a")):
                 args = {"domain": domain, "service": service, "entity_id": entity}
                 self.assertFalse(need("ha_call_service", args), (domain, service, entity))
             # ha_bulk_control

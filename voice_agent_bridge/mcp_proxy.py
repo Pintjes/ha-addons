@@ -40,20 +40,20 @@ _SKIP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "k
 
 # Tools that never need the yes: they only read, or they are everyday lists (to-do items,
 # adding a calendar event). The calls of devices (ha_call_service, ha_bulk_control) are looked
-# at one by one. Every other tool (configuration, removal, restart, updates, apps, scripts,
-# scenes, a tool of a newer ha-mcp...) needs the yes.
+# at one by one: running a scene or a script is free. Every other tool (configuration, removal,
+# restart, updates, apps, changing a script or a scene, a tool of a newer ha-mcp...) needs the yes.
 FREE_TOOLS = {"ha_search", "ha_eval_template", "ha_get_skill_guide", "ha_set_todo_item",
               "ha_remove_todo_item", "ha_config_set_calendar_event"}
 FREE_PREFIXES = ("ha_get_", "ha_list_", "ha_config_get_", "ha_config_list_")
 DEVICE_TOOLS = {"ha_call_service", "ha_bulk_control"}
-# Opening, unlocking, disarming (and scenes, which may do any of that)
+# Opening, unlocking, disarming
 OPENING = {("lock", "unlock"), ("lock", "open"), ("alarm_control_panel", "alarm_disarm"),
            ("cover", "open_cover"), ("cover", "open_cover_tilt"), ("cover", "set_cover_position"),
            ("cover", "set_cover_tilt_position"), ("cover", "toggle"), ("cover", "toggle_cover_tilt"),
            ("valve", "open_valve"), ("valve", "set_valve_position"), ("valve", "toggle"),
-           ("scene", "turn_on"), ("scene", "apply"), ("lock", "toggle")}
-# Services that run anything or reconfigure: as an administration tool
-ADMIN_DOMAINS = {"script", "automation", "shell_command", "python_script", "rest_command", "hassio",
+           ("lock", "toggle")}
+# Services that run anything or reconfigure: as an administration tool (scenes and scripts are free)
+ADMIN_DOMAINS = {"automation", "shell_command", "python_script", "rest_command", "hassio",
                  "pyscript", "recorder", "backup", "system_log", "logger", "persistent_notification"}
 GENERIC = {"turn_on", "turn_off", "toggle"}  # on any domain through homeassistant.*
 SENSITIVE_DOMAINS = {"lock", "cover", "valve", "alarm_control_panel"}

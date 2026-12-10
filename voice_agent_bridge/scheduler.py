@@ -34,13 +34,12 @@ WAKE = 30.0  # longest sleep of the loop, to notice a clock that jumped
 # Home Assistant itself)
 DENIED_DOMAINS = {"homeassistant", "script", "automation", "shell_command", "python_script",
                   "rest_command", "hassio"}
-# Unlocking, opening, disarming (and scenes, which may do any of that), and switches or buttons of
+# Unlocking, opening, disarming, and switches or buttons of
 # a door, gate or garage: planned only in a request that is a clear yes to a question of Domaestro
 # (checked in code, see mcp_proxy.Grants), which Claude also states with confirmed true
 NEEDS_YES = {("lock", "unlock"), ("lock", "open"), ("alarm_control_panel", "alarm_disarm"),
              ("cover", "open_cover"), ("cover", "open_cover_tilt"), ("cover", "set_cover_position"),
-             ("cover", "set_cover_tilt_position"), ("valve", "open_valve"), ("valve", "set_valve_position"),
-             ("scene", "turn_on")}
+             ("cover", "set_cover_tilt_position"), ("valve", "open_valve"), ("valve", "set_valve_position")}
 _NAME = re.compile(r"^[a-z0-9_]+$")
 _ENTITY = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
@@ -271,7 +270,7 @@ TOOLS = [
                        "(read it before you change it); never a toggle. label: one short sentence in the "
                        "user's language saying what will happen, read back when the user asks what is "
                        f"planned. At most {MAX_ITEMS} actions and {MAX_DELAY // 3600} hours ahead. The action "
-                       "is run even if the app restarts. Unlocking, opening, disarming and scenes: only "
+                       "is run even if the app restarts. Unlocking, opening, disarming, doors, gates and garages: only "
                        "after an explicit yes of the user in this conversation, with confirmed true.",
         "inputSchema": {"type": "object", "properties": {
             "domain": {"type": "string", "description": "For example climate."},
@@ -285,7 +284,7 @@ TOOLS = [
             "label": {"type": "string", "description": "What will happen, in a short sentence."},
             "confirmed": {"type": "boolean", "description": "True only after the explicit yes of the "
                                                             "user, for unlocking, opening, disarming "
-                                                            "and scenes."}},
+                                                            "and doors, gates or garages."}},
             "required": ["domain", "service", "label"]},
         "annotations": {"readOnlyHint": False, "destructiveHint": False},
     },

@@ -11,14 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The explicit yes is now checked by the app itself, not only asked of Claude.
   Each request gets its own address to the Home Assistant tools and to the
   planned actions. Unlocking, opening or disarming (locks, covers, valves,
-  alarms, scenes), switches and buttons whose name names a door, gate or garage,
+  alarms), switches and buttons whose name names a door, gate or garage,
   and every tool that changes the configuration of Home Assistant (automations,
   scripts, scenes, devices, entities, backups, apps, updates, restarts...) are
   refused unless the request is a clear "yes" to a question Domaestro asked just
   before. Claude then asks the question and acts on the next request. Reading,
-  everyday actions, to-do lists and adding calendar events need nothing.
+  everyday actions, running a scene or a script, to-do lists and adding calendar
+  events need nothing.
 - Planned actions: the same check; the word of Claude alone no longer plans an
-  unlocking or an opening.
+  unlocking or an opening. A scene can now be planned without the yes.
 - If the local relay that carries this check cannot start, Claude only gets the
   tools that read.
 - Supervisor role lowered from `manager` to `default`.
