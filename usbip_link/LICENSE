@@ -60,7 +60,8 @@ Le Logiciel utilise ou contient des composants tiers, qui restent soumis à leur
 propre licence. Le présent contrat ne modifie pas ces licences et ne limite pas
 les droits qu'elles vous accordent. Composants, dans les versions livrées avec
 cette version du Logiciel :
-- linux-tools-usbip 7.1.5-r0 (outils usbip d'Alpine Linux) — GPL-2.0 seule.
+- linux-tools-usbip (outils usbip d'Alpine Linux, version de la branche 3.24
+  d'Alpine Linux) — GPL-2.0 seule.
   Programme distinct, lancé par le Logiciel comme commande externe, installé
   tel quel depuis les paquets d'Alpine Linux, sans modification et non intégré
   au code du Logiciel. Il reste régi par la GPL-2.0 : vous pouvez en obtenir le
@@ -68,6 +69,9 @@ cette version du Logiciel :
   (https://www.kernel.org/) ;
 - kmod — GPL-2.0 ou ultérieure. Programme distinct (modprobe), installé tel
   quel depuis Alpine Linux et lancé par le Logiciel comme commande externe ;
+- BusyBox — GPL-2.0 seule. Programme distinct (mount), fourni par l'image de
+  base Alpine Linux, installé tel quel et lancé par le Logiciel comme commande
+  externe ;
 - hwids-usb (fourni par hwdata-usb d'Alpine Linux) — GPL-2.0 ou ultérieure, ou
   XFree86-1.1. Données d'identification USB, installées telles quelles ;
 - paho-mqtt 2.2.0 — double licence EPL-2.0 ou BSD-3-Clause ;
@@ -199,13 +203,16 @@ The Software uses or contains third-party components, which remain under their
 own license. This agreement does not change those licenses and does not limit
 the rights they give you. Components, in the versions shipped with this version
 of the Software:
-- linux-tools-usbip 7.1.5-r0 (usbip tools of Alpine Linux) — GPL-2.0 only.
+- linux-tools-usbip (usbip tools of Alpine Linux, version of the Alpine Linux
+  3.24 branch) — GPL-2.0 only.
   Separate program, run by the Software as an external command, installed as is
   from the Alpine Linux packages, unmodified and not built into the Software's
   code. It remains governed by the GPL-2.0: you can obtain its source code from
   Alpine Linux and the Linux kernel project (https://www.kernel.org/);
 - kmod — GPL-2.0 or later. Separate program (modprobe), installed as is from
   Alpine Linux and run by the Software as an external command;
+- BusyBox — GPL-2.0 only. Separate program (mount), part of the Alpine Linux
+  base image, installed as is and run by the Software as an external command;
 - hwids-usb (provided by Alpine Linux's hwdata-usb) — GPL-2.0 or later, or
   XFree86-1.1. USB identification data, installed as is;
 - paho-mqtt 2.2.0 — dual license EPL-2.0 or BSD-3-Clause;
