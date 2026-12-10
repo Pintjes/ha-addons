@@ -68,4 +68,49 @@ assert h2.written == []
 ls3 = sync(H())
 ls3.busy.acquire()
 assert ls3.rename("the page") is None
+
+# 2.41.5: the page sends JSON (the server refuses anything else with 415), on this button and on every POST
+import json  # noqa: E402
+import os  # noqa: E402
+import re  # noqa: E402
+import tempfile  # noqa: E402
+import urllib.error  # noqa: E402
+import urllib.request  # noqa: E402
+from http.server import ThreadingHTTPServer  # noqa: E402
+
+page = open(os.path.join(MG, "web", "index.html"), encoding="utf-8").read()
+call = re.search(r'fetch\("api/rename_nodes", \{[^}]*\}[^)]*\)', page)
+assert call and '"Content-Type": "application/json"' in call.group(0) and 'body: "{}"' in call.group(0), call
+for m in re.finditer(r'fetch\("api/\w+", \{method: "POST"[^\n]*', page):
+    assert '"Content-Type": "application/json"' in m.group(0), m.group(0)
+
+import pairing  # noqa: E402
+
+pairing.FILE = os.path.join(tempfile.mkdtemp(), "codes.json")
+import webui  # noqa: E402
+
+webui.Pairing = lambda: pairing.Pairing(pairing.FILE)
+webui.ALLOWED = {"127.0.0.1"}
+h4 = H()
+watch = types.SimpleNamespace(labels=sync(h4))
+ui = webui.WebUI(watch, types.SimpleNamespace(cache_t=1))
+srv = ThreadingHTTPServer(("127.0.0.1", 0), ui._handler())
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{srv.server_address[1]}/api/rename_nodes"
+
+
+def post(headers, data):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method="POST")) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read())
+
+
+assert post({}, b"") == (415, {"error": "JSON expected"})        # the request of 2.41.3 and 2.41.4
+assert h4.written == []
+status, res = post({"Content-Type": "application/json"}, b"{}")   # the request of the page now
+assert status == 200 and res["ok"] and "2 nodes renamed" in res["text"], (status, res)
+assert sorted(h4.written) == [0xF001, 0xF002] and ui.table.cache_t == 0
+srv.shutdown()
 print("OK")

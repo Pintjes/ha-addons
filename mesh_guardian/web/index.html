@@ -1954,7 +1954,7 @@ $("#renamebtn").addEventListener("click", async () => {
   if (b.disabled) return;
   b.disabled = true;
   try {
-    const res = await (await fetch("api/rename_nodes", {method: "POST", cache: "no-store"})).json();
+    const res = await (await fetch("api/rename_nodes", {method: "POST", cache: "no-store", headers: {"Content-Type": "application/json"}, body: "{}"})).json();
     toast(res.text || L("rn_busy"));
   } catch (e) { toast(L("error")); }
   b.disabled = false;
