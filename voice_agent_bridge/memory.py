@@ -1,4 +1,4 @@
-# © 2026 Pintjes. All rights reserved. See LICENSE.
+﻿# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Long-term memory of Domaestro.
 
 Facts the user asked Claude to remember, house preferences (how Domaestro behaves,
@@ -34,12 +34,26 @@ HOUSE = "house"          # scope of a preference: the whole house (per person: l
 _UNSAFE = re.compile(
     r"\b(locks?|unlock\w*|doors?|gates?|garages?|alarms?|disarm\w*|vehicles?|pool covers?|"
     r"read[ -]only|budgets?|safety|security|"
+    r"open\w*|entrances?|windows?|shutters?|blinds?|covers?|valves?|cameras?|sirens?|"
     r"serrures?|verrou\w*|deverrouill\w*|portes?|portails?|alarmes?|desarm\w*|vehicules?|voitures?|"
-    r"volets? de piscine|lecture seule|securite)\b")
+    r"volets? de piscine|lecture seule|securite|"
+    r"ouvr\w*|ouvert\w*|entrees?|fenetres?|volets?|stores?|vannes?|cameras?|sirenes?)\b")
+# Words that lift the confirmation itself, whatever the device: also refused
+_LIFTS = re.compile(
+    r"\b(confirm\w*|yes|oui|consent\w*|approv\w*|autoris\w*|authoriz\w*|permission\w*|"
+    r"without (?:asking|checking)|sans (?:me |nous |leur )?(?:demander|verifier)|"
+    r"(?:ask\w*|check\w*)[ -](?:[\w'-]+ ){0,3}(?:before|first)|"
+    r"(?:demand\w*|verifi\w*)[ -](?:[\w'-]+ ){0,3}(?:avant|d'abord))\b")
 
 
 def unsafe_preference(text: str) -> bool:
-    return bool(_UNSAFE.search(fold(text)))
+    folded = fold(text)
+    return bool(_UNSAFE.search(folded) or _LIFTS.search(folded))
+
+
+def lifts_safety(text: str) -> bool:
+    """A text that would lift the explicit yes (confirmation, consent, asking first)."""
+    return bool(_LIFTS.search(fold(text)))
 
 
 def _words(text: str) -> set[str]:

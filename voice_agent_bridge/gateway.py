@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -113,12 +114,56 @@ def start_ha_mcp() -> str | None:
     threading.Thread(target=watch, daemon=True).start()
     # Claude Code reaches ha-mcp through the local relay, which marks the common tools as
     # always loaded (no ToolSearch call before them); see mcp_proxy.py
+    # The relay is also the gate of the explicit yes: without it, the agent only reads.
+    mcp_proxy.entity_name = entity_name
     try:
         mcp_proxy.start(MCP_RELAY_PORT, f"http://127.0.0.1:{MCP_PORT}", secret_path)
     except OSError as exc:
-        log.warning("MCP relay not started (%s): Home Assistant tools reached directly", exc)
+        log.error("MCP relay not started (%s): Home Assistant tools in read-only mode", exc)
+        NO_GATE[0] = True
         return f"http://127.0.0.1:{MCP_PORT}{secret_path}"
     return f"http://127.0.0.1:{MCP_RELAY_PORT}{secret_path}"
+
+
+NO_GATE = [False]  # True when the relay (gate of the explicit yes) could not start
+HA_MCP_URL: list = [None]
+_NAMES: dict = {}  # entity_id -> (time, friendly name)
+
+
+def entity_name(entity_id: str) -> str:
+    """Friendly name of an entity (kept 5 minutes), or ""."""
+    now = time.monotonic()
+    hit = _NAMES.get(entity_id)
+    if hit and now - hit[0] < 300:
+        return hit[1]
+    state = ha_get("states/" + urllib.parse.quote(entity_id), timeout=5)
+    name = str(((state or {}).get("attributes") or {}).get("friendly_name") or "") \
+        if isinstance(state, dict) else ""
+    if len(_NAMES) > 2000:
+        _NAMES.clear()
+    _NAMES[entity_id] = (now, name)
+    return name
+
+
+# A clear yes: the whole message is an agreement, with no "no", "not", "wait", "but"...
+_YES = re.compile(r"^(oui|ouais|yes|yeah|yep|ok|okay|d'accord|daccord|vas[- ]y|go|confirme|je confirme|"
+                  r"i confirm|confirmed|affirmatif|ja|bien sur|absolument|sure|go ahead|do it|fais[- ]le|"
+                  r"c'est bon|exactement|tout a fait)\b")
+_NOT_YES = re.compile(r"\b(non|no|not|pas|jamais|never|attends?|wait|stop|annule\w*|cancel\w*|nee|nein|"
+                      r"plutot|rather|mais|but|sauf|except|ou|or)\b|\?")
+
+
+def clear_yes(text: str) -> bool:
+    folded = memory.fold(text).replace("’", "'").strip(" .!,;\n\t")
+    return len(folded) <= 80 and bool(_YES.match(folded)) and not _NOT_YES.search(folded)
+
+
+def armed_by_yes(turns: list, resume: str | None) -> bool:
+    """The request may unlock, open, disarm or administer: its message is a clear yes, and the
+    turn before is a question of Domaestro. resume proves that turn is what Domaestro said (the
+    history matched the one it kept), not a text sent by the client."""
+    return (bool(resume) and len(turns) >= 2 and turns[-2][0] == "assistant"
+            and turns[-2][1].rstrip().endswith("?") and clear_yes(turns[-1][1]))
 
 
 def memory_enabled() -> bool:
@@ -128,10 +173,18 @@ def memory_enabled() -> bool:
 READ_MCP_CONFIG = "mcp-read.json"
 
 
-def write_mcp_config(url: str | None) -> Path:
+def with_token(url: str, token: str | None) -> str:
+    """The address of one request: /g/<token> before the path (see mcp_proxy.Grants)."""
+    if not token:
+        return url
+    parts = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit(parts._replace(path="/g/" + token + parts.path))
+
+
+def mcp_servers(url: str | None, token: str | None = None) -> dict:
     servers = {}
     if url:
-        servers["homeassistant"] = {"type": "http", "url": url}
+        servers["homeassistant"] = {"type": "http", "url": with_token(url, token)}
     if memory_enabled():
         # Served by this gateway, on a secret path that only answers the local Claude Code
         servers["memory"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{MEMORY_PATH}"}
@@ -139,8 +192,25 @@ def write_mcp_config(url: str | None) -> Path:
         # Same: served by this gateway, reads a closed list of configuration files, never writes
         servers["config"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{CONFIG_PATH}"}
     if schedule_enabled():
-        # Same: served by this gateway, plans actions for later (run through outward())
-        servers["scheduler"] = {"type": "http", "url": f"http://127.0.0.1:{HTTP_PORT}{SCHEDULE_PATH}"}
+        # Same: served by this gateway, plans actions for later (run through outward()); the
+        # token tells it whether the request gave the explicit yes
+        servers["scheduler"] = {"type": "http", "url": with_token(
+            f"http://127.0.0.1:{HTTP_PORT}{SCHEDULE_PATH}", token)}
+    return servers
+
+
+def request_mcp_config(token: str) -> Path:
+    """The MCP configuration of one request, with its own token (removed after the request)."""
+    path = DATA_DIR / f"mcp-request-{secrets.token_hex(6)}.json"
+    path.write_text(json.dumps({"mcpServers": mcp_servers(HA_MCP_URL[0], token)}))
+    return path
+
+
+def write_mcp_config(url: str | None) -> Path:
+    HA_MCP_URL[0] = url
+    for old in DATA_DIR.glob("mcp-request-*.json"):  # left by a stop in the middle of a request
+        old.unlink(missing_ok=True)
+    servers = mcp_servers(url)
     path = DATA_DIR / "mcp.json"
     path.write_text(json.dumps({"mcpServers": servers}))
     # Speak first gets the same ha-mcp server through its /readonly address, where ha-mcp itself
@@ -526,7 +596,9 @@ def build_prompt(text: str, ha_context: str, history: list[tuple[str, str]], whe
 
 def claude_command(prompt: str, resume: str | None, mcp_config: Path,
                    read_only: bool = False) -> list[str]:
-    builtin = ["WebSearch", "WebFetch"] if OPTIONS["web_search"] else []
+    if NO_GATE[0]:
+        read_only = True  # no gate of the explicit yes: nothing may be changed
+    builtin =["WebSearch", "WebFetch"] if OPTIONS["web_search"] else []
     if OPTIONS.get("tool_search", True):
         # --tools lists the built-in tools Claude Code keeps: without ToolSearch in it,
         # Claude Code turns tool search off and sends every Home Assistant tool in full.
@@ -1373,7 +1445,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "max_items": memory.MAX_ITEMS, "max_text": memory.MAX_TEXT,
                                  "max_prefs": memory.MAX_PREFS, "max_pref_text": memory.MAX_PREF_TEXT})
             return
-        if path in (MEMORY_PATH, SCHEDULE_PATH):
+        if path in (MEMORY_PATH, SCHEDULE_PATH) or path.startswith(SCHEDULE_PATH + "/g/"):
             # These MCP servers answer POST only (no server-sent event stream)
             self.send_response(405)
             self.send_header("Allow", "POST")
@@ -1458,15 +1530,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(200, answer)
 
-    def _schedule_mcp(self):
-        """JSON-RPC requests of the local Claude Code to the planned actions MCP server."""
-        if self.client_address[0] not in LOCAL_IPS or not schedule_enabled():
+    def _schedule_mcp(self, token: str = ""):
+        """JSON-RPC requests of the local Claude Code to the planned actions MCP server. token:
+        the request's own (mcp_proxy.Grants); armed when it gave the explicit yes."""
+        armed = mcp_proxy.GRANTS.get(token) if token else False
+        if self.client_address[0] not in LOCAL_IPS or not schedule_enabled() or armed is None:
             self._post_not_found()
             return
         message = self._body(1_000_000)
         if message is None:
             return
-        answer = SCHEDULE_SERVER.handle(message)
+        answer = SCHEDULE_SERVER.handle(message, armed=armed)
         if answer is None:  # notifications only
             self.send_response(202)
             self.send_header("Content-Length", "0")
@@ -1529,8 +1603,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == CONFIG_PATH:
             self._config_mcp()
             return
-        if path == SCHEDULE_PATH:
-            self._schedule_mcp()
+        if path == SCHEDULE_PATH or path.startswith(SCHEDULE_PATH + "/g/"):
+            self._schedule_mcp(path[len(SCHEDULE_PATH) + 3:])
             return
         if path == "/api/memory":
             self._memory_panel()
@@ -1664,13 +1738,25 @@ class Handler(BaseHTTPRequestHandler):
             def on_text(piece):
                 pass
 
+        # The gate of the explicit yes (mcp_proxy): this request may unlock, open, disarm or
+        # administer only when it answers a question of Domaestro with a clear yes
+        armed = armed_by_yes(turns, resume)
+        if armed:
+            log.info("Explicit yes to a question: actions that need it are allowed in this request")
+        token = mcp_proxy.GRANTS.open(armed)
+        config = None
         try:
-            text, session_id = run_claude(prompt, resume, self.mcp_config, on_text)
+            config = request_mcp_config(token)
+            text, session_id = run_claude(prompt, resume, config, on_text)
         except Exception as exc:  # noqa: BLE001 - always answer the speaker
             log.exception("Gateway failure")
             text, session_id = T["err_generic"], None
             on_text(text)
             log.debug("%s", exc)
+        finally:
+            mcp_proxy.GRANTS.close(token)
+            if config:
+                config.unlink(missing_ok=True)
 
         if session_id:
             SESSIONS.put(turns + [("assistant", text)], session_id, prompt_id)

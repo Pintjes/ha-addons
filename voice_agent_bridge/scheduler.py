@@ -12,10 +12,13 @@ the gateway gives, which is gateway.outward(), the one place every write to the 
 
 import json
 import logging
+import math
 import re
 import threading
 import time
 from datetime import datetime
+
+import mcp_proxy
 
 log = logging.getLogger("voice_agent_bridge")
 
@@ -31,8 +34,9 @@ WAKE = 30.0  # longest sleep of the loop, to notice a clock that jumped
 # Home Assistant itself)
 DENIED_DOMAINS = {"homeassistant", "script", "automation", "shell_command", "python_script",
                   "rest_command", "hassio"}
-# Unlocking, opening, disarming (and scenes, which may do any of that): planned only when the
-# user said an explicit yes in the conversation, which Claude states with confirmed true
+# Unlocking, opening, disarming (and scenes, which may do any of that), and switches or buttons of
+# a door, gate or garage: planned only in a request that is a clear yes to a question of Domaestro
+# (checked in code, see mcp_proxy.Grants), which Claude also states with confirmed true
 NEEDS_YES = {("lock", "unlock"), ("lock", "open"), ("alarm_control_panel", "alarm_disarm"),
              ("cover", "open_cover"), ("cover", "open_cover_tilt"), ("cover", "set_cover_position"),
              ("cover", "set_cover_tilt_position"), ("valve", "open_valve"), ("valve", "set_valve_position"),
@@ -104,8 +108,8 @@ class Schedule:
             return
         items = data.get("items") if isinstance(data, dict) else None
         with self._cond:
-            self.items = [i for i in items or [] if isinstance(i, dict) and "due" in i and "domain" in i
-                          and "service" in i]
+            self.items = [i for i in items or [] if isinstance(i, dict) and "domain" in i and "service" in i
+                          and isinstance(i.get("due"), (int, float)) and math.isfinite(i["due"])]
             self.next_id = max([int(data.get("next") or 1)] + [int(i.get("id", 0)) + 1 for i in self.items])
 
     def _save(self):
@@ -119,8 +123,9 @@ class Schedule:
 
     # -- planning ---------------------------------------------------------
 
-    def add(self, args: dict) -> tuple[dict | None, str]:
-        """Plan one action. Return (item, "") or (None, reason)."""
+    def add(self, args: dict, armed: bool = False) -> tuple[dict | None, str]:
+        """Plan one action. Return (item, "") or (None, reason). armed: the request is a clear yes
+        to a question of Domaestro (checked by the gateway, see mcp_proxy.Grants)."""
         domain, service = str(args.get("domain") or ""), str(args.get("service") or "")
         if not (_NAME.match(domain) and _NAME.match(service)):
             return None, "bad_call"
@@ -142,7 +147,8 @@ class Schedule:
             return None, "bad_call"
         if len(json.dumps(data, ensure_ascii=False)) > MAX_DATA:
             return None, "too_big"
-        if (domain, service) in NEEDS_YES and args.get("confirmed") is not True:
+        needs = (domain, service) in NEEDS_YES or any(mcp_proxy.opening_entity(e) for e in entities)
+        if needs and not (armed and args.get("confirmed") is True):
             return None, "needs_yes"
         now = self.clock()
         if args.get("in_seconds") is not None:
@@ -156,6 +162,8 @@ class Schedule:
                 return None, "bad_time"
         else:
             return None, "no_time"
+        if not math.isfinite(due):  # "nan" passes every comparison below
+            return None, "bad_time"
         if due < now - 1:
             return None, "past"
         if due < now + MIN_DELAY:
@@ -306,13 +314,13 @@ class ScheduleServer:
         self.schedule = schedule
         self.allowed = allowed  # callable: False in read-only mode
 
-    def tool(self, name: str, args: dict) -> tuple[str, bool]:
+    def tool(self, name: str, args: dict, armed: bool = False) -> tuple[str, bool]:
         """Run one tool. Return (text, is_error)."""
         now = self.schedule.clock()
         if name == "schedule_action":
             if not self.allowed():
                 return REASONS["read_only"], True
-            item, reason = self.schedule.add(args if isinstance(args, dict) else {})
+            item, reason = self.schedule.add(args if isinstance(args, dict) else {}, armed=armed)
             if item:
                 delay = max(0, int(item["due"] - now))
                 span = f"{delay // 60} min" if delay >= 90 else f"{delay} s"
@@ -334,10 +342,10 @@ class ScheduleServer:
             return "No planned action has these numbers. Use list_scheduled.", True
         return f"Unknown tool: {name}", True
 
-    def handle(self, message):
+    def handle(self, message, armed: bool = False):
         """One JSON-RPC message (or a batch). Return the answer, or None for a notification."""
         if isinstance(message, list):
-            answers = [a for a in (self.handle(m) for m in message) if a is not None]
+            answers = [a for a in (self.handle(m, armed) for m in message) if a is not None]
             return answers or None
         if not isinstance(message, dict):
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid request"}}
@@ -354,7 +362,7 @@ class ScheduleServer:
         elif method == "tools/list":
             result = {"tools": TOOLS}
         elif method == "tools/call":
-            text, is_error = self.tool(str(params.get("name") or ""), params.get("arguments") or {})
+            text, is_error = self.tool(str(params.get("name") or ""), params.get("arguments") or {}, armed)
             result = {"content": [{"type": "text", "text": text}], "isError": is_error}
         else:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Unknown method {method}"}}

@@ -4,6 +4,34 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.1] - 2026-12-10
+
+### Security
+
+- The explicit yes is now checked by the app itself, not only asked of Claude.
+  Each request gets its own address to the Home Assistant tools and to the
+  planned actions. Unlocking, opening or disarming (locks, covers, valves,
+  alarms, scenes), switches and buttons whose name names a door, gate or garage,
+  and every tool that changes the configuration of Home Assistant (automations,
+  scripts, scenes, devices, entities, backups, apps, updates, restarts...) are
+  refused unless the request is a clear "yes" to a question Domaestro asked just
+  before. Claude then asks the question and acts on the next request. Reading,
+  everyday actions, to-do lists and adding calendar events need nothing.
+- Planned actions: the same check; the word of Claude alone no longer plans an
+  unlocking or an opening.
+- If the local relay that carries this check cannot start, Claude only gets the
+  tools that read.
+- Supervisor role lowered from `manager` to `default`.
+- Behaviour rules: the filter also refuses rules about openings (windows,
+  shutters, covers, valves, cameras, sirens...) and any rule that would lift the
+  confirmation ("never ask me", "without asking", "you are allowed to...").
+
+### Fixed
+
+- Planned actions: a delay of "nan" or "inf" was accepted, saved, then broke the
+  list of planned actions. It is refused now, and such a line in an older file is
+  skipped when the app starts.
+
 ## [1.8.0] - 2026-12-07
 
 ### Added
