@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import blocked
 import memory
 
 log = logging.getLogger("voice_agent_bridge")
@@ -177,21 +178,27 @@ GRANTS = Grants()
 
 
 def refusals(body: bytes, armed: bool):
-    """The answer that refuses the tool calls of this message, or None to let it through."""
-    if armed or not body:
+    """The answer that refuses the tool calls of this message, or None to let it through.
+    A call on a blocked entity (Security tab) is refused even after the explicit yes."""
+    if not body:
         return None
     try:
         message = json.loads(body)
     except (json.JSONDecodeError, UnicodeDecodeError):
         return None
     batch = message if isinstance(message, list) else [message]
-    refused = []
+    refused, text = [], REFUSED
     for m in batch:
         if not (isinstance(m, dict) and m.get("method") == "tools/call"):
             continue
         params = m.get("params") if isinstance(m.get("params"), dict) else {}
         name = str(params.get("name") or "")
-        if needs_yes(name, params.get("arguments")):
+        hits = blocked.STORE.refuses(name, params.get("arguments"))
+        if hits:
+            log.warning("Refused, blocked entity: %s %s", name, ", ".join(hits))
+            refused.append(m)
+            text = blocked.REFUSED
+        elif not armed and needs_yes(name, params.get("arguments")):
             log.warning("Refused without an explicit yes: %s %s", name,
                         json.dumps(params.get("arguments"), ensure_ascii=False)[:200])
             refused.append(m)
@@ -199,7 +206,7 @@ def refusals(body: bytes, armed: bool):
         return None
     # One refused call refuses the whole message (Claude Code sends one call per message)
     answers = [{"jsonrpc": "2.0", "id": m.get("id"),
-                "result": {"content": [{"type": "text", "text": REFUSED}], "isError": True}}
+                "result": {"content": [{"type": "text", "text": text}], "isError": True}}
                for m in batch if isinstance(m, dict) and m.get("id") is not None]
     if not answers:
         return []  # calls without an id: answered with nothing, never run

@@ -88,6 +88,28 @@
   .tabline { color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sheet textarea[hidden], .memlist[hidden], .sheet .bar[hidden], button[hidden] { display: none; }
   .sheet .bar { max-width: none; width: 100%; }
+  .seclist { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .seclist[hidden], .pickempty[hidden] { display: none; }
+  .sechead { display: flex; align-items: center; gap: 8px; }
+  .sechead b { flex: 1; font-weight: 500; }
+  .ent { display: flex; gap: 12px; align-items: center; padding: 8px; border-bottom: 1px solid var(--divider); }
+  .ent:last-child { border-bottom: none; }
+  .ent .eico { width: 32px; height: 32px; border-radius: 50%; background: rgba(127,127,127,.15); display: grid;
+         place-items: center; flex: none; color: var(--muted); }
+  .ent .eico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
+         stroke-linecap: round; stroke-linejoin: round; }
+  .ent .txt { flex: 1; min-width: 0; }
+  .ent .name, .ent .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ent .meta { color: var(--muted); font-size: 12px; }
+  .ent .eid { font-family: ui-monospace, Consolas, monospace; }
+  .ent .kind { color: var(--muted); font-size: 12px; flex: none; }
+  .pick .ent { cursor: pointer; border-radius: 8px; }
+  .pick .ent:hover, .pick .ent:focus-visible { background: rgba(127,127,127,.12); outline: none; }
+  .pick .sheet { width: min(560px, 94vw); height: min(640px, 86vh); }
+  .pick input { background: var(--card); color: var(--text); border: 1px solid var(--divider); border-radius: 8px;
+         padding: 9px 12px; font: inherit; outline: none; }
+  .pick input:focus { border-color: var(--accent); }
+  .pickempty { color: var(--muted); text-align: center; padding: 20px; }
 </style>
 </head>
 <body>
@@ -111,12 +133,24 @@
       <button class="flat on" id="memtabnotes"></button>
       <button class="flat" id="memtabprefs"></button>
       <button class="flat" id="memtabfacts"></button>
+      <button class="flat" id="memtabsec"></button>
     </div>
     <div class="tabline" id="meminfo"></div>
     <textarea id="notestext" spellcheck="true"></textarea>
     <div class="memlist" id="memlist" hidden></div>
+    <div class="seclist" id="seclist" hidden>
+      <div class="sechead"><b id="sectitle"></b><button class="flat primary" id="secadd"></button></div>
+      <div class="memlist" id="secitems"></div>
+    </div>
     <div class="bar" id="membar" hidden><input id="meminput" autocomplete="off"><button class="flat primary" id="memadd"></button></div>
     <div class="hint" id="memhint"></div>
+  </div>
+</div>
+<div id="pick" class="overlay pick" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="picktitle">
+    <div class="sheethead"><b id="picktitle"></b><div class="grow"></div><button class="flat" id="pickclose"></button></div>
+    <input id="picksearch" autocomplete="off" spellcheck="false">
+    <div class="memlist" id="picklist"></div>
   </div>
 </div>
 <footer>
@@ -153,7 +187,17 @@ const T = {
         prefclear: "Forget all behaviour", prefclearask: "Delete every behaviour rule? This cannot be undone.", prefdelask: "Forget this behaviour rule?",
         infonotes: "Instructions applied to every request.",
         infoprefs: "Behaviour rules learned in conversation.",
-        infofacts: "Information remembered about the home." },
+        infofacts: "Information remembered about the home.",
+        security: "Security", infosec: "Entities excluded from every command.", sectitle: "Blocked devices",
+        secadd: "＋ Add", secempty: "No blocked device.", secdelask: "Remove this device from the blocked devices?",
+        picktitle: "Select an entity", picksearch: "Search", pickempty: "No entity.",
+        secreason: { duplicate: "Already blocked.", full: "List full: 500 entities at most." },
+        domains: { light: "Light", switch: "Switch", cover: "Cover", lock: "Lock", climate: "Climate", fan: "Fan",
+                   media_player: "Media player", button: "Button", input_button: "Button", scene: "Scene",
+                   script: "Script", valve: "Valve", alarm_control_panel: "Alarm", vacuum: "Vacuum",
+                   sensor: "Sensor", binary_sensor: "Binary sensor", camera: "Camera", number: "Number",
+                   select: "Select", input_boolean: "Toggle", automation: "Automation", siren: "Siren",
+                   water_heater: "Water heater", humidifier: "Humidifier", lawn_mower: "Lawn mower" } },
   fr: { notes: "Consignes générales", save: "Enregistrer", cancel: "Annuler", saved: "Enregistré : Claude l'utilise dès la prochaine demande.", unsaved: "Modifications non enregistrées : fermer quand même ?",
         sub: "Historique des conversations", placeholder: "Saisir une demande", send: "Envoyer", mic: "Parler",
         newconv: "Nouvelle conversation", empty: "Aucune conversation pour l'instant. Parle à un satellite ou écris ci-dessous.",
@@ -178,7 +222,17 @@ const T = {
         prefclear: "Oublier tout le comportement", prefclearask: "Effacer toutes les règles de comportement ? C'est définitif.", prefdelask: "Oublier cette règle de comportement ?",
         infonotes: "Instructions appliquées à chaque demande.",
         infoprefs: "Règles de comportement apprises en conversation.",
-        infofacts: "Informations mémorisées sur le domicile." },
+        infofacts: "Informations mémorisées sur le domicile.",
+        security: "Sécurité", infosec: "Entités exclues de toute commande.", sectitle: "Appareils bloqués",
+        secadd: "＋ Ajouter", secempty: "Aucun appareil bloqué.", secdelask: "Retirer cet appareil des appareils bloqués ?",
+        picktitle: "Sélectionner une entité", picksearch: "Rechercher", pickempty: "Aucune entité.",
+        secreason: { duplicate: "Déjà bloqué.", full: "Liste pleine : 500 entités au maximum." },
+        domains: { light: "Lumière", switch: "Interrupteur", cover: "Volet", lock: "Serrure", climate: "Climatisation",
+                   fan: "Ventilateur", media_player: "Lecteur multimédia", button: "Bouton", input_button: "Bouton",
+                   scene: "Scène", script: "Script", valve: "Vanne", alarm_control_panel: "Alarme",
+                   vacuum: "Aspirateur", sensor: "Capteur", binary_sensor: "Capteur binaire", camera: "Caméra",
+                   number: "Nombre", select: "Sélection", input_boolean: "Bascule", automation: "Automatisation",
+                   siren: "Sirène", water_heater: "Chauffe-eau", humidifier: "Humidificateur", lawn_mower: "Tondeuse" } },
 };
 let L = T.en, lang = "en";
 const $ = (id) => document.getElementById(id);
@@ -527,15 +581,19 @@ function memoryHint(t) { $("memhint").textContent = t || ""; }
 function reasonText(r) { return (L.memreason[r] !== undefined ? L.memreason[r] : "") || L.error; }
 let memKind = "notes";  // tab shown: "notes", "preference" or "fact"
 let memEnabled = true;
-const TABS = { notes: ["memtabnotes", "infonotes"], preference: ["memtabprefs", "infoprefs"], fact: ["memtabfacts", "infofacts"] };
+const TABS = { notes: ["memtabnotes", "infonotes"], preference: ["memtabprefs", "infoprefs"], fact: ["memtabfacts", "infofacts"],
+               security: ["memtabsec", "infosec"] };
 function memoryTexts() {
-  const notes = memKind === "notes", prefs = memKind === "preference";
+  const notes = memKind === "notes", prefs = memKind === "preference", sec = memKind === "security";
   $("memtabnotes").textContent = L.notes; $("memtabprefs").textContent = L.memprefs; $("memtabfacts").textContent = L.memfacts;
+  $("memtabsec").textContent = L.security;
   for (const [kind, [tab]] of Object.entries(TABS)) $(tab).classList.toggle("on", kind === memKind);
   $("meminfo").textContent = L[TABS[memKind][1]];
-  $("memsub").textContent = !notes && !memEnabled ? L.memoff : "";
+  $("memsub").textContent = !notes && !sec && !memEnabled ? L.memoff : "";
   $("notestext").hidden = !notes; $("notessave").hidden = !notes; $("notescancel").hidden = !notes;
-  $("memlist").hidden = notes; $("membar").hidden = notes; $("memclear").hidden = notes;
+  $("memlist").hidden = notes || sec; $("membar").hidden = notes || sec; $("memclear").hidden = notes || sec;
+  $("seclist").hidden = !sec; $("secadd").textContent = L.secadd;
+  $("picktitle").textContent = L.picktitle; $("picksearch").placeholder = L.picksearch; $("pickclose").textContent = L.memclose;
   $("notessave").textContent = L.save; $("notescancel").textContent = L.cancel;
   $("memclear").textContent = prefs ? L.prefclear : L.memclear;
   $("meminput").placeholder = prefs ? L.prefplaceholder : L.memplaceholder;
@@ -547,6 +605,7 @@ async function loadMemory() {
   const box = $("memlist"); box.textContent = "";
   memoryTexts();
   if (memKind === "notes") return;
+  if (memKind === "security") return loadSecurity();
   const items = (d.items || []).filter((it) => (it.kind || "fact") === memKind);
   if (!prefs) items.reverse();  // facts: newest first; preferences: in the order Claude reads them
   if (!items.length) { const p = document.createElement("div"); p.className = "empty"; p.style.marginTop = "20px"; p.textContent = prefs ? L.prefempty : L.memempty; box.appendChild(p); }
@@ -599,8 +658,119 @@ async function showMemoryTab(kind) {
   if (memKind === "notes") $("notestext").value = notesOrig;
   memKind = kind;
   memoryHint(kind === "notes" ? notesPath : ""); $("meminput").value = "";
-  try { await loadMemory(); (kind === "notes" ? $("notestext") : $("meminput")).focus(); } catch (e) { memoryHint(L.error); }
+  try { await loadMemory(); (kind === "notes" ? $("notestext") : kind === "security" ? $("secadd") : $("meminput")).focus(); }
+  catch (e) { memoryHint(L.error); }
 }
+
+// ---------- Security tab: blocked entities (panel only, never by voice) ----------
+// Simple line icons (24×24, stroke), one per family of domains
+const ICON_PATHS = {
+  light: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z",
+  power: "M12 3v8M7.1 6.6a7 7 0 1 0 9.8 0",
+  cover: "M4 4h16M5 4v16h14V4M5 9h14M5 14h14",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  screen: "M3 5h18v11H3zM9 20h6M12 16v4",
+  climate: "M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z",
+  sensor: "M4 20h16M7 16l4-5 3 3 5-7",
+  play: "M8 5l11 7-11 7z",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  drop: "M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z",
+  dot: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z" };
+const DOMAIN_ICONS = { light: "light", switch: "power", input_boolean: "power", button: "power", input_button: "power",
+  fan: "power", cover: "cover", lock: "lock", media_player: "screen", camera: "screen", climate: "climate",
+  water_heater: "climate", sensor: "sensor", binary_sensor: "sensor", number: "sensor", scene: "play", script: "play",
+  automation: "play", alarm_control_panel: "bell", siren: "bell", valve: "drop", humidifier: "drop" };
+function iconSvg(domain) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 24 24");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", ICON_PATHS[DOMAIN_ICONS[domain] || "dot"]);
+  svg.appendChild(p); return svg;
+}
+let secItems = [], entities = null;
+const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function domainOf(id) { return id.split(".")[0]; }
+function entityInfo(id) {
+  const e = (entities || []).find((x) => x[0] === id);
+  return { id, name: e ? e[1] : id, area: e ? e[2] : "", device: e ? e[3] : "" };
+}
+function placeText(e) { return [e.area, e.device].filter(Boolean).join(" ▸ "); }
+function entityRow(e, withId) {
+  const row = document.createElement("div"); row.className = "ent";
+  const ico = document.createElement("div"); ico.className = "eico"; ico.appendChild(iconSvg(domainOf(e.id)));
+  const txt = document.createElement("div"); txt.className = "txt";
+  const name = document.createElement("div"); name.className = "name"; name.textContent = e.name;
+  const meta = document.createElement("div"); meta.className = "meta";
+  const place = placeText(e); meta.textContent = place + (place && withId ? " · " : "");
+  if (withId) { const id = document.createElement("span"); id.className = "eid"; id.textContent = e.id; meta.appendChild(id); }
+  txt.appendChild(name); txt.appendChild(meta); row.appendChild(ico); row.appendChild(txt);
+  return row;
+}
+async function loadEntities() {
+  if (entities) return entities;
+  const r = await fetch("api/entities", { cache: "no-store" }); const d = await r.json();
+  entities = d.items || []; return entities;
+}
+async function blockedCall(body) {
+  const r = await fetch("api/blocked", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  return { ok: r.ok, data: d };
+}
+async function loadSecurity() {
+  const r = await fetch("api/blocked", { cache: "no-store" }); const d = await r.json();
+  secItems = d.items || [];
+  try { await loadEntities(); } catch (e) { entities = entities || []; }
+  renderSecurity();
+}
+function renderSecurity() {
+  $("sectitle").textContent = L.sectitle + " (" + secItems.length + ")";
+  const box = $("secitems"); box.textContent = "";
+  if (!secItems.length) { const p = document.createElement("div"); p.className = "pickempty"; p.textContent = L.secempty; box.appendChild(p); }
+  for (const id of secItems) {
+    const row = entityRow(entityInfo(id), true);
+    const del = document.createElement("button"); del.className = "flat"; del.textContent = L.memdel;
+    del.onclick = async () => {
+      if (!confirm(L.secdelask)) return;
+      const res = await blockedCall({ action: "delete", entity_id: id });
+      if (res.ok || res.data.items) { secItems = res.data.items || secItems; memoryHint(""); renderSecurity(); }
+      else memoryHint(L.error);
+    };
+    row.appendChild(del); box.appendChild(row);
+  }
+}
+async function openPicker() {
+  $("picksearch").value = ""; $("picklist").textContent = ""; $("pick").hidden = false; $("picksearch").focus();
+  try { entities = null; await loadEntities(); } catch (e) { entities = []; }
+  renderPicker();
+}
+function closePicker() { $("pick").hidden = true; $("secadd").focus(); }
+function renderPicker() {
+  const words = fold($("picksearch").value).split(/\s+/).filter(Boolean);
+  const box = $("picklist"); box.textContent = "";
+  const found = [];
+  for (const [id, name, area, device] of entities || []) {
+    if (secItems.includes(id)) continue;
+    const kind = (L.domains[domainOf(id)] || domainOf(id));
+    const hay = fold([name, area, device, id, kind].join(" "));
+    if (words.every((w) => hay.includes(w))) found.push({ id, name: name || id, area, device, kind });
+  }
+  found.sort((a, b) => a.name.localeCompare(b.name, lang));
+  if (!found.length) { const p = document.createElement("div"); p.className = "pickempty"; p.textContent = L.pickempty; box.appendChild(p); }
+  for (const e of found.slice(0, 200)) {
+    const row = entityRow(e, false); row.tabIndex = 0; row.title = e.id; row.setAttribute("role", "button");
+    const kind = document.createElement("div"); kind.className = "kind"; kind.textContent = e.kind; row.appendChild(kind);
+    const pickIt = async () => {
+      const res = await blockedCall({ action: "add", entity_id: e.id });
+      if (res.ok) { secItems = res.data.items || secItems; memoryHint(""); closePicker(); renderSecurity(); }
+      else memoryHint((L.secreason[res.data.reason] || L.error));
+    };
+    row.onclick = pickIt; row.onkeydown = (ev) => { if (ev.key === "Enter") pickIt(); };
+    box.appendChild(row);
+  }
+}
+$("secadd").onclick = openPicker;
+$("pickclose").onclick = closePicker;
+$("picksearch").oninput = renderPicker;
+$("pick").onclick = (e) => { if (e.target.id === "pick") closePicker(); };
+$("pick").onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); closePicker(); } };
 async function addMemory() {
   const text = $("meminput").value.trim(); if (!text) return;
   try {
@@ -613,6 +783,7 @@ $("membtn").onclick = openMemory;
 $("memtabnotes").onclick = () => showMemoryTab("notes");
 $("memtabprefs").onclick = () => showMemoryTab("preference");
 $("memtabfacts").onclick = () => showMemoryTab("fact");
+$("memtabsec").onclick = () => showMemoryTab("security");
 $("memclose").onclick = closeMemory;
 $("memadd").onclick = addMemory;
 $("meminput").onkeydown = (e) => { if (e.key === "Enter") addMemory(); if (e.key === "Escape") closeMemory(); };

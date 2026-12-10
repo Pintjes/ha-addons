@@ -22,6 +22,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import blocked
 import config_files
 import mcp_proxy
 import memory
@@ -385,6 +386,9 @@ def run_planned(domain: str, service: str, body: dict):
     one gate of every write (a check added there covers the planned actions too)."""
     if not schedule_enabled():
         return "read-only mode"
+    hits = blocked.STORE.hits(body)
+    if hits:  # blocked in the Security tab after it was planned
+        return "blocked entity: " + ", ".join(hits)
     return outward("ha", f"services/{domain}/{service}", body)
 
 
@@ -1445,6 +1449,14 @@ class Handler(BaseHTTPRequestHandler):
                                  "max_items": memory.MAX_ITEMS, "max_text": memory.MAX_TEXT,
                                  "max_prefs": memory.MAX_PREFS, "max_pref_text": memory.MAX_PREF_TEXT})
             return
+        if path == "/api/blocked":
+            if self._ingress_only():
+                self._json(200, {"items": blocked.STORE.all()})
+            return
+        if path == "/api/entities":
+            if self._ingress_only():
+                self._json(200, {"items": blocked.ENTITIES.get()})
+            return
         if path in (MEMORY_PATH, SCHEDULE_PATH) or path.startswith(SCHEDULE_PATH + "/g/"):
             # These MCP servers answer POST only (no server-sent event stream)
             self.send_response(405)
@@ -1595,6 +1607,26 @@ class Handler(BaseHTTPRequestHandler):
             # A preference changed in the panel: the Claude sessions in progress do not know it
             PANEL_REVISION[0] += 1
 
+    def _blocked_panel(self):
+        """Panel, Security tab: block an entity (add) or stop blocking it (delete). Never by voice."""
+        if not self._ingress_only():
+            return
+        body = self._body()
+        if body is None:
+            return
+        if not isinstance(body, dict):
+            body = {}
+        action = body.get("action")
+        if action == "add":
+            reason = blocked.STORE.add(body.get("entity_id"))
+            self._json(200 if not reason else 400, {"ok": not reason, "reason": reason,
+                                                    "items": blocked.STORE.all()})
+        elif action == "delete":
+            gone = blocked.STORE.remove(body.get("entity_id"))
+            self._json(200 if gone else 404, {"ok": gone, "items": blocked.STORE.all()})
+        else:
+            self._json(400, {"error": "Unknown action"})
+
     def do_POST(self):
         path = self.path.split("?")[0].rstrip("/")
         if path == MEMORY_PATH:
@@ -1608,6 +1640,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/memory":
             self._memory_panel()
+            return
+        if path == "/api/blocked":
+            self._blocked_panel()
             return
         if path == "/api/notes":
             if not self._ingress_only():
@@ -1805,6 +1840,9 @@ def main():
                  len(MEMORY.facts()), len(MEMORY.preferences()))
     else:
         log.info("Memory: off (saved facts are kept but not used)")
+    blocked.STORE.path = DATA_DIR / "blocked.json"
+    blocked.STORE.load()
+    log.info("Blocked entities: %d", len(blocked.STORE.all()))
     log.info("Speaks first: %s", "on" if spontaneous_enabled() else "off")
     log.info("Configuration files: %s", "readable (closed list, read only)" if config_access_enabled() else "off")
     log.info("Position of the person speaking: %s", "on" if position_enabled() else "off")

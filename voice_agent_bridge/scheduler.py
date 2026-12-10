@@ -18,6 +18,7 @@ import threading
 import time
 from datetime import datetime
 
+import blocked
 import mcp_proxy
 
 log = logging.getLogger("voice_agent_bridge")
@@ -65,6 +66,7 @@ REASONS = {
                  "the user (one question, e.g. \"Do you confirm that I … at …?\"). Only after a yes in "
                  "this conversation, call again with confirmed true.",
     "too_big": f"Refused: the data of one action holds at most {MAX_DATA} characters.",
+    "blocked": blocked.REFUSED,
 }
 
 
@@ -146,6 +148,8 @@ class Schedule:
             return None, "bad_call"
         if len(json.dumps(data, ensure_ascii=False)) > MAX_DATA:
             return None, "too_big"
+        if blocked.STORE.hits([entities, data]):
+            return None, "blocked"
         needs = (domain, service) in NEEDS_YES or any(mcp_proxy.opening_entity(e) for e in entities)
         if needs and not (armed and args.get("confirmed") is True):
             return None, "needs_yes"

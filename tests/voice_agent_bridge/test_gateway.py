@@ -2668,6 +2668,119 @@ class ExplicitYesGate(unittest.TestCase):
         self.assertNotIn("manager", text)
 
 
+class BlockedEntities(unittest.TestCase):
+    """Security tab: entities Domaestro never acts on, set in the panel only, checked in code."""
+
+    def setUp(self):
+        import blocked
+        self.blocked = blocked
+        self.path = TMP / "blocked-test.json"
+        self.path.unlink(missing_ok=True)
+        self.store = blocked.Blocked(self.path)
+        patcher = mock.patch.object(blocked, "STORE", self.store)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def message(params, mid=3):
+        return json.dumps({"jsonrpc": "2.0", "id": mid, "method": "tools/call", "params": params}).encode()
+
+    def test_store_keeps_the_list(self):
+        self.assertEqual(self.store.add("light.garage"), "")
+        self.assertEqual(self.store.add("Light.Garage"), "duplicate")
+        self.assertEqual(self.store.add("not an id"), "bad")
+        self.assertEqual(self.store.add("cover.porte"), "")
+        again = self.blocked.Blocked(self.path)
+        again.load()
+        self.assertEqual(again.all(), ["light.garage", "cover.porte"])
+        self.assertTrue(again.remove("light.garage"))
+        self.assertFalse(again.remove("light.garage"))
+        with mock.patch.object(self.blocked, "MAX_ITEMS", 1):
+            self.assertEqual(again.add("switch.x"), "full")
+
+    def test_relay_refuses_a_blocked_entity_even_after_the_yes(self):
+        import mcp_proxy
+        self.store.add("switch.pompe")
+        call = {"name": "ha_call_service", "arguments": {"domain": "switch", "service": "turn_on",
+                                                         "entity_id": "switch.pompe"}}
+        for armed in (False, True):
+            with self.assertLogs("voice_agent_bridge", level="WARNING") as logs:
+                answer = mcp_proxy.refusals(self.message(call), armed)
+            self.assertTrue(answer["result"]["isError"])
+            self.assertIn("blocked in the Security tab", answer["result"]["content"][0]["text"])
+            self.assertTrue(any("blocked entity: ha_call_service switch.pompe" in m for m in logs.output))
+        # Inside data, in a list, in a bulk call: refused too
+        for args in ({"domain": "homeassistant", "service": "turn_on", "data": {"entity_id": ["light.a", "switch.pompe"]}},):
+            self.assertIsNotNone(mcp_proxy.refusals(self.message({"name": "ha_call_service", "arguments": args}), True))
+        bulk = {"name": "ha_bulk_control", "arguments": {"operations": [{"entity_id": "switch.pompe", "action": "turn_off"}]}}
+        self.assertIsNotNone(mcp_proxy.refusals(self.message(bulk), True))
+        # Reading stays possible; other entities and calls by area pass
+        self.assertIsNone(mcp_proxy.refusals(self.message({"name": "ha_get_state", "arguments": {"entity_id": "switch.pompe"}}), False))
+        self.assertIsNone(mcp_proxy.refusals(self.message({"name": "ha_call_service", "arguments": {
+            "domain": "switch", "service": "turn_on", "entity_id": "switch.pompe_2"}}), False))
+        self.assertIsNone(mcp_proxy.refusals(self.message({"name": "ha_call_service", "arguments": {
+            "domain": "light", "service": "turn_on", "data": {"area_id": "jardin"}}}), False))
+
+    def test_planned_actions_on_a_blocked_entity(self):
+        self.store.add("light.terrasse")
+        sched = scheduler.Schedule(TMP / "sched-blocked.json", lambda *a: None, clock=lambda: 1000.0)
+        item, reason = sched.add({"domain": "light", "service": "turn_on", "entity_id": "light.terrasse",
+                                  "in_seconds": 60})
+        self.assertEqual((item, reason), (None, "blocked"))
+        self.assertIn("Security tab", scheduler.REASONS["blocked"])
+        # Blocked after it was planned: not run
+        with mock.patch.object(gateway, "outward") as out:
+            self.assertIn("blocked entity", gateway.run_planned("light", "turn_on", {"entity_id": "light.terrasse"}))
+            out.assert_not_called()
+
+    def test_panel_api(self):
+        with LocalServer() as s:
+            self.assertEqual(s.post("/api/blocked", {"action": "add", "entity_id": "lock.entree"}),
+                             (200, {"ok": True, "reason": "", "items": ["lock.entree"]}))
+            self.assertEqual(s.post("/api/blocked", {"action": "add", "entity_id": "lock.entree"})[1]["reason"], "duplicate")
+            self.assertEqual(s.post("/api/blocked", {"action": "add", "entity_id": "x"})[0], 400)
+            listed = json.loads(urllib.request.urlopen(s.base + "/api/blocked", timeout=5).read())
+            self.assertEqual(listed, {"items": ["lock.entree"]})
+            self.assertEqual(s.post("/api/blocked", {"action": "delete", "entity_id": "lock.entree"}),
+                             (200, {"ok": True, "items": []}))
+            self.assertEqual(s.post("/api/blocked", {"action": "delete", "entity_id": "lock.entree"})[0], 404)
+            self.assertEqual(s.post("/api/blocked", {"action": "?"})[0], 400)
+            with mock.patch.object(self.blocked.ENTITIES, "get", lambda: [["light.a", "A", "Salon", "Lampe"]]):
+                ents = json.loads(urllib.request.urlopen(s.base + "/api/entities", timeout=5).read())
+            self.assertEqual(ents, {"items": [["light.a", "A", "Salon", "Lampe"]]})
+
+    def test_entities_template(self):
+        seen = []
+
+        def fake_urlopen(req, timeout=0):
+            seen.append(json.loads(req.data))
+            body = json.dumps([["light.a", "Lampe", "Salon", "Lampadaire"], ["bad"]]).encode()
+            return mock.MagicMock(__enter__=lambda s: mock.MagicMock(read=lambda: body), __exit__=lambda *a: None)
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
+                mock.patch.object(self.blocked.urllib.request, "urlopen", fake_urlopen):
+            self.assertEqual(self.blocked.render(), [["light.a", "Lampe", "Salon", "Lampadaire"]])
+        self.assertIn("area_name(s.entity_id)", seen[0]["template"])
+
+    def test_panel_calls_the_api_with_json(self):
+        html = (ADDON / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('fetch("api/blocked", { method: "POST", headers: { "Content-Type": "application/json" }', html)
+        self.assertIn('fetch("api/entities"', html)
+        self.assertIn('id="memtabsec"', html)
+        for text in ("Entities excluded from every command.", "Entités exclues de toute commande.",
+                     "Sélectionner une entité", "Appareils bloqués"):
+            self.assertIn(text, html)
+        self.assertNotIn('class="info"', html)
+        # Never by voice: no tool of Claude touches the list
+        source = (ADDON / "gateway.py").read_text(encoding="utf-8")
+        panel = source[source.index("def _blocked_panel"):source.index("def do_POST")]
+        for call in ("STORE.add(", "STORE.remove("):
+            self.assertEqual(source.count(call), 1)  # only in the panel handler (ingress only)
+            self.assertIn(call, panel)
+            for name in ("mcp_proxy.py", "scheduler.py", "memory.py", "prompts.py"):
+                self.assertNotIn(call, (ADDON / name).read_text(encoding="utf-8"))
+        self.assertIn("self._ingress_only()", panel)
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.CRITICAL)
     unittest.main(verbosity=2)

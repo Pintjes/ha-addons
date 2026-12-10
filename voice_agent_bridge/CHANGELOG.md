@@ -4,6 +4,19 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.3] - 2026-12-10
+
+### Added
+
+- Security tab in the Memory window: devices Domaestro never acts on. Add one
+  from an entity picker (search by name, area, device or type); forget one
+  with its button. Any command or planned action that names a blocked device
+  is refused by the app, even after a yes. Changed in the panel only.
+
+### Changed
+
+- ha-mcp 9.5.0 (was 9.2.0), on Python 3.14.
+
 ## [1.8.2] - 2026-12-10
 
 ### Changed

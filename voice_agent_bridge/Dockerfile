@@ -1,9 +1,9 @@
-FROM python:3.13-slim
+FROM python:3.14-slim
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ARG CLAUDE_CODE_VERSION=2.1.322
-ARG HA_MCP_VERSION=9.2.0
+ARG HA_MCP_VERSION=9.5.0
 # Given by the Supervisor when it builds the app; empty otherwise (the gateway then asks the Supervisor)
 ARG BUILD_VERSION=""
 
@@ -19,7 +19,7 @@ RUN apt-get update \
     && claude --version \
     && pip install --no-cache-dir "ha-mcp==${HA_MCP_VERSION}"
 
-COPY gateway.py memory.py prompts.py config_files.py position.py mcp_proxy.py scheduler.py /app/
+COPY gateway.py memory.py prompts.py config_files.py position.py mcp_proxy.py scheduler.py blocked.py /app/
 COPY web /app/web
 COPY LICENSE /LICENSE
 WORKDIR /app

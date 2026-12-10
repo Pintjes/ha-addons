@@ -74,11 +74,11 @@ cette version du Logiciel :
   lors de la construction de l'image sur votre installation. Votre usage de
   Claude Code et de Claude, et le coût de cet usage, dépendent de votre
   accord avec Anthropic ;
-- ha-mcp 9.2.0 — MIT. Installé tel quel, sans modification, avec ses
+- ha-mcp 9.5.0 — MIT. Installé tel quel, sans modification, avec ses
   dépendances Python (paquets distincts installés par pip lors de la
   construction de l'image, chacun sous sa propre licence, principalement MIT,
   BSD, Apache-2.0, ISC et MPL-2.0 pour certifi) ;
-- l'image de base du Logiciel : Python 3.13 (licence PSF) sur Debian
+- l'image de base du Logiciel : Python 3.14 (licence PSF) sur Debian
   (licences de ses paquets, dont curl, bash et ca-certificates).
 Le code du Logiciel n'utilise que la bibliothèque standard de Python ; le
 panneau web ne charge aucune bibliothèque tierce. Les mentions de droits
@@ -220,11 +220,11 @@ of the Software:
   Software's repository: it is downloaded from Anthropic's website when the
   image is built on your installation. Your use of Claude Code and Claude, and
   its cost, depend on your agreement with Anthropic;
-- ha-mcp 9.2.0 — MIT. Installed as is, unmodified, with its Python
+- ha-mcp 9.5.0 — MIT. Installed as is, unmodified, with its Python
   dependencies (separate packages installed by pip when the image is built,
   each under its own license, mainly MIT, BSD, Apache-2.0, ISC and, for
   certifi, MPL-2.0);
-- the base image of the Software: Python 3.13 (PSF license) on Debian
+- the base image of the Software: Python 3.14 (PSF license) on Debian
   (licenses of its packages, including curl, bash and ca-certificates).
 The Software's code uses only the Python standard library; the web panel loads
 no third-party library. The copyright notices and the texts of these licenses
