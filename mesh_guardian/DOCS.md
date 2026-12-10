@@ -224,67 +224,51 @@ look for a better parent when the signal drops; many stay on a weak parent as
 long as the link holds, and nobody can force a parent remotely.
 
 The advice is computed every time the table is shown, from what is known right
-now. Four rules: one proof per advice (shown in its detail), the cheapest action
-first (the button before moving a node, moving before buying a router), the
-cause before the symptom, and the room and the floor of Home Assistant as hints
-(the radio always decides).
+now. One proof per advice, and one action per advice, among nine:
 
-**End device with a weak link** (link quality 1 or 0):
+| Advice | When |
+|---|---|
+| *Find a new link* | an end device with a weak link (link quality 1 or 0), when no search was made since the link became weak; as *Good to know*, when its parent restarted or detached several times in 24h |
+| *Move the node* | the search made since the link is weak found nothing better, and routers are in its room |
+| *Add a router near <room>* | the same, without any router in its room; or a router whose first hop to the border router is weak and that hears no other router well |
+| *Update its firmware* | the node crashed at least twice in 24h |
+| *Check the power* | a mains node that restarted 3 times or more in 24h without a reason; an unavailable mains node that does not answer the ping and that no neighbor heard |
+| *Change the batteries* | low batteries; an unavailable battery node that does not answer the ping and that no neighbor heard |
+| *Weak Wi-Fi signal (with <access point>)* | a Wi-Fi node at -85 dBm or below |
+| *Launch the recovery attempt* | an unavailable node that a neighbor still hears, or that answers now and then |
+| *Stuck: cut the power for 10 s* | an unavailable node heard on the radio that does not answer through the mesh, proven by the Thread diagnostic of a recovery attempt; the last resort |
 
-1. a better parent is known — a router it hears better, or a parent it had a
-   good link with in the last 7 days: *Find a new link: X, LQI 3, 36 min ago*;
-2. other routers are in its room, or on its floor: *Find a new link (4 routers
-   in the room)*; none known: *Find a new link*;
-3. a search made since the link is weak found nothing better, and routers are in
-   the room: *Move the node: none of the 4 routers of the room hears it well*;
-4. same, without any router in the room: *Add a router in <room>*.
+The value behind an advice (signal, number of restarts, last boot reason) is
+shown on hover and, in the node panel, under the advice.
+
+No advice when the cause is not one of these: an unavailable node whose parent
+is unavailable too, that stayed on an old prefix, that dropped with other mains
+nodes of its room (a power cut), or that the recovery pings gave up on, is shown
+as unavailable only. A router that hears other routers well keeps its weak first
+hop: no advice, no router is missing.
 
 A search made before the link became weak proves nothing and does not count. No
-link advice is shown while a search is under way.
-
-**Router with a weak link** (a router has no parent to change): when it hears
-other routers well, each with a route to a border router, no router is missing:
-*Weak link with <border router>, kept by Thread*. The detail gives each
-direction of the link (what the router hears, what the other end hears of it),
-the cost through the other routers when it is known, and where to look if
-outages or slow answers appear (2.4 GHz interference, distance). Otherwise:
-*Add a router between <room> and <room of the other end>*.
-
-**Unstable parent** (ℹ️, a risk rather than a problem now): the node loses its
-parent each time it restarts or detaches: *Find a new link*. A parent is
-unstable when it crashed at least twice in 24h or detached at least 3 times
-(detaches shared by many nodes in one survey interval are a network episode and
-are not counted). The advice is hidden for 24h after a search.
+link advice is shown while a search is under way. A parent is unstable when it
+crashed at least twice in 24h or detached at least 3 times (detaches shared by
+many nodes in one survey interval are a network episode and are not counted);
+that advice is hidden for 24h after a search.
 
 **Restarts** — a power cut is not counted as instability. A restart counts as a crash
 when the node reports one (watchdog, brown-out, software reset); *power on*, a
 software update, or several mains nodes restarting within 5 minutes are a power
 cut and are ignored. Without any reason reported, an isolated restart is not
-held against a parent; from 3 in 24h the node itself gets *Restarts: check its
-power*. Two crashes or more: *Restarts: update its firmware*.
+held against a parent.
 
-**Other advice:** a Wi-Fi node at -85 dBm or below; *Change the batteries*.
-An advice says what to do, or that nothing is to be done while the node works
-(with the steps to take if outages or slow answers appear). An observation
-alone (parent changes, detaches without a weak link) stays in the technical
-details of the node. A low-level advice (the node works) is shown as *Good to
-know* and is not counted in *actions advised*.
+A low-level advice (the node works) is shown as *Good to know* and is not
+counted in *actions advised*. An observation alone (parent changes, detaches
+without a weak link) stays in the details of the node.
 
-**Unavailable node** — the cause first: *Comes back with <parent>* when its
-parent is unavailable too; *Power cut in <room>?* when several mains nodes of
-the room dropped together; *Change the batteries* when they were low; *Remove
-the battery / unplug it for 10s* once the recovery pings are exhausted;
-otherwise *Check its batteries / its power*.
-
-**Network notes**, above the cards: a border router offline or detaching 3
-times or more in 24h (with the number of nodes going through it). As
-information (*Good to know*): border routers that
-detached once or twice in 24h — the border router cards only show the state
-now — and a node announced on the fabric but unknown to the Matter Server.
-Every card (notes, advice, unavailable nodes) has a *Seen* button that hides
-it in this browser; it comes back when it changes (one more detach, another
-advice, the node unavailable again). The table and the summary still show
-everything.
+**Network notes**, among the cards: a border router offline or detaching 3
+times or more in 24h (with the number of nodes going through it), the OMR prefix
+(changed 2 times or more in 24h, favored instead of the fixed one, fixed prefix
+lost), the USB/IP link of a radio (cut, slow, peaks). As *Good to know*: border
+routers that detached once or twice in 24h, recovery paused, and a node
+announced on the fabric but unknown to the Matter Server.
 
 Every parent change is then reported with the signal before / after (✅ better,
 ≈ similar, ⚠️ worse, ? when a signal is unknown) and its probable cause. Over time, the app also learns
@@ -296,7 +280,8 @@ Every 5 minutes the app compares the name of every device **you renamed in
 Home Assistant** with the name stored in its Matter node (NodeLabel attribute,
 Basic Information cluster), without writing anything:
 `sensor.mesh_guardian_nodes_to_rename` gives the nodes that differ. Press
-**Rename nodes** to write the Home Assistant names into them. Tools that
+**Rename nodes** (top of the page, with the number of nodes that differ) to
+write the Home Assistant names into them. Tools that
 read Matter directly (such as the Matter Server dashboard) then show the same
 names as Home Assistant. Names are cut to 32 bytes (Matter limit). Other
 ecosystems (Google Home, Apple Home…) keep their own names.
@@ -350,22 +335,45 @@ Open **Mesh Guardian** in the Home Assistant sidebar (tick **Show in sidebar**
 on the *Info* tab of the app if it is not there). The page follows the light
 or dark theme of Home Assistant and adapts to phones.
 
-**At the top** — a one-line verdict (*All good*, *1 node unavailable*, *2
-actions advised*…), the counters (available nodes per network, border routers,
-partitions, leader, automatic recovery) and the network quality score with its
-five parts; a small mark on each bar gives its value over 24 hours.
+**At the top** — a card whose title is the verdict alone: *All good*, *1 node
+unavailable*, *2 actions advised*, *1 border router offline · 2 partitions*. Red
+when nodes are unavailable, orange for a border router offline or several
+partitions, blue for advice only. Under it, five tiles, each in the colour of
+its state: *Nodes* (available / total, per network), *Border routers* (online /
+total, leader), *Partitions* (number, fixed prefix active or inactive),
+*Automatic recovery* (enabled or disabled, nodes recovered in 24 hours; after an
+action or on their own on hover) and *Quality* (see
+[Network quality](#network-quality)). Under the tiles, one thin bar per part of
+the quality score; a small mark on each bar gives its value over 24 hours.
 
-**To handle** — one card per problem, most serious first: unavailable nodes,
-silent nodes (see below), advice. A click opens the node.
+**Good to know** — one card per point: new nodes whose pairing code is not kept,
+network notes, unavailable and silent nodes (see below), advice, then the notes
+to know only. Each card says what it is (*New node*, *Network*, *Unavailable*,
+*Action advised*, *Good to know*); a click opens the node. Nodes with the same
+advice share one card. *Seen* hides a card in this browser; it comes back when
+it changes (one more detach, another advice, the node unavailable again). The
+table still shows everything.
 
-**Border routers** — online, role, primary, detaches over 24 hours, last contact.
-A card opens a panel with everything known about the border router (Thread
-network, prefix, detaches of the last 7 days, nodes going through it, model,
-addresses). A border router that you took away or whose Thread you turned off
-on purpose, online or not, can be removed there with **Remove**: it leaves the
-list, the alerts, the quality score and the entities. It comes back by itself
-as a new border router when its announcement goes away and returns, or when its
-Thread role changes (its Thread turned on again).
+**Border routers** — one card each: name (icons for the leader, the primary and
+the Android & iOS credentials), role, last contact, and USB/IP when its radio
+goes through USB/IP Link. A card opens its panel, in sections:
+
+- *Thread network* — role (and primary), network, partition, Android & iOS
+  credentials, same subnet as Home Assistant;
+- *OMR prefix* — the prefix; on the border router of Home Assistant also the
+  fixed prefix (active, not in place, not fixed), since when, the prefix changes
+  in 24 hours, and **Fix this prefix** when a prefix is proposed;
+- *Stability* — last contact, detaches over 24 hours and 7 days, latency of the
+  radio over USB/IP;
+- *Nodes* — the nodes routed via this border router and its direct children;
+- *Identity* (folded) — model, identifier, extended address, extended PAN ID,
+  Thread interface, addresses.
+
+At the bottom, **Delete** removes a border router that you took away or whose
+Thread you turned off on purpose, online or not: it leaves the list, the alerts,
+the quality score and the entities. It comes back by itself as a new border
+router when its announcement goes away and returns, or when its Thread role
+changes (its Thread turned on again).
 
 **Nodes** — problems first by default. Filters: all, to handle, Thread, Wi-Fi,
 Ethernet, on battery; a search box (name, area, model, id). Default columns:
@@ -409,24 +417,30 @@ answers). Three nodes at a time, mains nodes first, at most once every
 (also after a start of the app, see Radio survey); the lines update as the
 answers come in.
 
-**Node panel** — click a node. On top, always shown: its name, area and model,
-its state, network, role and power, the advice, six facts (signal, response,
-parent or first hop, border router and hops, last contact, outages over 24 hours
-and 7 days) and the everyday actions (ping, find a new link or recovery attempt,
-interview). Then sections that fold with their arrow; what you open or fold is
-remembered by your browser:
+**Node panel** — click a node. On top: its name, area and model, and its state.
+Under it, the advice, with its value in small. Then sections that fold with
+their arrow; what you open or fold is remembered by your browser:
 
-- *Signal and response* — the curves of the last 7 days (centered on their
-  average; the -90 dBm weak threshold is drawn when it is in range and the link
-  quality is not known, otherwise the curve says that the link quality decides);
-- *Pairing* — the pairing code with its QR code (see *Pairing codes*), and the
-  two actions that cannot be undone: **Reset** and **Remove**;
-- *History* — outages and parent changes (the five latest, older ones unfold);
-- *Technical details* (folded at first) — identity (id, firmware, serial number,
-  pairing date, unique id, hardware address), Thread (full path, RLOC16,
-  neighbors, counters), running (uptime, reboots, last boot reason, downtime),
-  contact (sign of life, source, longest silence) and what the Matter Server log
-  says of the node over 24 hours.
+- *Thread network* — role and power, parent (*Sends through* for a router),
+  border router and hops; for a Wi-Fi node its network and its access point,
+  which you can name;
+- *Signal* — now, minimum / average / maximum over 7 days, and the curve
+  (centered on its average; the -90 dBm weak threshold is drawn when the link
+  quality is not known);
+- *Response* — last answer, minimum / average / maximum over 7 days, and the
+  curve;
+- *Stability* — last contact, outages over 24 hours and 7 days, and the latest
+  outages (the five latest, older ones unfold);
+- *Parent changes* (folded) — the latest parent changes;
+- *Pairing* — the pairing code with its QR code (see *Pairing codes*);
+- *Identity* (folded) — identity (id, firmware, serial number, pairing date,
+  unique id, hardware address), Thread (full path, RLOC16, neighbors, counters),
+  running (uptime, reboots, last boot reason, downtime), contact (sign of life,
+  source, longest silence) and what the Matter Server log says of the node over
+  24 hours.
+
+At the bottom, the actions: **Ping**, **Find a new link** or **Recovery
+attempt**, **Interview**, **Reset**, and **Remove** in red.
 
 After an action the panel shows the new values without moving, and waits while
 you are typing in it or answering a question.
@@ -476,8 +490,9 @@ has a **Pairing code** block to keep it:
   mistyped digit is refused, and so is the QR code of another product.
 
 A node paired in the last 24 hours whose code is not kept is shown first under
-**To handle**, as "New node": the moment to photograph its label is while you
-are still in front of it. "Seen" hides the card. The code cannot be picked up
+**Good to know**, as "New node": *Save its pairing code (photo of the label)*.
+The moment to photograph its label is while you are still in front of it.
+"Seen" hides the card. The code cannot be picked up
 during the pairing itself: the phone keeps it and only hands a temporary code
 to Home Assistant.
 
@@ -611,10 +626,12 @@ of the quality score only concern Thread.
 
 ## Network quality
 
-One score in %, shown at the top right of the node table (green ≥ 90, orange
-80–89.9, red below 80, details in the tooltip) and in
+One score in %, shown in the *Quality* tile of the card at the top (neutral from
+90, orange 80–89.9, red below 80), with its word (excellent, good, to watch,
+poor), the 24-hour score and the trend, and in
 `sensor.mesh_guardian_network_quality`. One sample per minute; the score
-covers the last hour, the 24-hour score is in the attributes.
+covers the last hour, the 24-hour score is in the attributes. Under the tiles,
+one bar per part, with its 24-hour value and its weight on hover.
 
 | Part | Weight | 100 % when… | 0 % when… |
 |---|---|---|---|
@@ -626,7 +643,7 @@ covers the last hour, the 24-hour score is in the attributes.
 
 A network partitioned for 5 minutes or more is capped at 70 %, over each window:
 the 1 h score while the partition is in the last hour, the 24 h score while it is
-in the last 24 hours (`capped` and `capped_24h`, shown next to each score). Not measured:
+in the last 24 hours (`capped` and `capped_24h`, shown in the *Quality* tile). Not measured:
 global outages (Home Assistant or Matter Server restart), Home Assistant
 unreachable. A score of
 100 % is rare: it leaves room to see an improvement.
