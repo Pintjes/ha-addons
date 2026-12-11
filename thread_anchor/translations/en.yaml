@@ -8,13 +8,13 @@ configuration:
     description: "/64 OMR prefix kept on the border router."
   omr_preference:
     name: "Preference"
-    description: "high (default), med or low. high and med are above the prefixes the border routers generate themselves (low)."
+    description: "Prefix preference: high (default), med or low."
   otbr_addon:
     name: "Border router app"
     description: "Slug of the OpenThread Border Router app."
   check_interval:
     name: "Check every (s)"
-    description: "Seconds between two readings of the border router. A restart of the border router is seen at once anyway."
+    description: "Interval between two readings of the border router."
   debug:
     name: "Debug"
     description: "More details in the log."
