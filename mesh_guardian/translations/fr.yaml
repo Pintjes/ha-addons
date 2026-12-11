@@ -20,25 +20,25 @@ configuration:
     description: "Délai entre deux relevés radio."
   rebuild_history:
     name: "Reprendre l'historique"
-    description: "Au premier démarrage, reprendre les coupures des 7 derniers jours."
+    description: "Reprise des coupures des 7 derniers jours au premier démarrage."
   all_thread_networks:
     name: "Autres réseaux Thread"
-    description: "Suivre aussi les réseaux Thread qui ne sont pas celui des nodes Matter."
+    description: "Suivi des réseaux Thread autres que celui des nodes Matter."
   log_events_to_file:
     name: "Fichier des événements"
-    description: "Enregistrer les événements dans /share/mesh_guardian."
+    description: "Enregistrement des événements dans /share/mesh_guardian."
   passive_contact:
     name: "Contact passif"
-    description: "Compter chaque paquet IPv6 d'une node comme un contact (droit NET_RAW)."
+    description: "Paquets IPv6 d'une node comptés comme contacts (droit NET_RAW)."
   advice:
     name: "Conseils"
-    description: "Donner des conseils pour les nodes disponibles (rechercher un nouveau lien, ajouter un routeur…)."
+    description: "Conseils pour les nodes disponibles."
   thread_diag_recovery:
     name: "Récupération par le diagnostic Thread"
-    description: "Avec Thread Anchor : récupérer par le maillage une node indisponible entendue par un voisin. Au plus 1 fois / 30 min par node, 5 nodes / h."
+    description: "Récupération par le maillage d'une node indisponible entendue par un voisin."
   matter_fabric:
     name: "Fabric Matter"
-    description: "Laisser vide : détection automatique."
+    description: "Fabric Matter de Home Assistant. Vide : détection automatique."
   matter_server_url:
     name: "Adresse du Matter Server"
-    description: "Laisser vide : app Matter Server."
+    description: "Adresse du Matter Server. Vide : app Matter Server."

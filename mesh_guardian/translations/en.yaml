@@ -20,25 +20,25 @@ configuration:
     description: "Delay between two radio surveys."
   rebuild_history:
     name: "Take over the history"
-    description: "On first start, take over the outages of the last 7 days."
+    description: "Import of the outages of the last 7 days at first start."
   all_thread_networks:
     name: "Other Thread networks"
-    description: "Also follow the Thread networks other than the one of the Matter nodes."
+    description: "Tracking of Thread networks other than the one of the Matter nodes."
   log_events_to_file:
     name: "Event file"
-    description: "Save the events in /share/mesh_guardian."
+    description: "Events saved in /share/mesh_guardian."
   passive_contact:
     name: "Passive contact"
-    description: "Count every IPv6 packet of a node as a contact (NET_RAW privilege)."
+    description: "IPv6 packets of a node counted as contacts (NET_RAW right)."
   advice:
     name: "Advice"
-    description: "Give advice for the available nodes (find a new link, add a router…)."
+    description: "Advice for the available nodes."
   thread_diag_recovery:
     name: "Recovery by the Thread diagnostic"
-    description: "With Thread Anchor: recover through the mesh an unavailable node a neighbor hears. At most once / 30 min per node, 5 nodes / h."
+    description: "Recovery through the mesh of an unavailable node heard by a neighbor."
   matter_fabric:
     name: "Matter fabric"
-    description: "Leave empty: detected automatically."
+    description: "Matter fabric of Home Assistant. Empty: automatic detection."
   matter_server_url:
     name: "Matter Server address"
-    description: "Leave empty: Matter Server app."
+    description: "Address of the Matter Server. Empty: Matter Server app."
