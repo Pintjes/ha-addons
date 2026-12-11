@@ -5,7 +5,7 @@ configuration:
     description: "Langue du journal."
   omr_prefix:
     name: "Préfixe OMR à ancrer"
-    description: "Préfixe /64 imposé au border router. Prendre celui que le réseau utilise maintenant (Mesh Guardian l'affiche, ou l'entité Favored OMR prefix) : les appareils gardent leurs adresses. Vide : le border router est seulement observé."
+    description: "Préfixe OMR /64 imposé au border router."
   omr_preference:
     name: "Préférence"
     description: "high (par défaut), med ou low. high et med sont au-dessus des préfixes que les border routers génèrent eux-mêmes (low)."

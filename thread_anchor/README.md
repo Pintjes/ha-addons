@@ -26,7 +26,7 @@ Every Thread device has an address in the OMR prefix of the network, chosen
 among the prefixes the border routers publish. Some border routers (Google TV,
 Nest Hub…) replace theirs now and then: the whole network moves to another
 prefix, and Matter devices become unavailable until they are found again at
-their new address. On one network, that was **7 different OMR prefixes in 3 days**.
+their new address.
 
 **2. One prefix, favored by every border router.**
 Thread Anchor gives the Home Assistant border router a prefix with a **high**
