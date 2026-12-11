@@ -156,62 +156,6 @@ def _signal(rssi, lqi):
     return ", ".join(x for x in (f"LQI {lqi}" if lqi else None, f"{rssi} dBm" if rssi is not None else None) if x)
 
 
-NOISE_RSSI = -80   # dBm: a weak link quality heard above this is noise at the receiver, not distance
-
-
-def _names(alt):
-    return ", ".join(alt[:3]) + ("…" if len(alt) > 3 else "")
-
-
-def kept_hop(r, alt, level):
-    """Weak first hop of a router that hears other routers well (no router is missing): which direction
-    is weak, as the tables give it (never guessed), whether the cost explains why Thread keeps it, and
-    where to look. (short, detail)."""
-    node, peer = r["name"], r["best_link"]
-    d = r.get("best_dirs") or {}
-    # (receiver, sender, link quality, rssi): what the receiver hears from the sender
-    ways = [(node, peer, d.get("lqi_in"), d.get("rssi_in")), (peer, node, d.get("lqi_out"), d.get("rssi_out"))]
-    said, poor = [], []
-    for rx, tx, lqi, rssi in ways:
-        lqi = lqi or None   # 0: not given (as everywhere for this link, advice.lowest)
-        if lqi is None and rssi is None:
-            said.append((1, t("what {a} hears from {b} is not given by the nodes", a=rx, b=tx)))
-        elif weak_link(rssi, lqi):
-            said.append((0, t("{a} hears {b} poorly ({signal})", a=rx, b=tx, signal=_signal(rssi, lqi))))
-            poor.append((rx, rssi))
-        else:
-            said.append((1, t("{a} hears {b} well ({signal})", a=rx, b=tx, signal=_signal(rssi, lqi))))
-    parts = [x[1] for x in sorted(said, key=lambda x: x[0])]   # the weak direction first (stable sort)
-    if not any(lqi or rssi is not None for _, _, lqi, rssi in ways):
-        parts = [t("which direction is weak is not given by the nodes")]
-    cost, via = (r.get("route") or {}).get("cost"), r.get("hop_alt_cost")
-    if cost is not None and via is not None and via >= cost:
-        parts.append(t("cost {d}, same through {alt}", d=cost, alt=_names(alt))
-                     if via == cost else
-                     t("cost {d}, {c} through {alt}", d=cost, c=via, alt=_names(alt)))
-    elif cost is not None and via is not None:
-        # a lower cost through them: the route tables were read at different times, nothing to conclude
-        parts.append(t("Thread keeps this path"))
-    else:
-        parts.append(t("Thread keeps this path"))
-    parts.append(t("it hears {alt} well: no router is missing", alt=_names(alt)))
-    # where to look: at the receiver of the weak direction; its signal says noise or distance
-    where = poor[0][0] if len(poor) == 1 else t("{a} and {b}", a=node, b=peer)
-    rssi = poor[0][1] if len(poor) == 1 else None
-    if rssi is not None and rssi > NOISE_RSSI:
-        todo = t("strong signal, low quality: look for 2.4 GHz interference near {x} (Wi-Fi on the Thread channel)", x=where)
-    elif rssi is not None and rssi <= WEAK_RSSI:
-        todo = t("low signal: bring {a} and {b} closer or clear the way between them", a=node, b=peer)
-    else:
-        todo = t("look near {x} for 2.4 GHz interference (Wi-Fi on the Thread channel) or an obstacle", x=where)
-    if level == "low":
-        short = t("Weak link with {peer}, kept by Thread: nothing to do", peer=peer)
-        todo = t("if outages or slow answers appear: {todo}", todo=todo)
-    else:
-        short = t("Weak link with {peer}, kept by Thread: check near {x}", peer=peer, x=where)
-    return short, "; ".join(parts + [todo])
-
-
 def advise(rows, brs, ctx):
     """Advice of every row of the node table, in place (advice, advice_level, advice_detail).
     Returns the notes about the network itself: [(level, text)].
@@ -351,12 +295,12 @@ def advise(rows, brs, ctx):
     notes, brief = [], []
     for b in brs:
         through = sum(1 for r in rows if (r.get("route") or {}).get("br") == b["name"])
-        dep = tn(" · {n} node goes through it", " · {n} nodes go through it", through) if through else ""
+        dep = tn(" · {n} dependent node", " · {n} dependent nodes", through) if through else ""
         n_det = b.get("detached_24h") or 0
         if not b.get("online"):
-            notes.append(("bad", t("{name} is offline: check its power and its network", name=b["name"])))
+            notes.append(("bad", t("Border router offline: {name}", name=b["name"])))
         elif n_det >= UNSTABLE_DETACHES:
-            notes.append(("warn", t("{name} detaches ({n}× in 24h): check its power and its network", name=b["name"], n=n_det) + dep))
+            notes.append(("warn", t("Unstable border router: {name} — {n} disconnections in 24 h", name=b["name"], n=n_det) + dep))
         elif n_det:
             brief.append((b["name"], n_det, b.get("last_detached")))
     if brief:
@@ -364,8 +308,8 @@ def advise(rows, brs, ctx):
         names = ", ".join(f"{n} ({k}×)" if k > 1 else n for n, k, _ in brief)
         last = max((x[2] for x in brief if x[2]), default=None)
         when = last[11:16] if last else None
-        notes.append(("info", t("{names} detached in the last 24h, the last time at {t}", names=names, t=when)
-                      if when else t("{names} detached in the last 24h", names=names)))
+        notes.append(("info", t("Disconnected in 24 h: {names} — last at {t}", names=names, t=when)
+                      if when else t("Disconnected in 24 h: {names}", names=names)))
     links = ctx.get("usb_links") or {}
     for d in links.get("devices") or []:
         if d.get("attached"):
