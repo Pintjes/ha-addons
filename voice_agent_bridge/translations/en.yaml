@@ -13,40 +13,40 @@ configuration:
     description: haiku (fastest, cheapest), sonnet or opus, or a full model name.
   effort:
     name: Effort
-    description: Thinking effort. Low keeps voice answers fast.
+    description: "Thinking effort of the model."
   web_search:
     name: Web search
-    description: Let Claude search the web for questions outside the home.
+    description: "Web search for questions outside the home."
   read_only:
     name: Read-only
-    description: Claude can read your home but not change anything.
+    description: "Read-only access to the home."
   forward_ha_prompt:
     name: Use the Home Assistant prompt
-    description: Pass the prompt of the conversation agent (for example the room of the satellite) to Claude.
+    description: "Prompt of the conversation agent passed to Claude."
   max_turns:
     name: Maximum steps
     description: Maximum number of tool steps per request.
   max_budget_usd:
     name: Budget per request (USD)
-    description: Claude stops a request above this cost. 0 means no limit.
+    description: "Maximum cost of a request. 0 = no limit."
   timeout:
     name: Timeout (seconds)
     description: Maximum time for one request.
   gateway_api_key:
     name: Gateway key
-    description: Optional. If set, clients must send it as API key.
+    description: "API key required from clients. Empty: none."
   tool_search:
     name: Load tools on demand
-    description: Claude loads the Home Assistant tools it needs instead of receiving all of them with every request. Much cheaper.
+    description: "Loading of only the Home Assistant tools each request needs."
   ha_tool_modules:
     name: Home Assistant tool modules
-    description: all, or a comma-separated list of ha-mcp modules (advanced).
+    description: "Available ha-mcp modules: all or a comma-separated list."
   notes_file:
     name: Instructions file
     description: "File of the general instructions, in the Home Assistant configuration folder."
   logbook:
     name: Logbook
-    description: Write each question and answer in the Home Assistant logbook.
+    description: "Questions and answers written in the Home Assistant logbook."
   memory:
     name: Memory
     description: "Facts kept on request and search in past conversations."
@@ -67,15 +67,15 @@ configuration:
     description: "Room of the person speaking, sent to Claude."
   history_days:
     name: History (days)
-    description: How long the conversations stay in the conversation panel.
+    description: "Retention time of the conversations."
   recent_context:
     name: Recent exchanges
     description: "Number of recent exchanges attached to each request."
   recent_context_hours:
     name: Recent exchanges (hours)
-    description: Only exchanges from the last hours are given.
+    description: "Maximum age of the attached exchanges."
   log_level:
     name: Log level
-    description: Detail of the app log, from debug (most) to error (least).
+    description: "Detail level of the app log."
 network:
   8791/tcp: OpenAI-compatible endpoint (only needed outside Home Assistant)
