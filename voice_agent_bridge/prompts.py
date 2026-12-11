@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Texts used by the gateway, per language."""
 
 TEXT = {

@@ -14,7 +14,7 @@ App repository for [Home Assistant](https://www.home-assistant.io/).
 |:-:|---|:-:|---|
 | <img src="mesh_guardian/icon.png" width="48" alt=""> | **[Mesh Guardian](mesh_guardian/)** *(beta)* | ![version][mg-version] | Watches your Thread / Matter network: a table of the nodes, border router monitoring, radio advice and optional recovery of lost nodes. |
 | <img src="thread_anchor/icon.png" width="48" alt=""> | **[Thread Anchor](thread_anchor/)** *(beta)* | ![version][ta-version] | Keeps your Thread network on one stable OMR prefix, through the OpenThread border router. |
-| <img src="voice_agent_bridge/icon.png" width="48" alt=""> | **[Domaestro](voice_agent_bridge/)** *(beta, formerly Voice Agent Bridge)* | ![version][vab-version] | Talk with your home your way, powered by Claude: by voice on Assist satellites, or by typing or speaking in a conversation panel. Anthropic API key. |
+| <img src="voice_agent_bridge/icon.png" width="48" alt=""> | **[Domaestro](voice_agent_bridge/)** *(beta, formerly Voice Agent Bridge)* | ![version][vab-version] | Talk with your home your way, powered by Claude: by voice on Assist satellites, or by typing or speaking in a conversation panel. Anthropic API key or Claude plan token required. |
 | <img src="side_door/icon.png" width="48" alt=""> | **[Side Door](side_door/)** *(beta)* | ![version][sd-version] | Opens web apps of your local network in the Home Assistant sidebar, behind the Home Assistant login. |
 | <img src="usbip_link/icon.png" width="48" alt=""> | **[USB/IP Link](usbip_link/)** *(beta)* | ![version][ul-version] | Lets Home Assistant use a USB radio plugged into another computer, over the network (USB/IP). |
 

@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Domaestro.
 
 OpenAI-compatible endpoint (/v1/models, /v1/chat/completions) that answers

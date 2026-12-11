@@ -4,10 +4,10 @@ configuration:
     description: Langue des réponses parlées, des messages d'erreur et du modèle de consignes.
   anthropic_api_key:
     name: Clé API Anthropic
-    description: Recommandé. Clé de la Claude Console, facturée à l'usage (avec haiku, en général moins d'un centime par question). Utilisée en premier quand un jeton Claude est aussi rempli.
+    description: "Clé API de la Claude Console, facturée à l'usage."
   claude_token:
     name: Jeton Claude (abonnement)
-    description: "Facultatif, à la place d'une clé API : jeton longue durée obtenu avec `claude setup-token` (abonnement Claude Pro ou Max). Les conditions d'Anthropic limitent l'usage des identifiants d'abonnement par les applications tierces : à tes risques, voir l'onglet Documentation. Ignoré quand une clé API est remplie."
+    description: "Jeton d'abonnement Claude Pro ou Max, utilisé à la place d'une clé API."
   model:
     name: Modèle
     description: haiku (le plus rapide et économique), sonnet ou opus, ou un nom de modèle complet.
@@ -43,19 +43,19 @@ configuration:
     description: all, ou une liste de modules ha-mcp séparés par des virgules (avancé).
   notes_file:
     name: Fichier de consignes
-    description: Facultatif. Chemin dans le dossier de configuration de Home Assistant (par exemple claude_notes.md), modifiable avec le File editor. Vide = CLAUDE.md dans le dossier de configuration de l'app.
+    description: "Fichier des instructions générales, dans le dossier de configuration de Home Assistant."
   logbook:
     name: Journal de bord
     description: Inscrit chaque question et réponse dans le journal de bord de Home Assistant.
   memory:
     name: Mémoire
-    description: Claude retient ce que tu lui demandes de retenir (« retiens que… »), l'oublie à la demande et peut chercher dans les conversations passées. Les faits retenus se voient et s'effacent dans le panneau. Désactivée, la mémoire n'est plus utilisée mais rien n'est effacé.
+    description: "Faits retenus sur demande et recherche dans les conversations passées."
   config_file_access:
     name: Lire les fichiers de configuration
-    description: "Désactivé par défaut. Activé, Claude peut lire une liste fermée de fichiers YAML (configuration.yaml, automatisations, scripts, scènes, packages, blueprints, esphome, fichiers inclus par configuration.yaml) pour diagnostiquer un problème. Lecture seule : rien n'est jamais écrit. secrets.yaml et les dossiers cachés comme .storage ne sont jamais lus, et jamais quand Domaestro parle en premier. Ce que Claude lit est envoyé à Anthropic. Les valeurs qui ressemblent à des secrets sont masquées, mais ce n'est pas une garantie : garde tes secrets dans secrets.yaml avec !secret."
+    description: "Lecture seule des fichiers YAML de Home Assistant, transmis à Anthropic."
   spontaneous_speech:
     name: Domaestro parle en premier
-    description: "Désactivé par défaut. Activé, une automatisation peut faire parler Claude sur un satellite : conversation.process avec l'agent de l'app et un texte qui commence par [Domaestro] (l'ancien [HAL] marche toujours ; voir l'onglet Documentation). Désactivé, ces demandes sont ignorées : aucun appel à Claude, rien n'est dit. L'état se voit dans binary_sensor.voice_agent_bridge_hal."
+    description: "Prise de parole de Domaestro sur un satellite, déclenchée par une automatisation."
   spontaneous_quiet_hours:
     name: Domaestro parle en premier – heures calmes
     description: Plage sans prise de parole spontanée, par exemple 22:00-07:00. Vide = aucune.
@@ -64,18 +64,13 @@ configuration:
     description: Nombre maximum de prises de parole spontanées par heure. 0 = pas de limite.
   speaker_position:
     name: Position de la personne qui parle
-    description: >-
-      Désactivée par défaut. Donne à Claude la pièce de la personne qui parle, pour que
-      « allume la lumière » agisse dans cette pièce sans question : la pièce du
-      satellite, ou la borne Wi-Fi du téléphone. Il faut la ligne « Domaestro device: »
-      dans le prompt de l'agent (voir l'onglet Documentation). Seule la pièce part chez
-      Anthropic.
+    description: "Pièce de la personne qui parle, transmise à Claude."
   history_days:
     name: Historique (jours)
     description: Durée de conservation des conversations dans le panneau des conversations.
   recent_context:
     name: Échanges récents
-    description: Nombre d'échanges récents (tous canaux, réponses locales de Home Assistant comprises) donnés à Claude à chaque demande, pour qu'il sache ce qui a été dit. 0 = désactivé. Environ 60 jetons par échange.
+    description: "Nombre d'échanges récents joints à chaque demande."
   recent_context_hours:
     name: Échanges récents (heures)
     description: Seuls les échanges des dernières heures sont donnés.

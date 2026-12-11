@@ -37,7 +37,7 @@ the tools it needs and keeps the thread of the conversation, for questions such 
 intents first and do not reach Claude.
 
 **3. Everything in one panel.**
-A **Claude** panel in the sidebar shows every conversation, whatever the source
+A **Domaestro** panel in the sidebar shows every conversation, whatever the source
 (a satellite and its room, the panel, Assist in the app), Claude on the left, you
 on the right. Type or tap the microphone to talk from there. The **Memory** window
 gathers, in order of weight, the **general instructions** that tell Claude your
