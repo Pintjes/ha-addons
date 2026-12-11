@@ -2,26 +2,26 @@
 configuration:
   target_url:
     name: "Adresse de l'application"
-    description: "Pour une seule application : l'adresse par laquelle Home Assistant la joint, par exemple http://192.168.1.10:8000."
+    description: "Adresse de l'application unique, par exemple http://192.168.1.10:8000."
   apps:
     name: "Plusieurs applications"
     description: "Liste des applications, une par onglet."
     fields:
       name:
         name: "Nom"
-        description: "Le nom de l'onglet, utilisé aussi dans le lien d'un bouton de tableau de bord."
+        description: "Nom de l'onglet et du lien de tableau de bord."
       url:
         name: "Adresse"
-        description: "L'adresse par laquelle Home Assistant joint l'application, par exemple http://192.168.1.10:8000."
+        description: "Adresse de l'application, par exemple http://192.168.1.10:8000."
       start:
         name: "Page de départ"
-        description: "Seulement quand l'application ne s'ouvre pas à son adresse, par exemple web/index.html."
+        description: "Page ouverte à la place de la racine, par exemple web/index.html."
       headers:
         name: "En-têtes"
-        description: "Envoyés à l'application avec chaque requête, écrits « Nom: valeur » et séparés par « | », par exemple pour un jeton d'accès."
+        description: "En-têtes envoyés à l'application, au format « Nom: valeur », séparés par « | »."
       hidden:
         name: "Mise de côté"
-        description: "L'application n'a pas d'onglet et n'est pas relayée ; ses réglages sont gardés."
+        description: "Application sans onglet ni relais, réglages conservés."
       rewrite:
         name: "Réécrire les chemins (activé si absent)"
         description: "Réécriture des chemins de l'application, activée par défaut."
@@ -30,19 +30,19 @@ configuration:
         description: "Script d'adaptation chargé dans l'application, activé par défaut."
       hide_proxy:
         name: "Masquer le relais"
-        description: "Pour une application qui demande une connexion seulement à travers Side Door. Qui peut ouvrir cette application peut alors y entrer sans connexion."
+        description: "Relais masqué à l'application ; accès sans connexion pour les utilisateurs autorisés."
       service_worker:
         name: "Service workers"
-        description: "auto (si absent) ou off, qui les refuse et retire celui déjà installé."
+        description: "Service workers de l'application : auto (par défaut) ou off."
       verify_tls:
         name: "Vérifier le certificat"
-        description: "Pour une application en https:// : auto (si absent) le vérifie quand l'adresse est un nom ; on ou off décide."
+        description: "Vérification du certificat https:// : auto (par défaut), on ou off."
       users:
         name: "Partagée avec"
         description: "Utilisateurs Home Assistant autorisés à ouvrir cette application."
   rewrite_prefixes:
     name: "Autres textes à réécrire"
-    description: "Avancé. Texte placé juste avant un chemin commençant par / que Side Door ne réécrit pas de lui-même, par exemple data-url=\"."
+    description: "Textes précédant un chemin à réécrire, par exemple data-url=\"."
   auto_settings:
     name: "Détection automatique"
     description: "Détection de la page de départ de chaque application au démarrage."
@@ -51,4 +51,4 @@ configuration:
     description: "Taille maximale d'un fichier envoyé à l'application."
   timeout:
     name: "Délai d'attente (s)"
-    description: "Temps d'attente d'une réponse de l'application. Ferme aussi un WebSocket silencieux."
+    description: "Temps d'attente maximal d'une réponse de l'application."

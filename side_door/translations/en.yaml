@@ -2,26 +2,26 @@
 configuration:
   target_url:
     name: Address of the app
-    description: "For a single app: the address Home Assistant uses to reach it, for example http://192.168.1.10:8000."
+    description: "Address of the single app, for example http://192.168.1.10:8000."
   apps:
     name: Several apps
     description: "List of the apps, one per tab."
     fields:
       name:
         name: Name
-        description: The name on the tab, also used in the link of a dashboard button.
+        description: "Name of the tab and of the dashboard link."
       url:
         name: Address
-        description: The address Home Assistant uses to reach the app, for example http://192.168.1.10:8000.
+        description: "Address of the app, for example http://192.168.1.10:8000."
       start:
         name: Start page
-        description: Only when the app does not open at its address, for example web/index.html.
+        description: "Page opened instead of the root, for example web/index.html."
       headers:
         name: Headers
-        description: 'Sent to the app with every request, written "Name: value" and separated by " | ", for example for an access token.'
+        description: "Headers sent to the app, as \"Name: value\", separated by \" | \"."
       hidden:
         name: Put aside
-        description: The app has no tab and is not relayed; its settings are kept.
+        description: "App without tab or relay, settings kept."
       rewrite:
         name: Rewrite paths (on if left out)
         description: "Rewriting of the app's paths, on by default."
@@ -30,19 +30,19 @@ configuration:
         description: "Adaptation script loaded in the app, on by default."
       hide_proxy:
         name: Hide the relay
-        description: "For an app that asks for a login only through Side Door. Whoever may open this app may then get in without a login."
+        description: "Relay hidden from the app; access without login for the allowed users."
       service_worker:
         name: Service workers
-        description: "auto (if left out) or off, which refuses them and removes one already installed."
+        description: "Service workers of the app: auto (default) or off."
       verify_tls:
         name: Check the certificate
-        description: "For an https:// app: auto (if left out) checks it when the address is a name; on or off decides."
+        description: "Certificate check for https://: auto (default), on or off."
       users:
         name: Shared with
         description: "Home Assistant users allowed to open this app."
   rewrite_prefixes:
     name: More texts to rewrite
-    description: "Advanced. Text found right before a path starting with / that Side Door does not rewrite by itself, for example data-url=\"."
+    description: "Texts before a path to rewrite, for example data-url=\"."
   auto_settings:
     name: Automatic detection
     description: "Detection of each app's start page at start."
@@ -51,4 +51,4 @@ configuration:
     description: Largest file that can be sent to the app.
   timeout:
     name: Timeout (s)
-    description: How long to wait for an answer of the app. Also closes a silent WebSocket.
+    description: "Maximum wait for an answer from the app."
