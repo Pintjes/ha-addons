@@ -3,7 +3,7 @@
 Uses the USB devices of another computer as if they were plugged into Home Assistant, and
 **keeps them attached**: when that computer restarts (a Windows update at night…), the
 device is attached again by itself as soon as it is back. Made for Home Assistant in a
-virtual machine that has no USB (Hyper-V on Windows 11 Pro), with a radio such as the
+virtual machine that has no USB (Hyper-V on Windows), with a radio such as the
 Home Assistant Connect ZBT-2 plugged into the host.
 
 > **Beta.** The app loads a kernel module and writes to `/sys`. It asks for the `NET_ADMIN`,
