@@ -1,5 +1,5 @@
 name: Side Door
-version: "2.10.4"
+version: "2.10.5"
 stage: experimental
 slug: side_door
 url: https://github.com/Pintjes/ha-addons
