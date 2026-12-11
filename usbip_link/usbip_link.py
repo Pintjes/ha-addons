@@ -51,7 +51,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-VERSION = "0.4.9"
+VERSION = "0.4.10"
 LOG = logging.getLogger("usbip_link")
 STATE_TOPIC = "usbip_link/state"
 DISCOVERY = "homeassistant"

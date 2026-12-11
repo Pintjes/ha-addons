@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.10] - 2026-12-11
+
+### Changed
+
+- Option descriptions in one sentence.
+
 ## [0.4.9] - 2026-12-10
 
 ### Fixed

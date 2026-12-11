@@ -8,25 +8,25 @@ configuration:
     description: "Address of the computer that shares the devices (usbipd-win on Windows)."
   server_port:
     name: "Server port"
-    description: "Leave empty: 3240."
+    description: "USB/IP server port. Empty: 3240."
   devices:
     name: "Devices"
-    description: "One entry per device: name, and hardware_id (VID:PID, as usbipd list shows it) or bus_id."
+    description: "Devices to attach, by VID:PID or bus id."
   check_interval:
     name: "Check every (s)"
     description: "Seconds between two checks of the link."
   restart_addons:
     name: "Apps to restart"
-    description: "Restarted after the device is attached again, e.g. core_openthread_border_router."
+    description: "Apps restarted after a new attachment."
   omr_prefix:
     name: "OMR prefix (no longer used)"
-    description: "No longer used: the fixed OMR prefix moved to the Thread Anchor app. Leave empty."
+    description: "Obsolete option, replaced by Thread Anchor."
   omr_preference:
     name: "OMR preference (no longer used)"
-    description: "No longer used (see Thread Anchor)."
+    description: "Obsolete option, replaced by Thread Anchor."
   otbr_addon:
     name: "Border router app (no longer used)"
-    description: "No longer used (see Thread Anchor)."
+    description: "Obsolete option, replaced by Thread Anchor."
   debug:
     name: "Debug"
     description: "More details in the log."

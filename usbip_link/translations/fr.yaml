@@ -8,25 +8,25 @@ configuration:
     description: "Adresse de l'ordinateur qui partage les périphériques (usbipd-win sous Windows)."
   server_port:
     name: "Port du serveur"
-    description: "Laisser vide : 3240."
+    description: "Port du serveur USB/IP. Vide : 3240."
   devices:
     name: "Périphériques"
-    description: "Une entrée par périphérique : nom, et hardware_id (VID:PID, comme usbipd list l'affiche) ou bus_id."
+    description: "Périphériques à attacher, par VID:PID ou bus id."
   check_interval:
     name: "Vérifier toutes les (s)"
     description: "Secondes entre deux vérifications du lien."
   restart_addons:
     name: "Apps à redémarrer"
-    description: "Redémarrées après un nouvel attachement, p. ex. core_openthread_border_router."
+    description: "Apps redémarrées après un nouvel attachement."
   omr_prefix:
     name: "Préfixe OMR (obsolète)"
-    description: "Ne sert plus : le préfixe OMR fixe est passé dans l'app Thread Anchor. Laisser vide."
+    description: "Option obsolète, remplacée par Thread Anchor."
   omr_preference:
     name: "Préférence OMR (obsolète)"
-    description: "Ne sert plus (voir Thread Anchor)."
+    description: "Option obsolète, remplacée par Thread Anchor."
   otbr_addon:
     name: "App border router (obsolète)"
-    description: "Ne sert plus (voir Thread Anchor)."
+    description: "Option obsolète, remplacée par Thread Anchor."
   debug:
     name: "Débogage"
     description: "Plus de détails dans le journal."
