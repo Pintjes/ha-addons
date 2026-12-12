@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai de l'API des codes d'appairage de webui.py, avec un faux tableau (aucun reseau)."""
 import os
 import sys

@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai du diagnostic « restee sur l'ancien prefixe » : les border routers changent le prefixe OMR,
 une node ne suit pas ; journal, conseil, note reseau, tentative de recuperation expliquee.
 Methodes extraites de watcher.py (zeroconf et paho absents ici)."""

@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.26: border routers of another Thread network (a second network, empty or not, seen on the LAN).
 (a) The network of the nodes is known at once: from the Matter Server cache (0/53/4) at start, and kept
     in /data from one start to the next; else the network Home Assistant prefers is the reference.

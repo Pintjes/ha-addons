@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.3 : le leader Thread n'est tire que d'un role lu par Mesh Guardian il y a moins de 2 h, jamais du
 cache du Matter Server (qui ne suit pas les changements de role : faux changement de leader au demarrage).
 Sans role frais : « inconnu », et aucun changement de leader n'est signale depuis « inconnu ».

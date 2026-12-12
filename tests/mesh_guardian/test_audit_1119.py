@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.7 (audit of 19 November): (1) a Wi-Fi node that exhausted its recovery pings gets no Thread
 advice; (2) check_global under a lock (one change said once); (3) the recovery log lines go through
 the translations; (4) the OMR prefix still published but no longer imposed is said so, not "no

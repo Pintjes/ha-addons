@@ -1,3 +1,4 @@
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // Aller-retour : QR code dessine par qrcode.js, relu par jsQR (les deux fichiers livres avec la page).
 const fs = require("fs"), vm = require("vm"), path = require("path");
 const web = process.argv[2];

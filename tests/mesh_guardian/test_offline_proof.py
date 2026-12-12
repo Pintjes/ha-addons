@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.9: "check its power / its batteries" for an offline Thread node only with proof (no answer to the
 ping and no neighbor heard it recently); otherwise "cause unknown". Made-up values only."""
 import sys

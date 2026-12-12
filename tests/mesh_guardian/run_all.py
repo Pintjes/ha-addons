@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Run every test of Mesh Guardian: python tests/mesh_guardian/run_all.py
 
 Each test is a plain script (no test framework, no network, no Home Assistant): it is

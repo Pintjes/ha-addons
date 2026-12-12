@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.8: (1) a retained thread_anchor/state (sent again by the broker when MG connects, e.g. after a
 restart of Home Assistant) with a prefix error waits RETAINED_GRACE_S for a live state: no
 "recovery paused" nor "prefix no longer in place" then "back" in the same second; a live state is

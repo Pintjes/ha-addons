@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essais de Thread Anchor sans border router : conteneur et ot-ctl simules (redemarrage, arret,
 version trop ancienne, autre nommage des conteneurs, prefixe deja en place, date d'ancrage gardee,
 reseau qui ne suit pas, prefixe non local refuse, broker MQTT absent puis trouve, arret).

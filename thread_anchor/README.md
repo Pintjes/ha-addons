@@ -55,4 +55,4 @@ Full documentation: see the Documentation tab.
 
 ## License
 
-Proprietary, © 2026 Pintjes: see the [EULA](LICENSE) (French text prevails, English translation included).
+Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/thread_anchor/LICENSE) (French text prevails, English translation included).

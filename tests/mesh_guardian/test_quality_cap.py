@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.24: the 24 h quality score capped at 70 % after a partition is said (capped_24h), in the summary, the
 MQTT attributes, the report and the page. Before, only the 1 h cap was shown: a 24 h score of 70 % with no
 reason given. Made-up values only."""

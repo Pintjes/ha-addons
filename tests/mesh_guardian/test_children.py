@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.0 : (1) le rattachement d'un enfant appris par Thread Anchor (thread_anchor/children, version 1)
 quand rien d'autre ne le donne, sans trafic en plus, et jamais avec le « signal » de Thread Anchor (mesure
 vers son border router) ; (2) le border router préféré de Home Assistant (thread/list_datasets).

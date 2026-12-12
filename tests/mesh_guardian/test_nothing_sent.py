@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.28: a recovery attempt that finds the node already alive and sends nothing withdraws the action
 noted at its start: the return that follows is counted on its own, not "after the recovery attempt".
 Another action (a ping from the page, an automatic ping) is not withdrawn. Made-up values only."""

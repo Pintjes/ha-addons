@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.17: the controller node of the Matter Server of Home Assistant announces itself on the fabric
 from this machine (LAN address of the host). It is not a node of the network: left out of the node
 prefixes, of the counts of known / online / missing nodes and of the file of known nodes.

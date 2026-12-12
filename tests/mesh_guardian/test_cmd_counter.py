@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.2 : compteur des commandes envoyees par Mesh Guardian au Matter Server, par type (derniere heure
 glissante, 24 h, heure par heure), rendu par /api/table (matter_commands) et sur la page. Compter
 n'envoie rien. Les lectures du cache (get_nodes, get_node) ne comptent pas comme commandes vers les nodes.

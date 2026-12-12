@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.30: a weak first hop kept by Thread (the router hears other routers well).
 (a) Each direction of the link is kept apart (nodetable.hop_links): what the router hears, what its hop
     hears of it; the advice says which one is weak, as measured, and says so when it is not given.

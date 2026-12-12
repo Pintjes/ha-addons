@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.23: resolve_leader does not declare a router the leader because its route table has an entry for
 the leader without an extended address (the router asked is then taken for the leader): it reads the role of
 that router again and, if it is not the leader, asks the next router. Made-up values only."""

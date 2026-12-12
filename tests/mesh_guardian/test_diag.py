@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai du diagnostic Thread par Thread Anchor (MQTT thread_anchor/diag) dans la tentative de
 recuperation : RLOC16 lu chez les voisins, adresses courantes -> annonce a sa place, ancien prefixe
 seulement, pile figee ; conseil de la fiche ; date d'ancrage donnee par Thread Anchor."""

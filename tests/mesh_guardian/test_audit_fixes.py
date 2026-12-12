@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essais des corrections de priorite 1 : store, balayage, coupures, reinitialisation verifiee, codes."""
 import ast
 import base64

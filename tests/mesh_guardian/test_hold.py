@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai de la 2.34.0 : annonce a sa place gardee jusqu'a la vraie (B), recuperation automatique par
 le diagnostic Thread avec ses garde-fous (C), ancien prefixe juge par rapport au prefixe retenu (A),
 nom donne aux border routers dans Home Assistant (E). Methodes extraites de watcher.py par ast."""

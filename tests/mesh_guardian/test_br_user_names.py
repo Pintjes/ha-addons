@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.25: names given to the border routers in Home Assistant.
 (a) Two devices with the same original name (two speakers named alike in the vendor app) are ambiguous:
     renaming only one of them in Home Assistant must not name both border routers, nor one at random.

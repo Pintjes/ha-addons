@@ -1,3 +1,4 @@
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // Essai de scanQr / canScan de la page, avec une fausse application Home Assistant.
 const fs = require("fs"), vm = require("vm");
 const html = fs.readFileSync(process.argv[2], "utf8");

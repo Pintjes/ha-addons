@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Attente de la reponse de Thread Anchor (2.35.2) : une recherche par ext / ML-EID peut durer tout le
 balayage meshdiag (90 s) ; la reponse « busy » (un autre diagnostic en cours) est redemandee, puis rendue
 telle quelle ; dans la passe automatique, « busy » ne compte pas comme une tentative.

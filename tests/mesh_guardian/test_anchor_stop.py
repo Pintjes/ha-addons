@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.12: a stop (or restart) of Thread Anchor is not a loss of the OMR prefix. While the border
 routers still announce the prefix: no error, no "recovery paused", no "no longer in place (now: the
 same prefix)"; after the grace time "Thread Anchor stopped: OMR prefix … still published, no longer

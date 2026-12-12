@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Merging of the announcements of one border router (methods extracted from watcher.py, which
 cannot be imported here: zeroconf and paho are missing). Made-up values only (documentation
 address ranges)."""

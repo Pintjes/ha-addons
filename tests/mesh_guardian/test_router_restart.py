@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai de Reattach._follow_router : resultat des que la node est redevenue routeur."""
 import os
 import sys

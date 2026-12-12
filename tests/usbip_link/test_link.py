@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essais de USB/IP Link sans materiel : sorties de l'outil usbip simulees, serveur qui redemarre.
 Lancer : python tests/usbip_link/test_link.py usbip_link"""
 import os

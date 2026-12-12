@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essais du lot « utile » : cycle de recuperation borne, releve radio tolerant, tentative non lancee,
 reglages MQTT relus, requetes de la page controlees, codes interdits refuses."""
 import io

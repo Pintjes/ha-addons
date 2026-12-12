@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.12: the detaches of the last 24 h are computed by one function for the node table and the radio
 survey. A restart is judged on the reboot counter (0/51/1), never on the uptime: a stale uptime of the
 Matter Server cache (smaller than the one of 24 h ago, no restart) counted every detach since the boot

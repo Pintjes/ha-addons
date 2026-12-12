@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.41.3: the hover bubble of an advice (advice_tip) is the technical value alone: a signal, a prefix,
 the reason of the last restart; no sentence. None when there is nothing technical to say (no bubble).
 Made-up values only."""

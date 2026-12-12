@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.16 (audits of 24 and 25 November): (A) the node prefixes count the Thread nodes only: the LAN
 prefix of a Wi-Fi node is not one, and its change says nothing nor speeds the pings up; (B) a Thread
 node without the Thread diagnostics cluster (a lock) is in the radio survey, without role, neighbors

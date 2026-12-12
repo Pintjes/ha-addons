@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.6: the log of the Matter Server, followed per node. No line for READ_TIMEOUT is a quiet log,
 not a loss: the stream is opened again at once, without a gap, keeping the offline nodes, without a
 new log line, and the last line the Supervisor sends again on reopening is not counted twice.

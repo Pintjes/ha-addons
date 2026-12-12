@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.20: the speaker_offline event is really sent. cast_gone gave emit() a second "kind" argument, so it
 raised: the event was lost and the rest of the active probe pass was skipped. Watch.emit and Watch.cast_gone are
 taken from watcher.py by ast, so the real signature of emit is the one under test."""

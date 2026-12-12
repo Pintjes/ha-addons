@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.41.3: the button "Rename nodes" of the page runs the function of the Home Assistant button
 (labels.rename) and says what it did; the table counts the nodes waiting for their name. Made-up values only."""
 import sys

@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai de Reattach.reset_node et de l'action reset de webui, avec un faux Matter Server."""
 import os
 import sys

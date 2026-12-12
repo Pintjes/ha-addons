@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.5 : le leader trouve en interrogeant un routeur est retenu par une cle stable (id de la node),
 son nom est pris au moment de l'affichage. Un leader trouve avant que Home Assistant donne les noms
 s'affiche d'abord par son id, puis par son nom, SANS alerte de changement de leader ; un vrai

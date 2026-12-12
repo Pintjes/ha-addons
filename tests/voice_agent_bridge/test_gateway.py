@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Tests of Voice Agent Bridge error handling (no Claude, no Home Assistant needed).
 
 Run: python tests/voice_agent_bridge/test_gateway.py voice_agent_bridge

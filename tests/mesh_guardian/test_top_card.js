@@ -1,3 +1,4 @@
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // 2.41.2/2.41.3: the card at the top of the page: the verdict title alone (no sub-text), five tiles of one
 // format (label, big value, one line "label: value"; the fifth is the quality) and, under them, one thin bar per
 // part of the quality; the prefix changes line of the border router panel.

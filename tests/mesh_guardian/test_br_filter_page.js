@@ -1,3 +1,4 @@
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // 2.40.26: the border router list says which Thread network it shows (brFilterText), and on a phone
 // the buttons with a text of a node panel keep their width. Fictitious values only.
 const fs = require("fs");

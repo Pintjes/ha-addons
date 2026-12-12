@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.12: no false Thread leader published while the add-on starts. During the quiet start (and until
 Home Assistant gave the names), the leader found in the mesh (roles kept from before the restart, the
 leader read at +30 s, named "0x.." before the names) is not published: the leader published before the

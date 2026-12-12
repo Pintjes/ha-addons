@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai de anchor.py (add-on Thread Anchor) : lecture de thread_anchor/state (repli sur "omr" de
 usbip_link/state), pause de la recuperation tant que la radio ou le prefixe est hors service,
 rattrapage cible, reprise par les autres border routers, bilan avant / apres, proposition du prefixe."""

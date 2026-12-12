@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essais du lot confort : compteurs sous verrou, tempete sans interblocage, nodes supprimees oubliees partout."""
 import os
 import sys

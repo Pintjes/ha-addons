@@ -1,3 +1,4 @@
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // 2.41.3: the panel of a border router: header with its state on the right, sections of lines
 // "label | value", the nodes as pills, the identity folded, a red Delete at the bottom, no explaining text.
 // The real openBr() runs against a small fake page. Fictitious values only.

@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Moins de trafic radio (2.37.0) : (a) les tables Thread relues en UNE seule lecture ; (b) une node sur
 secteur qui a donne signe de vie d'elle-meme depuis notre derniere lecture n'est relue que toutes les heures ;
 (c) le balayage ne pingue pas les nodes entendues dans l'heure. Valeurs fictives uniquement."""

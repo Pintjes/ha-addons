@@ -11,5 +11,13 @@ CURRENT LICENSES
   USB/IP Link .......................... Proprietary, all rights reserved
   Domaestro ............................ Proprietary, all rights reserved
 
-The proprietary apps are covered by the end user license agreement found in
-their folder (French text, which prevails, with an English translation).
+The apps are covered by the end user license agreement found in their folder
+(French text, which prevails, with an English translation).
+
+OTHER FOLDERS
+
+  tests ................ Part of the app each folder tests, under its license
+  blueprints ........... Free to import, use and adapt in your own Home
+                         Assistant installation; not to be redistributed
+                         without permission
+  images ............... All rights reserved

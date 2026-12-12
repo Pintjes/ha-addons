@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.11: "Remove from the list" works for a border router online too (its Thread turned off on purpose
 while it still announces itself). It leaves the list and its entity; its announcements are ignored while
 it is announced as it was, and it comes back as a new border router when its announcement went away and

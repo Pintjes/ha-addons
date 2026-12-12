@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.41.8: notes about the border routers: facts and figures only, no advice in the sentence.
 Made-up values only."""
 import sys

@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.10: an mDNS name conflict renames a Matter instance "<fabric>-<node> (5)". It is still the same
 node: no "unknown to Home Assistant", no "unknown to the Matter Server", and the removal of the renamed
 copy does not say the node is gone. A key that is not 16 hex digits is dropped from the known file.

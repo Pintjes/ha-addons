@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai de nodetable.identity_of (fonction extraite : nodetable importe des modules absents ici)
 et controle que le rapport anonymise ne contient aucune de ces valeurs."""
 import ast

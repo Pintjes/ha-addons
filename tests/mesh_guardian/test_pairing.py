@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai de pairing.py : decodage des codes et survie a une remise a zero."""
 import os
 import sys

@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Essai de Reattach.recover_node avec un faux Matter Server (aucun reseau)."""
 import sys
 import threading

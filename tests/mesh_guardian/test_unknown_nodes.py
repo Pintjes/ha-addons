@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Node annoncee sur le fabric mais inconnue du Matter Server (2.38.0) : ce que dit son annonce mDNS
 (hote, adresses, port, TXT, premiere et derniere vue) est garde et rendu par /api/table (unknown_nodes)
 et sous la note de la page. Rien de plus sur la radio. Methodes extraites de watcher.py (zeroconf absent).

@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.27: advice for a router whose first hop to the border router is weak.
 (a) It hears other routers well, each with a route to a border router: no "Add a router", a note that
     Thread keeps the path of lowest cost it has.

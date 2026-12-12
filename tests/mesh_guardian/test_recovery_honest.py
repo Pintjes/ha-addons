@@ -1,3 +1,4 @@
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """2.40.14: (a) after the pings gave up, a node is pinged again at a sign of life (counter at zero) and
 slowly every SLOW_RETRY_S; (b) a recovery attempt on a node that answers the network ping sends nothing
 heavier and waits for it, never "out of reach" for a node its neighbors hear; (c) every return is

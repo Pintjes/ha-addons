@@ -1,3 +1,4 @@
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // 2.40.15: every inline <script> of the page must be valid JavaScript. A stray comma in the texts
 // (2.40.14) made the whole script fail and the page showed nothing, while the backend answered fine.
 // The scripts are only compiled here (new vm.Script), never run. Same check as `node --check`.
