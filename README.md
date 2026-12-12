@@ -12,11 +12,11 @@ App repository for [Home Assistant](https://www.home-assistant.io/).
 
 | | App | Version | Description |
 |:-:|---|:-:|---|
-| <img src="mesh_guardian/icon.png" width="48" alt=""> | **[Mesh Guardian](mesh_guardian/)** *(beta)* | ![version][mg-version] | Watches your Thread / Matter network: a table of the nodes, border router monitoring, radio advice and optional recovery of lost nodes. |
-| <img src="thread_anchor/icon.png" width="48" alt=""> | **[Thread Anchor](thread_anchor/)** *(beta)* | ![version][ta-version] | Keeps your Thread network on one stable OMR prefix, through the OpenThread border router. |
-| <img src="voice_agent_bridge/icon.png" width="48" alt=""> | **[Domaestro](voice_agent_bridge/)** *(beta, formerly Voice Agent Bridge)* | ![version][vab-version] | Talk with your home your way, powered by Claude: by voice on Assist satellites, or by typing or speaking in a conversation panel. Anthropic API key required. |
-| <img src="side_door/icon.png" width="48" alt=""> | **[Side Door](side_door/)** *(beta)* | ![version][sd-version] | Opens web apps of your local network in the Home Assistant sidebar, behind the Home Assistant login. |
-| <img src="usbip_link/icon.png" width="48" alt=""> | **[USB/IP Link](usbip_link/)** *(beta)* | ![version][ul-version] | Lets Home Assistant use a USB radio plugged into another computer, over the network (USB/IP). |
+| <img src="mesh_guardian/icon.png" width="48" alt=""> | **[Mesh Guardian](mesh_guardian/)** | ![version][mg-version] | Helps keep your Thread / Matter devices online: recovery of lost nodes (off by default), a live table of every node, border router monitoring and radio advice. Beta. |
+| <img src="thread_anchor/icon.png" width="48" alt=""> | **[Thread Anchor](thread_anchor/)** | ![version][ta-version] | Keeps your Thread network on one OMR prefix: the OpenThread border router of Home Assistant anchors it, so Matter devices are less likely to drop out when another border router changes its prefix. Beta. |
+| <img src="voice_agent_bridge/icon.png" width="48" alt=""> | **[Domaestro](voice_agent_bridge/)** | ![version][vab-version] | Talk with your home your way, powered by Claude: by voice on your Assist satellites, or by typing or speaking in its panel or in Assist, with the Home Assistant tools of ha-mcp. Anthropic API key required. Formerly Voice Agent Bridge. Beta. |
+| <img src="side_door/icon.png" width="48" alt=""> | **[Side Door](side_door/)** | ![version][sd-version] | Opens web apps of your local network in the Home Assistant sidebar, behind the Home Assistant login, nothing exposed to the Internet. Beta. |
+| <img src="usbip_link/icon.png" width="48" alt=""> | **[USB/IP Link](usbip_link/)** | ![version][ul-version] | Uses the USB devices of another computer (USB/IP: usbipd-win on Windows) and keeps them attached: again by itself after a restart of that computer. For Home Assistant in a virtual machine without USB (Hyper-V). Beta. |
 
 ## Installation
 
