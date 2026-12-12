@@ -1,5 +1,4 @@
-// © 2026 Pintjes
-// SPDX-License-Identifier: GPL-3.0-or-later
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // What a browser keeps, pretended for the tests of web/shim.js and
 // web/worker.js: Cache Storage and IndexedDB, shared by everything at the
 // address of Home Assistant. 'kept' is that shared content.

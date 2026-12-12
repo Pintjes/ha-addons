@@ -4,6 +4,20 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.11.0] - 2026-12-12
+
+### Added
+
+- Setting `device` of an app: `desktop` or `mobile` asks the app for that
+  version (`auto` by default).
+
+### Changed
+
+- License changed: proprietary from this version (end user license agreement
+  in `LICENSE`, French text prevailing, with an English translation; © 2026
+  Pintjes. All rights reserved); versions 2.8.1 to 2.10.6 stay under
+  GPL-3.0-or-later. No change in behavior.
+
 ## [2.10.6] - 2026-12-11
 
 ### Changed

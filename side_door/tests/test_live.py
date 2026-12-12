@@ -1,5 +1,4 @@
-# © 2026 Pintjes
-# SPDX-License-Identifier: GPL-3.0-or-later
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """The add-on at work, in front of tests/upstream.py: real nginx, real script.
 
 Needs the add-on running on port 8792 with tests/options_live.json, and
@@ -168,6 +167,13 @@ class Live(unittest.TestCase):
         self.assertNotIn(b"__sd_worker", body)
         self.assertIn(b' data-sw="off"></script>', get("/app/three/page")[2])
         self.assertNotIn(b"data-sw", get("/app/one/page")[2])
+
+    def test_device_changes_the_user_agent_of_its_app_only(self):
+        asked = {"User-Agent": "Browser/1.0"}
+        self.assertEqual(json.loads(get("/app/one/echo", asked)[2])["user-agent"], "Browser/1.0")
+        told = json.loads(get("/app/three/echo", asked)[2])["user-agent"]
+        self.assertIn("iPhone", told)
+        self.assertNotIn("Browser/1.0", told)
 
     def test_scripts_of_side_door(self):
         status, headers, body = get("/side_door_shim.js")

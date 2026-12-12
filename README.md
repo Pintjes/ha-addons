@@ -4,7 +4,7 @@
 
 [![Add repository to my Home Assistant][repo-badge]][repo-link]
 [![CI][ci-badge]][ci-link]
-[![License: proprietary, Side Door GPL-3.0+][license-badge]][license-link]
+[![License: proprietary][license-badge]][license-link]
 
 App repository for [Home Assistant](https://www.home-assistant.io/).
 
@@ -33,7 +33,7 @@ Something wrong, or an idea? [Open an issue](https://github.com/Pintjes/ha-addon
 
 ## License
 
-© 2026 Pintjes. **Side Door** is open source (GPL-3.0-or-later). **The other apps** are proprietary: source public to read, not to copy, modify or redistribute without permission. See the `LICENSE` file of each app.
+© 2026 Pintjes. The apps are proprietary: source public to read, not to copy, modify or redistribute without permission. See the `LICENSE` file of each app.
 
 Not affiliated with or endorsed by Anthropic, the Connectivity Standards Alliance or the Thread Group.
 
@@ -41,7 +41,7 @@ Not affiliated with or endorsed by Anthropic, the Connectivity Standards Allianc
 [repo-link]: https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FPintjes%2Fha-addons
 [ci-badge]: https://github.com/Pintjes/ha-addons/actions/workflows/ci.yml/badge.svg
 [ci-link]: https://github.com/Pintjes/ha-addons/actions/workflows/ci.yml
-[license-badge]: https://img.shields.io/badge/license-proprietary%2C%20Side%20Door%20GPL--3.0%2B-lightgrey
+[license-badge]: https://img.shields.io/badge/license-proprietary-lightgrey
 [license-link]: https://github.com/Pintjes/ha-addons/blob/main/LICENSE
 [mg-version]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FPintjes%2Fha-addons%2Fmain%2Fmesh_guardian%2Fconfig.yaml&query=%24.version&label=&color=blue
 [vab-version]: https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2FPintjes%2Fha-addons%2Fmain%2Fvoice_agent_bridge%2Fconfig.yaml&query=%24.version&label=&color=blue

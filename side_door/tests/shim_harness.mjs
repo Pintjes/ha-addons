@@ -1,5 +1,4 @@
-// © 2026 Pintjes
-// SPDX-License-Identifier: GPL-3.0-or-later
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // web/shim.js run with node in a pretend page, for test_build.py. Prints what
 // reaches the browser and what the app gets back.
 // stdin: {"mark": mark of Side Door, "stored": mark kept by the browser,

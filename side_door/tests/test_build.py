@@ -1,5 +1,4 @@
-# © 2026 Pintjes
-# SPDX-License-Identifier: GPL-3.0-or-later
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """What run.py writes from the options: nginx configuration, tabs page, log.
 
 Run from the repository: python -m unittest discover -s side_door/tests -p "test_build.py"
@@ -266,7 +265,8 @@ class Build(unittest.TestCase):
         lines = {line.split("] ", 1)[1].split(": ", 1)[0]: line for line in message.split("\n")[1:]}
         self.assertEqual(lines["Immo"].split(": ", 1)[1],
                          "start - (default); rewrite on (default); inject_script on (default); "
-                         "hide_proxy off (default); service_worker auto (default); headers - (default); "
+                         "hide_proxy off (default); service_worker auto (default); device auto (default); "
+                         "headers - (default); "
                          "users administrators only (default)")
         # An explicit "off" is a value written by the user, not the default
         self.assertIn("start web/index.html (set)", lines["Plex"])
@@ -276,6 +276,37 @@ class Build(unittest.TestCase):
         self.assertIn("verify_tls auto -> certificate checked (default)", lines["Named"])
         # Never the value of a header
         self.assertNotIn("secret-value", message)
+
+    def test_device_sets_the_user_agent_of_one_app_only(self):
+        conf, _, _, message, said = build({"apps": [
+            A, dict(B, device="desktop"), {"name": "Phone", "url": "http://p", "device": "Mobile"},
+            {"name": "Own", "url": "http://o", "device": "desktop", "headers": "user-agent: Mine/1.0"},
+            {"name": "Odd", "url": "http://d", "device": "tablet"}]})
+        sent = "proxy_set_header User-Agent "
+        # Left out, "auto" or not understood: the User-Agent of the browser goes through
+        self.assertNotIn(sent, self.location(conf, "immo"))
+        self.assertNotIn(sent, self.location(conf, "odd"))
+        self.assertIn("device 'tablet' ignored (auto, desktop or mobile)", said)
+        self.assertEqual(self.location(conf, "plex").count(sent), 1)
+        self.assertIn(sent + '"' + run.DEVICES["desktop"] + '";', self.location(conf, "plex"))
+        self.assertIn(sent + '"' + run.DEVICES["mobile"] + '";', self.location(conf, "phone"))
+        self.assertIn("Windows", run.DEVICES["desktop"])
+        self.assertNotIn("Mobile", run.DEVICES["desktop"])
+        self.assertIn("Mobile", run.DEVICES["mobile"])
+        # A User-Agent written in 'headers' stays, alone
+        self.assertEqual(self.location(conf, "own").count(sent), 0)
+        self.assertEqual(self.location(conf, "own").count('proxy_set_header user-agent "Mine/1.0";'), 1)
+        self.assertIn("Plex -> http://192.168.1.20:32400/ [shown as desktop]", message)
+        self.assertIn("Phone -> http://p/ [shown as mobile]", message)
+        self.assertIn("Own -> http://o/,", message)
+        self.assertIn("device desktop (set)", message)
+        self.assertIn("device mobile (set)", message)
+        self.assertIn("device auto (default)", message)
+        # The value goes into the configuration of nginx between quotes
+        for value in run.DEVICES.values():
+            self.assertRegex(value, r'^[\x20-\x7e]+$')
+            self.assertFalse(any(c in value for c in '"$\\{}'))
+        self.assertEqual(build({"apps": [A]})[0], build({"apps": [dict(A, device="auto")]})[0])
 
     def test_configuration_does_not_depend_on_where_a_setting_comes_from(self):
         # Written as the default or left out: the same nginx configuration

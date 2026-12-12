@@ -1,5 +1,4 @@
-// © 2026 Pintjes
-// SPDX-License-Identifier: GPL-3.0-or-later
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // web/worker.js run with node in a pretend service worker, for test_build.py.
 // Prints what reaches the browser and what the worker gets back.
 // stdin: {"online": true or false}

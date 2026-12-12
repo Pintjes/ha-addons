@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-# © 2026 Pintjes
-# SPDX-License-Identifier: GPL-3.0-or-later
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Side Door: starts nginx in front of web apps of the local network.
 
 Reads the add-on options, writes the nginx configuration and replaces itself
@@ -712,6 +711,10 @@ def read_apps(options):
         if verify_tls not in ("auto", "on", "off"):
             log(f"app {label!r}: verify_tls {verify_tls!r} ignored (auto, on or off)")
             verify_tls = "auto"
+        device = str(entry.get("device") or "auto").lower()
+        if device != "auto" and device not in DEVICES:
+            log(f"app {label!r}: device {device!r} ignored (auto, desktop or mobile)")
+            device = "auto"
         # A hidden app keeps its place: the paths of the others do not move
         apps.append({"name": name, "id": app_id(name, used), "target": target,
                      "origin": origin, "host": host, "base": base, "start": start,
@@ -720,14 +723,14 @@ def read_apps(options):
                      # not need it, needed by an app built in JavaScript
                      "rewrite": flag(entry, "rewrite", True), "inject": flag(entry, "inject_script", True),
                      "hide_proxy": flag(entry, "hide_proxy", False), "verify_tls": verify_tls,
-                     "workers": workers != "off",
+                     "workers": workers != "off", "device": device,
                      # Nobody but the administrators unless written here
                      "users": [] if hidden else read_users(label, entry.get("users")),
                      # What the user wrote: the others are the add-on's own choice
                      # (or, for the ones in "detected", what it found out: see detect)
                      "detected": [],
                      "set": [key for key in ("start", "headers", "rewrite", "inject_script", "hide_proxy",
-                                              "service_worker", "verify_tls", "users")
+                                              "service_worker", "device", "verify_tls", "users")
                              if entry.get(key) not in (None, "")]})
     return apps
 
@@ -767,6 +770,26 @@ def tls_rules(app):
 # Headers the add-on sets itself: an app entry cannot replace them
 OWN_HEADERS = {"host", "connection", "upgrade", "content-length", "transfer-encoding", "accept-encoding",
                "if-none-match", "if-modified-since"}
+
+
+# Option device: the kind of browser an app is told it talks to. An app that
+# picks its desktop or its mobile pages from the User-Agent can have one of the
+# two that does not work through a relay. "auto" is not here: the User-Agent
+# of the browser goes through unchanged.
+DEVICES = {
+    "desktop": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Safari/537.36"),
+    "mobile": ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+               "Version/18.0 Mobile/15E148 Safari/604.1"),
+}
+
+
+def device_rule(app):
+    """nginx directive of the option device. A User-Agent written in 'headers'
+    is the choice of the user for this app: it stays, and nothing is added."""
+    if app["device"] not in DEVICES or any(name.lower() == "user-agent" for name, _ in app["headers"]):
+        return ""
+    return f'            proxy_set_header User-Agent "{DEVICES[app["device"]]}";\n'
 
 
 def read_headers(label, text):
@@ -952,7 +975,7 @@ def build(options, mark="sd0", dns=None, probe=None, pages=None):
         # them: a second line would send both
         if not any(name.lower() == "cookie" for name, _ in app["headers"]):
             extra += "            proxy_set_header Cookie $sd_app_cookie;\n"
-        extra += tls_rules(app)
+        extra += device_rule(app) + tls_rules(app)
         target = app["target"]
         if dns and by_name(app["origin"]):
             # A host name is looked up at each use, not once at the start: a
@@ -1025,6 +1048,8 @@ def settings(app):
         said.append("relay hidden")
     if not app["workers"]:
         said.append("service workers off")
+    if device_rule(app):
+        said.append(f"shown as {app['device']}")
     if app["origin"].startswith("https://"):
         said.append("certificate " + ("checked" if "proxy_ssl_verify on;" in tls_rules(app) else "not checked"))
     return f" [{', '.join(said)}]" if said else ""
@@ -1047,7 +1072,8 @@ def effective(app):
             ("rewrite", onoff(app["rewrite"]), origin("rewrite")),
             ("inject_script", onoff(app["inject"]), origin("inject_script")),
             ("hide_proxy", onoff(app["hide_proxy"]), origin("hide_proxy")),
-            ("service_worker", "auto" if app["workers"] else "off", origin("service_worker"))]
+            ("service_worker", "auto" if app["workers"] else "off", origin("service_worker")),
+            ("device", app["device"], origin("device"))]
     if app["origin"].startswith("https://"):
         rows.append(("verify_tls", f"{app['verify_tls']} -> certificate {'checked' if tls_verified(app) else 'not checked'}",
                      origin("verify_tls")))

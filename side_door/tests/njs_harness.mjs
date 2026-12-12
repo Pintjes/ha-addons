@@ -1,5 +1,4 @@
-// © 2026 Pintjes
-// SPDX-License-Identifier: GPL-3.0-or-later
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // One answer of an app run through njs/side_door.js with node, for
 // test_build.py. In the add-on, nginx runs this file with njs: test_live.py
 // checks that.

@@ -1,5 +1,5 @@
 name: Side Door
-version: "2.10.6"
+version: "2.11.0"
 stage: experimental
 slug: side_door
 url: https://github.com/Pintjes/ha-addons
@@ -38,6 +38,7 @@ schema:
       inject_script: bool?
       hide_proxy: bool?
       service_worker: list(auto|off)?
+      device: list(auto|desktop|mobile)?
       verify_tls: list(auto|on|off)?
       users: str?
   rewrite_prefixes:

@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/arch-amd64%20%7C%20aarch64-informational" alt="Architectures">
   <img src="https://img.shields.io/badge/status-beta-orange" alt="Status: beta">
   <a href="https://github.com/Pintjes/ha-addons/actions/workflows/ci.yml"><img src="https://github.com/Pintjes/ha-addons/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/Pintjes/ha-addons/blob/main/side_door/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License: GPL-3.0"></a>
+  <a href="https://github.com/Pintjes/ha-addons/blob/main/side_door/LICENSE"><img src="https://img.shields.io/badge/license-proprietary-lightgrey" alt="License: proprietary"></a>
 </p>
 
 > **Beta.** Side Door has been tested on one installation only. It rewrites the
@@ -69,5 +69,5 @@ Full documentation: the **Documentation** tab in Home Assistant, or
 
 ## License
 
-[GPL-3.0-or-later](https://github.com/Pintjes/ha-addons/blob/main/side_door/LICENSE)
-© 2026 Pintjes
+Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/side_door/LICENSE)
+(French text prevails, English translation included).

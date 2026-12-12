@@ -15,7 +15,7 @@ LABEL \
     org.opencontainers.image.title="Side Door" \
     org.opencontainers.image.authors="Pintjes" \
     org.opencontainers.image.source="https://github.com/Pintjes/ha-addons" \
-    org.opencontainers.image.licenses="GPL-3.0-or-later"
+    org.opencontainers.image.licenses="LicenseRef-Proprietary"
 
 STOPSIGNAL SIGTERM
 ENTRYPOINT []

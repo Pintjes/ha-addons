@@ -97,6 +97,7 @@ Each entry can also have, only when the app needs it:
 | `inject_script` | on | Needed by an app that builds its addresses in JavaScript (see below). Turn off for an app that behaves badly with it. |
 | `hide_proxy` | off | For an app that asks for a login through Side Door but not on the local network (see below). |
 | `service_worker` | `auto` | `off` refuses the service workers of the app and removes one already installed (see *Workers and what an app keeps in the browser*). |
+| `device` | `auto` | `desktop` or `mobile` asks the app for that version, when the other one does not work through Side Door. |
 | `verify_tls` | `auto` | The certificate of an `https://` app (see *Security*). |
 | `headers` | empty | Headers sent with every request (see below). |
 | `hidden` | off | The app is put aside (see below). |

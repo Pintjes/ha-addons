@@ -1,5 +1,4 @@
-// © 2026 Pintjes
-// SPDX-License-Identifier: GPL-3.0-or-later
+// © 2026 Pintjes. All rights reserved. See LICENSE.
 // Side Door, option "inject_script": the part that runs inside the workers of
 // an app (service workers, and the plain workers a page starts).
 //

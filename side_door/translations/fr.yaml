@@ -34,6 +34,9 @@ configuration:
       service_worker:
         name: "Service workers"
         description: "Service workers de l'application : auto (par défaut) ou off."
+      device:
+        name: "Version ordinateur ou mobile"
+        description: "Version affichée de l'application : auto (par défaut), desktop ou mobile."
       verify_tls:
         name: "Vérifier le certificat"
         description: "Vérification du certificat https:// : auto (par défaut), on ou off."
