@@ -98,6 +98,7 @@ Each entry can also have, only when the app needs it:
 | `hide_proxy` | off | For an app that asks for a login through Side Door but not on the local network (see below). |
 | `service_worker` | `auto` | `off` refuses the service workers of the app and removes one already installed (see *Workers and what an app keeps in the browser*). |
 | `verify_tls` | `auto` | The certificate of an `https://` app (see *Security*). |
+| `view_mode` | `auto` | Send a desktop or mobile browser profile to this site, or leave browser detection unchanged with `auto`; an explicit `User-Agent` header takes precedence for proxied requests. |
 | `headers` | empty | Headers sent with every request (see below). |
 | `hidden` | off | The app is put aside (see below). |
 | `users` | empty | The accounts, besides the administrators, that may open the app (see below). |

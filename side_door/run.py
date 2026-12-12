@@ -715,7 +715,8 @@ def read_apps(options):
         # A hidden app keeps its place: the paths of the others do not move
         apps.append({"name": name, "id": app_id(name, used), "target": target,
                      "origin": origin, "host": host, "base": base, "start": start,
-                     "hidden": hidden, "headers": [] if hidden else read_headers(label, headers),
+                     "hidden": hidden, "view_mode": entry.get("view_mode") or "auto",
+                     "headers": [] if hidden else read_headers(label, headers),
                      # On unless turned off: harmless for an app that does
                      # not need it, needed by an app built in JavaScript
                      "rewrite": flag(entry, "rewrite", True), "inject": flag(entry, "inject_script", True),
@@ -767,6 +768,15 @@ def tls_rules(app):
 # Headers the add-on sets itself: an app entry cannot replace them
 OWN_HEADERS = {"host", "connection", "upgrade", "content-length", "transfer-encoding", "accept-encoding",
                "if-none-match", "if-modified-since"}
+
+
+# These profiles influence the upstream server's choice of interface.
+VIEW_USER_AGENTS = {
+    "desktop": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"),
+    "mobile": ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) "
+               "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1"),
+}
 
 
 def read_headers(label, text):
@@ -948,6 +958,9 @@ def build(options, mark="sd0", dns=None, probe=None, pages=None):
             rewrite = redirect_rules(app["origin"], app["base"], "$sd_prefix" + path)
         forwarded = NOT_FORWARDED if app["hide_proxy"] else FORWARDED
         extra = "".join(f'            proxy_set_header {name} "{value}";\n' for name, value in app["headers"])
+        user_agent = VIEW_USER_AGENTS.get(app["view_mode"])
+        if user_agent and not any(name.lower() == "user-agent" for name, _ in app["headers"]):
+            extra += f'            proxy_set_header User-Agent "{user_agent}";\n'
         # A "Cookie" written in 'headers' replaces those of the browser, all of
         # them: a second line would send both
         if not any(name.lower() == "cookie" for name, _ in app["headers"]):
@@ -1099,7 +1112,7 @@ def fetch(app, path, deadline, headers=None):
         raise Failed("no answer in time")
     parts = urlsplit(app["origin"])
     sent = {"Host": parts.netloc, "Accept": "text/html,*/*;q=0.8", "Accept-Encoding": "identity",
-            "User-Agent": "Side-Door"}
+            "User-Agent": VIEW_USER_AGENTS.get(app["view_mode"], "Side-Door")}
     sent.update(headers or {})
     try:
         if parts.scheme == "https":

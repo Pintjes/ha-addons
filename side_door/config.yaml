@@ -33,6 +33,7 @@ schema:
       url: str
       start: str?
       headers: password?
+      view_mode: list(auto|desktop|mobile)?
       hidden: bool?
       rewrite: bool?
       inject_script: bool?
