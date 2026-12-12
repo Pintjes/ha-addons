@@ -259,6 +259,10 @@ def is_tools_list(body: bytes) -> bool:
     return isinstance(message, dict) and message.get("method") == "tools/list"
 
 
+# The most a refused request is read before its answer
+DRAIN_BYTES = 1024 * 1024
+
+
 class Relay(BaseHTTPRequestHandler):
     upstream = ""  # http://127.0.0.1:<ha-mcp port>
     secret_path = ""  # /mcp-<secret>
@@ -282,6 +286,11 @@ class Relay(BaseHTTPRequestHandler):
         return self._not_found()
 
     def _not_found(self) -> bool:
+        # The request is read before the answer: a connection closed with unread data is
+        # reset, and the client gets an error in place of the 404
+        length = int(self.headers.get("Content-Length") or 0)
+        if 0 < length <= DRAIN_BYTES:
+            self.rfile.read(length)
         self.send_response(404)
         self.send_header("Content-Length", "0")
         self.end_headers()

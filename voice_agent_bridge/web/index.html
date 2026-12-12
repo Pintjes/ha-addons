@@ -84,10 +84,25 @@
   .memitem .meta { color: var(--muted); font-size: 12px; }
   .memitem button { flex: none; }
   .memitem input { width: 100%; box-sizing: border-box; font: inherit; }
-  .memtabs { display: flex; gap: 10px; flex-wrap: wrap; }
-  .memtabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .tabline { color: var(--muted); font-size: 13px; margin-top: -4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sheet textarea[hidden], .memlist[hidden], .sheet .bar[hidden], button[hidden] { display: none; }
+  .memtabs { display: flex; gap: 4px 22px; flex-wrap: wrap; border-bottom: 1px solid var(--divider); }
+  .tab { background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted);
+         font: inherit; font-size: 14px; padding: 8px 0; cursor: pointer; }
+  .tab:hover, .tab:focus-visible { color: var(--text); outline: none; }
+  .tab.on { color: var(--text); border-bottom-color: var(--accent); }
+  .tab .cnt { font-size: 12px; background: rgba(127,127,127,.18); border-radius: 9px; padding: 1px 7px; margin-left: 6px; }
+  .tabline { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .notes { flex: 1; display: flex; gap: 10px; min-height: 0; }
+  .toc { width: 170px; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .toc button { text-align: left; background: none; border: none; color: var(--muted); font: inherit; font-size: 13px;
+         padding: 6px 8px; border-radius: 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
+  .toc button:hover, .toc button:focus-visible { background: rgba(127,127,127,.12); color: var(--text); outline: none; }
+  .toc button.on { background: rgba(31,111,235,.18); color: var(--text); }
+  .memfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 32px; }
+  .memfoot .hint { flex: 1; max-width: none; margin: 0; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .memfoot .dirty { color: #d9a441; font-size: 12px; }
+  button.flat:disabled { opacity: .45; cursor: default; }
+  @media (max-width: 640px) { .toc { display: none; } }
+  .notes[hidden], .toc[hidden], .cnt[hidden], .dirty[hidden], .memlist[hidden], .sheet .bar[hidden], button[hidden] { display: none; }
   .sheet .bar { max-width: none; width: 100%; }
   .seclist { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
   .seclist[hidden], .pickempty[hidden] { display: none; }
@@ -128,23 +143,30 @@
   <div class="sheet">
     <div class="sheethead"><div><b id="memtitle"></b><div class="sub" id="memsub"></div></div>
       <div class="grow"></div>
-      <button class="flat" id="notescancel"></button><button class="flat primary" id="notessave"></button>
-      <button class="flat" id="memclear"></button><button class="flat" id="memclose"></button></div>
-    <div class="memtabs">
-      <button class="flat on" id="memtabnotes"></button>
-      <button class="flat" id="memtabprefs"></button>
-      <button class="flat" id="memtabfacts"></button>
-      <button class="flat" id="memtabsec"></button>
+      <button class="icon" id="memclose"><svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button></div>
+    <div class="memtabs" role="tablist">
+      <button class="tab on" id="memtabnotes" role="tab"><span class="tl"></span></button>
+      <button class="tab" id="memtabprefs" role="tab"><span class="tl"></span><span class="cnt" hidden></span></button>
+      <button class="tab" id="memtabfacts" role="tab"><span class="tl"></span><span class="cnt" hidden></span></button>
+      <button class="tab" id="memtabsec" role="tab"><span class="tl"></span><span class="cnt" hidden></span></button>
     </div>
     <div class="tabline" id="meminfo"></div>
-    <textarea id="notestext" spellcheck="true"></textarea>
+    <div class="notes" id="notesbox">
+      <nav class="toc" id="notestoc" hidden></nav>
+      <textarea id="notestext" spellcheck="true"></textarea>
+    </div>
     <div class="memlist" id="memlist" hidden></div>
     <div class="seclist" id="seclist" hidden>
       <div class="sechead"><b id="sectitle"></b><button class="flat primary" id="secadd"></button></div>
       <div class="memlist" id="secitems"></div>
     </div>
     <div class="bar" id="membar" hidden><input id="meminput" autocomplete="off"><button class="flat primary" id="memadd"></button></div>
-    <div class="hint" id="memhint"></div>
+    <div class="memfoot">
+      <div class="hint" id="memhint"></div>
+      <span class="dirty" id="notesdirty" hidden></span>
+      <button class="flat" id="memclear"></button>
+      <button class="flat" id="notescancel"></button><button class="flat primary" id="notessave"></button>
+    </div>
   </div>
 </div>
 <div id="pick" class="overlay pick" hidden>
@@ -164,27 +186,28 @@
 </footer>
 <script>
 const T = {
-  en: { notes: "General instructions", save: "Save", cancel: "Cancel", saved: "Saved: Claude uses it from the next request.", unsaved: "Unsaved changes: close anyway?",
+  en: { notes: "General instructions", save: "Save", cancel: "Cancel", saved: "Instructions saved.", unsaved: "Unsaved changes: close anyway?",
+        dirty: "Unsaved changes", lines: "lines",
         sub: "Conversation history", placeholder: "Type a request", send: "Send", mic: "Talk",
-        newconv: "New conversation", empty: "No conversation yet. Say the wake word to a satellite or type below.",
+        newconv: "New conversation", empty: "No conversation yet.",
         local: "Home Assistant", assist: "Assist", thinking: "Claude is thinking", listening: "Listening…",
-        nohass: "Open this panel from the Home Assistant sidebar to talk through Assist.",
-        nomic: "Microphone unavailable: it needs HTTPS (for example your Nabu Casa address) and permission.",
+        nohass: "Assist is available when this panel is opened from the Home Assistant sidebar.",
+        nomic: "Microphone unavailable: HTTPS and the browser permission are required.",
         micframe: "Microphone access enabled, reloading the panel…", error: "Error", today: "Today", yesterday: "Yesterday",
         pipeline: "Assistant", newstarted: "New conversation: the next request starts from scratch.",
         appmic: "Microphone of the Home Assistant app: the exchange will appear here.",
         clear: "Clear", clearask: "Delete every conversation from this page (all channels) and start a new conversation?",
         cleared: "Conversations cleared: the next request starts from scratch.",
         hal: "Domaestro speaks first", memory: "Memory", memoff: "Memory off in the app configuration.",
-        memempty: "Nothing remembered yet.", memadd: "Add", memplaceholder: "Something to remember, for example: the boiler service is in March",
+        memempty: "No memory.", memadd: "Add", memplaceholder: "Something to remember, for example: the boiler service is in March",
         memdel: "Forget", memclear: "Forget all memories", memclose: "Close",
         memclearask: "Delete every memory? This cannot be undone.", memdelask: "Forget this memory?",
-        memreason: { secret: "Refused: it looks like a code or a password.", full: "The memory is full: forget something first.",
-                     too_long: "Too long: keep it short.", duplicate: "Already saved.", empty: "",
+        memreason: { secret: "Refused: it looks like a code or a password.", full: "Memory full: an item must be deleted before another is added.",
+                     too_long: "Text too long.", duplicate: "Already saved.", empty: "",
                      unsafe: "Refused: behaviour never touches locks, doors, gates, garage, alarm, vehicles, read-only mode or budget.",
-                     prefs_full: "30 behaviour rules already: forget one first.", not_found: "It no longer exists." },
+                     prefs_full: "Limit of 30 behaviour rules reached.", not_found: "It no longer exists." },
         memfacts: "Memories", memprefs: "Behaviour", memedit: "Edit", memsave: "Save", memcancel: "Cancel",
-        prefempty: "Nothing taught yet. Say \"from now on…\" or add a rule below.", prefplaceholder: "A behaviour, for example: don't comment after an action",
+        prefempty: "No behaviour rule.", prefplaceholder: "A behaviour, for example: don't comment after an action",
         prefclear: "Forget all behaviour", prefclearask: "Delete every behaviour rule? This cannot be undone.", prefdelask: "Forget this behaviour rule?",
         infonotes: "Instructions applied to every request.",
         infoprefs: "Behaviour rules learned in conversation.",
@@ -199,27 +222,28 @@ const T = {
                    sensor: "Sensor", binary_sensor: "Binary sensor", camera: "Camera", number: "Number",
                    select: "Select", input_boolean: "Toggle", automation: "Automation", siren: "Siren",
                    water_heater: "Water heater", humidifier: "Humidifier", lawn_mower: "Lawn mower" } },
-  fr: { notes: "Consignes générales", save: "Enregistrer", cancel: "Annuler", saved: "Enregistré : Claude l'utilise dès la prochaine demande.", unsaved: "Modifications non enregistrées : fermer quand même ?",
+  fr: { notes: "Consignes générales", save: "Enregistrer", cancel: "Annuler", saved: "Consignes enregistrées.", unsaved: "Modifications non enregistrées : fermer quand même ?",
+        dirty: "Modifications non enregistrées", lines: "lignes",
         sub: "Historique des conversations", placeholder: "Saisir une demande", send: "Envoyer", mic: "Parler",
-        newconv: "Nouvelle conversation", empty: "Aucune conversation pour l'instant. Parle à un satellite ou écris ci-dessous.",
-        local: "Home Assistant", assist: "Assist", thinking: "Claude réfléchit", listening: "J'écoute…",
-        nohass: "Ouvre ce panneau depuis la barre latérale de Home Assistant pour passer par Assist.",
-        nomic: "Micro indisponible : il faut une connexion HTTPS (par exemple ton adresse Nabu Casa) et l'autorisation du navigateur.",
+        newconv: "Nouvelle conversation", empty: "Aucune conversation pour l'instant.",
+        local: "Home Assistant", assist: "Assist", thinking: "Claude réfléchit", listening: "Écoute en cours…",
+        nohass: "Assist est disponible lorsque ce panneau est ouvert depuis la barre latérale de Home Assistant.",
+        nomic: "Micro indisponible : connexion HTTPS et autorisation du navigateur requises.",
         micframe: "Accès au micro activé, rechargement du panneau…", error: "Erreur", today: "Aujourd'hui", yesterday: "Hier",
         pipeline: "Assistant", newstarted: "Nouvelle conversation : la prochaine demande repart de zéro.",
         appmic: "Micro de l'appli Home Assistant : l'échange apparaîtra ici.",
         clear: "Effacer", clearask: "Supprimer toutes les conversations de cette page (tous canaux) et démarrer une nouvelle conversation ?",
         cleared: "Conversations effacées : la prochaine demande repart de zéro.",
         hal: "Domaestro parle en premier", memory: "Mémoire", memoff: "Mémoire désactivée dans la configuration de l'app.",
-        memempty: "Rien n'est retenu pour l'instant.", memadd: "Ajouter", memplaceholder: "Une chose à retenir, par exemple : l'entretien de la chaudière est en mars",
+        memempty: "Aucun souvenir.", memadd: "Ajouter", memplaceholder: "Une chose à retenir, par exemple : l'entretien de la chaudière est en mars",
         memdel: "Oublier", memclear: "Oublier tous les souvenirs", memclose: "Fermer",
         memclearask: "Effacer tous les souvenirs ? C'est définitif.", memdelask: "Oublier ce souvenir ?",
-        memreason: { secret: "Refusé : cela ressemble à un code ou à un mot de passe.", full: "La mémoire est pleine : oublie d'abord quelque chose.",
-                     too_long: "Trop long : fais court.", duplicate: "Déjà enregistré.", empty: "",
+        memreason: { secret: "Refusé : cela ressemble à un code ou à un mot de passe.", full: "Mémoire pleine : un élément doit être supprimé avant tout ajout.",
+                     too_long: "Texte trop long.", duplicate: "Déjà enregistré.", empty: "",
                      unsafe: "Refusé : le comportement ne touche jamais aux serrures, portes, portails, garage, alarme, véhicules, mode lecture seule ou budget.",
-                     prefs_full: "Déjà 30 règles de comportement : oublies-en d'abord une.", not_found: "Cet élément n'existe plus." },
+                     prefs_full: "Limite de 30 règles de comportement atteinte.", not_found: "Cet élément n'existe plus." },
         memfacts: "Souvenirs", memprefs: "Comportement", memedit: "Modifier", memsave: "Enregistrer", memcancel: "Annuler",
-        prefempty: "Rien n'a encore été appris. Dis « désormais… » ou ajoute une règle ci-dessous.", prefplaceholder: "Un comportement, par exemple : ne commente plus après une action",
+        prefempty: "Aucune règle de comportement.", prefplaceholder: "Un comportement, par exemple : ne plus commenter après une action",
         prefclear: "Oublier tout le comportement", prefclearask: "Effacer toutes les règles de comportement ? C'est définitif.", prefdelask: "Oublier cette règle de comportement ?",
         infonotes: "Instructions appliquées à chaque demande.",
         infoprefs: "Règles de comportement apprises en conversation.",
@@ -555,13 +579,49 @@ function notesDirty() { return !$("mem").hidden && $("notestext").value !== note
 async function loadNotes() {
   const r = await fetch("api/notes", { cache: "no-store" }); const d = await r.json();
   notesOrig = d.text || ""; notesPath = d.path || ""; $("notestext").value = notesOrig;
+  $("notestext").setSelectionRange(0, 0); $("notestext").scrollTop = 0;  // opens at the top, not at the end
+  notesState();
+}
+// The sections of the instructions (lines "# " and "## "): [{ title, pos }]
+function notesSections() {
+  const out = []; let pos = 0;
+  for (const line of $("notestext").value.split("\n")) {
+    const m = /^#{1,2}\s+(.+?)\s*$/.exec(line);
+    if (m) out.push({ title: m[1], pos });
+    pos += line.length + 1;
+  }
+  return out;
+}
+function gotoSection(pos) {
+  const ta = $("notestext");
+  // From the end of the text, the browser brings the line of the cursor back to the top
+  ta.blur(); ta.scrollTop = ta.scrollHeight; ta.setSelectionRange(pos, pos); ta.focus();
+  notesState();
+}
+// What follows the text of the instructions: its sections, whether it changed, the line under it
+function notesState() {
+  const ta = $("notestext"), dirty = ta.value !== notesOrig, sections = notesSections(), toc = $("notestoc");
+  $("notessave").disabled = !dirty; $("notescancel").disabled = !dirty;
+  $("notesdirty").hidden = !dirty || memKind !== "notes";
+  let current = -1;
+  sections.forEach((s, i) => { if (s.pos <= ta.selectionStart) current = i; });
+  toc.hidden = sections.length < 2; toc.textContent = "";
+  sections.forEach((s, i) => {
+    const b = document.createElement("button"); b.textContent = s.title; b.title = s.title;
+    b.classList.toggle("on", i === current); b.onclick = () => gotoSection(s.pos);
+    toc.appendChild(b);
+  });
+}
+function notesHint() {
+  const lines = $("notestext").value ? $("notestext").value.split("\n").length : 0;
+  memoryHint(notesPath ? notesPath + " · " + lines + " " + L.lines : "");
 }
 async function saveNotes() {
   const text = $("notestext").value;
   try {
     const r = await fetch("api/notes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
     if (!r.ok) throw new Error((await r.json()).error || r.status);
-    notesOrig = text; memoryHint(L.saved);
+    notesOrig = text; notesState(); memoryHint(L.saved);
   } catch (e) { memoryHint(L.error + ": " + e.message); }
 }
 function closeMemory() {
@@ -569,9 +629,11 @@ function closeMemory() {
   $("mem").hidden = true;
 }
 $("notessave").onclick = saveNotes;
-$("notescancel").onclick = () => { $("notestext").value = notesOrig; memoryHint(notesPath); };
+$("notescancel").onclick = () => { $("notestext").value = notesOrig; notesState(); notesHint(); };
 $("notestext").onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveNotes(); }
                                     if (e.key === "Escape") closeMemory(); };
+$("notestext").oninput = () => { notesState(); notesHint(); };
+$("notestext").onkeyup = $("notestext").onclick = notesState;
 
 async function memoryCall(body) {
   const r = await fetch("api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -586,12 +648,17 @@ const TABS = { notes: ["memtabnotes", "infonotes"], preference: ["memtabprefs", 
                security: ["memtabsec", "infosec"] };
 function memoryTexts() {
   const notes = memKind === "notes", prefs = memKind === "preference", sec = memKind === "security";
-  $("memtabnotes").textContent = L.notes; $("memtabprefs").textContent = L.memprefs; $("memtabfacts").textContent = L.memfacts;
-  $("memtabsec").textContent = L.security;
-  for (const [kind, [tab]] of Object.entries(TABS)) $(tab).classList.toggle("on", kind === memKind);
+  const labels = { notes: L.notes, preference: L.memprefs, fact: L.memfacts, security: L.security };
+  for (const [kind, [tab]] of Object.entries(TABS)) {
+    $(tab).querySelector(".tl").textContent = labels[kind];
+    $(tab).classList.toggle("on", kind === memKind); $(tab).setAttribute("aria-selected", kind === memKind);
+  }
   $("meminfo").textContent = L[TABS[memKind][1]];
   $("memsub").textContent = !notes && !sec && !memEnabled ? L.memoff : "";
-  $("notestext").hidden = !notes; $("notessave").hidden = !notes; $("notescancel").hidden = !notes;
+  $("memclose").title = L.memclose; $("memclose").setAttribute("aria-label", L.memclose);
+  $("notesdirty").textContent = L.dirty;
+  $("notesbox").hidden = !notes; $("notessave").hidden = !notes; $("notescancel").hidden = !notes;
+  if (!notes) $("notesdirty").hidden = true;
   $("memlist").hidden = notes || sec; $("membar").hidden = notes || sec; $("memclear").hidden = notes || sec;
   $("seclist").hidden = !sec; $("secadd").textContent = L.secadd;
   $("picktitle").textContent = L.picktitle; $("picksearch").placeholder = L.picksearch; $("pickclose").textContent = L.memclose;
@@ -599,12 +666,21 @@ function memoryTexts() {
   $("memclear").textContent = prefs ? L.prefclear : L.memclear;
   $("meminput").placeholder = prefs ? L.prefplaceholder : L.memplaceholder;
 }
+// The number shown next to the name of a tab
+function tabCount(tab, n) { const c = $(tab).querySelector(".cnt"); c.textContent = n; c.hidden = false; }
 async function loadMemory() {
   const r = await fetch("api/memory", { cache: "no-store" }); const d = await r.json();
   memEnabled = d.enabled !== false;
   const prefs = memKind === "preference";
   const box = $("memlist"); box.textContent = "";
   memoryTexts();
+  const kinds = (d.items || []).map((it) => it.kind || "fact");
+  tabCount("memtabprefs", kinds.filter((k) => k === "preference").length);
+  tabCount("memtabfacts", kinds.filter((k) => k === "fact").length);
+  if (memKind !== "security") {
+    fetch("api/blocked", { cache: "no-store" }).then((b) => b.json())
+      .then((b) => tabCount("memtabsec", (b.items || []).length)).catch(() => {});
+  }
   if (memKind === "notes") return;
   if (memKind === "security") return loadSecurity();
   const items = (d.items || []).filter((it) => (it.kind || "fact") === memKind);
@@ -649,7 +725,7 @@ function editMemory(row, txt, it) {
 async function openMemory() {
   try {
     memKind = "notes";
-    await loadNotes(); await loadMemory(); memoryHint(notesPath); $("meminput").value = "";
+    await loadNotes(); await loadMemory(); notesHint(); $("meminput").value = "";
     $("mem").hidden = false; $("notestext").focus();
   } catch (e) { setHint(L.error); }
 }
@@ -658,7 +734,10 @@ async function showMemoryTab(kind) {
   if (memKind === "notes" && notesDirty() && !confirm(L.unsaved)) return;
   if (memKind === "notes") $("notestext").value = notesOrig;
   memKind = kind;
-  memoryHint(kind === "notes" ? notesPath : ""); $("meminput").value = "";
+  if (kind === "notes") { $("notestext").setSelectionRange(0, 0); $("notestext").scrollTop = 0; }
+  notesState();
+  if (kind === "notes") notesHint(); else memoryHint("");
+  $("meminput").value = "";
   try { await loadMemory(); (kind === "notes" ? $("notestext") : kind === "security" ? $("secadd") : $("meminput")).focus(); }
   catch (e) { memoryHint(L.error); }
 }
@@ -722,7 +801,7 @@ async function loadSecurity() {
   renderSecurity();
 }
 function renderSecurity() {
-  $("sectitle").textContent = L.sectitle + " (" + secItems.length + ")";
+  $("sectitle").textContent = L.sectitle; tabCount("memtabsec", secItems.length);
   const box = $("secitems"); box.textContent = "";
   if (!secItems.length) { const p = document.createElement("div"); p.className = "pickempty"; p.textContent = L.secempty; box.appendChild(p); }
   for (const id of secItems) {
@@ -803,7 +882,7 @@ function applyTexts() {
   $("mic").title = L.mic; $("newlbl").textContent = L.newconv; $("newconv").title = L.newconv;
   $("clearlbl").textContent = L.clear; $("clearbtn").title = L.clear;
   $("memlbl").textContent = L.memory; $("membtn").title = L.memory; $("memtitle").textContent = L.memory;
-  $("memadd").textContent = L.memadd; $("memclose").textContent = L.memclose;
+  $("memadd").textContent = L.memadd;
   memoryTexts();
   $("pipeline").title = L.pipeline;
   const empty = list.querySelector(".empty"); if (empty) empty.textContent = L.empty;

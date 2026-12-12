@@ -4,6 +4,18 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2026-12-12
+
+### Changed
+
+- Memory window: tabs with a count, a list of the sections next to the general
+  instructions, Save and Cancel at the bottom, a cross to close.
+- Panel texts in a neutral style.
+
+### Fixed
+
+- The local relay reads a request before it refuses an unknown address.
+
 ## [1.8.6] - 2026-12-12
 
 ### Changed

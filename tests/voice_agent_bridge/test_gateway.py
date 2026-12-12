@@ -717,6 +717,16 @@ class PreferenceTests(unittest.TestCase):
             self.assertIn(text, html)
         self.assertNotIn('"Faits"', html)
         self.assertNotIn('"Préférences"', html)
+        # Tabs are labels with a count, not buttons; the sections of the instructions sit next to
+        # the text; Save and Cancel are at the bottom with the mark of an unsaved change
+        for mark in ('class="tab on" id="memtabnotes"', '<span class="cnt" hidden>', 'id="notestoc"',
+                     'class="memfoot"', 'id="notesdirty"', '"Unsaved changes"', '"Modifications non enregistrées"'):
+            self.assertIn(mark, html)
+        self.assertNotIn('class="flat on"', html)
+        # The French texts address nobody
+        french = html[html.index("  fr: {"):html.index("};", html.index("  fr: {"))]
+        for word in (" tu ", " ton ", " ta ", " tes ", "oublie", "fais court", "Parle à", "Ouvre ce", "J'écoute"):
+            self.assertNotIn(word, french)
         # Claude confirms a saved preference with the panel's word.
         self.assertIn("Noted for my behaviour", prompts.TEXT["en"]["memory_rules"])
         self.assertIn("Noté pour mon comportement", prompts.TEXT["fr"]["memory_rules"])
