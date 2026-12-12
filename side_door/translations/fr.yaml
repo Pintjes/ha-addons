@@ -16,6 +16,9 @@ configuration:
       start:
         name: "Page de départ"
         description: "Page ouverte à la place de la racine, par exemple web/index.html."
+      view_mode:
+        name: Affichage du site
+        description: "Choisissez auto pour utiliser le profil du navigateur ou demander la vue bureau ou mobile."
       headers:
         name: "En-têtes"
         description: "En-têtes envoyés à l'application, au format « Nom: valeur », séparés par « | »."

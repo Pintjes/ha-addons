@@ -16,6 +16,9 @@ configuration:
       start:
         name: Start page
         description: "Page opened instead of the root, for example web/index.html."
+      view_mode:
+        name: Website view
+        description: "Choose auto to use the browser profile or request the desktop or mobile view."
       headers:
         name: Headers
         description: "Headers sent to the app, as \"Name: value\", separated by \" | \"."
