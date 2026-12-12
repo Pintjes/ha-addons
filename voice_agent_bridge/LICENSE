@@ -72,7 +72,7 @@ propre licence. Le présent contrat ne modifie pas ces licences et ne limite pas
 les droits qu'elles vous accordent. Composants, dans les versions livrées avec
 cette version du Logiciel :
 - Claude Code 2.1.322 — logiciel propriétaire d'Anthropic PBC, soumis aux
-  conditions d'Anthropic (Commercial Terms of Service). Il n'est pas inclus
+  conditions d'Anthropic applicables à votre compte. Il n'est pas inclus
   dans le dépôt du Logiciel : il est téléchargé depuis le site d'Anthropic
   lors de la construction de l'image sur votre installation. Votre usage de
   Claude Code et de Claude, et le coût de cet usage, dépendent de votre
@@ -222,7 +222,7 @@ own license. This agreement does not change those licenses and does not limit
 the rights they give you. Components, in the versions shipped with this version
 of the Software:
 - Claude Code 2.1.322 — proprietary software of Anthropic PBC, subject to
-  Anthropic's terms (Commercial Terms of Service). It is not included in the
+  the Anthropic terms that apply to your account. It is not included in the
   Software's repository: it is downloaded from Anthropic's website when the
   image is built on your installation. Your use of Claude Code and Claude, and
   its cost, depend on your agreement with Anthropic;

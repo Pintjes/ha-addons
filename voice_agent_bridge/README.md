@@ -25,8 +25,7 @@ answers and runs your home with the Home Assistant tools. Formerly
 
 **1. Your own Anthropic API key.**
 Requests are billed per use to your key: with `haiku`, usually less than one cent
-per question. A Claude plan token can be used instead, at your own risk (see the
-Documentation tab).
+per question.
 
 **2. The Home Assistant toolset.**
 Claude runs the official Claude Code agent with the

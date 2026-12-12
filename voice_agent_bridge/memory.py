@@ -1,4 +1,4 @@
-﻿# © 2026 Pintjes. All rights reserved. See LICENSE.
+# © 2026 Pintjes. All rights reserved. See LICENSE.
 """Long-term memory of Domaestro.
 
 Facts the user asked Claude to remember, house preferences (how Domaestro behaves,
