@@ -33,12 +33,15 @@ REFUSED = ("Refused by Domaestro, nothing was done: this entity is blocked in th
            "the Domaestro panel. Only the owner can change that list, in the panel. Tell the user "
            "in one short sentence, and do not try another way.")
 
-# Every entity, as [entity_id, name, area, device] (one line of JSON, linear in the entities)
-TEMPLATE = ("[{%- for s in states -%}"
+# A slice of the entities, as [entity_id, name, area, device] (one line of JSON). Asked slice by slice:
+# Home Assistant refuses a template whose output is over 262144 characters (a home with 2500 entities)
+TEMPLATE = ("[{%- for s in (states | list)[START:END] -%}"
             "{{ [s.entity_id, s.name, area_name(s.entity_id) or '', "
             "device_attr(s.entity_id, 'name_by_user') or device_attr(s.entity_id, 'name') or ''] | tojson }}"
             "{{ ',' if not loop.last }}"
             "{%- endfor -%}]")
+SLICE = 400         # entities per request
+SLICES_MAX = 100    # 40000 entities at most
 
 
 def entities_in(value) -> set[str]:
@@ -153,18 +156,24 @@ def render(timeout: float = 15) -> list | None:
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
         return None
-    req = urllib.request.Request(API_URL + "template", data=json.dumps({"template": TEMPLATE}).encode(),
-                                 method="POST", headers={"Authorization": f"Bearer {token}",
-                                                         "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode())
-    except (OSError, ValueError) as exc:
-        log.warning("Entities not read: %s", exc)
-        return None
-    if not isinstance(data, list):
-        return None
-    return [[str(x) for x in row[:4]] for row in data if isinstance(row, list) and len(row) >= 4]
+    items: list = []
+    for n in range(SLICES_MAX):
+        template = TEMPLATE.replace("START", str(n * SLICE)).replace("END", str((n + 1) * SLICE))
+        req = urllib.request.Request(API_URL + "template", data=json.dumps({"template": template}).encode(),
+                                     method="POST", headers={"Authorization": f"Bearer {token}",
+                                                             "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode())
+        except (OSError, ValueError) as exc:
+            log.warning("Entities not read: %s", exc)
+            return None
+        if not isinstance(data, list):
+            return None
+        items += [[str(x) for x in row[:4]] for row in data if isinstance(row, list) and len(row) >= 4]
+        if len(data) < SLICE:   # the last slice
+            break
+    return items
 
 
 ENTITIES = Entities()

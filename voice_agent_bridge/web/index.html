@@ -92,6 +92,14 @@
   .tab .cnt { font-size: 12px; background: rgba(127,127,127,.18); border-radius: 9px; padding: 1px 7px; margin-left: 6px; }
   .tabline { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .notes { flex: 1; display: flex; gap: 10px; min-height: 0; }
+  /* One field per category; the single text they make is kept in the hidden #notestext */
+  #notestext { display: none; }
+  .fields { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+  .field { background: var(--card); border: 1px solid var(--divider); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .field:focus-within { border-color: var(--accent); }
+  .field input { background: none; border: none; outline: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 0; }
+  .field textarea { flex: none; border: none; border-radius: 0; padding: 0; background: none; overflow: hidden; min-height: 21px; }
+  .fields .flat { align-self: flex-start; }
   .toc { width: 170px; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
   .toc button { text-align: left; background: none; border: none; color: var(--muted); font: inherit; font-size: 13px;
          padding: 6px 8px; border-radius: 8px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; }
@@ -154,6 +162,7 @@
     <div class="notes" id="notesbox">
       <nav class="toc" id="notestoc" hidden></nav>
       <textarea id="notestext" spellcheck="true"></textarea>
+      <div class="fields" id="notesfields"></div>
     </div>
     <div class="memlist" id="memlist" hidden></div>
     <div class="seclist" id="seclist" hidden>
@@ -187,7 +196,7 @@
 <script>
 const T = {
   en: { notes: "General instructions", save: "Save", cancel: "Cancel", saved: "Instructions saved.", unsaved: "Unsaved changes: close anyway?",
-        dirty: "Unsaved changes", lines: "lines",
+        dirty: "Unsaved changes", lines: "lines", addsection: "Add a category", sectionname: "Category name", general: "General",
         sub: "Conversation history", placeholder: "Type a request", send: "Send", mic: "Talk",
         newconv: "New conversation", empty: "No conversation yet.",
         local: "Home Assistant", assist: "Assist", thinking: "Claude is thinking", listening: "Listening…",
@@ -223,7 +232,7 @@ const T = {
                    select: "Select", input_boolean: "Toggle", automation: "Automation", siren: "Siren",
                    water_heater: "Water heater", humidifier: "Humidifier", lawn_mower: "Lawn mower" } },
   fr: { notes: "Consignes générales", save: "Enregistrer", cancel: "Annuler", saved: "Consignes enregistrées.", unsaved: "Modifications non enregistrées : fermer quand même ?",
-        dirty: "Modifications non enregistrées", lines: "lignes",
+        dirty: "Modifications non enregistrées", lines: "lignes", addsection: "Ajouter une catégorie", sectionname: "Nom de la catégorie", general: "Général",
         sub: "Historique des conversations", placeholder: "Saisir une demande", send: "Envoyer", mic: "Parler",
         newconv: "Nouvelle conversation", empty: "Aucune conversation pour l'instant.",
         local: "Home Assistant", assist: "Assist", thinking: "Claude réfléchit", listening: "Écoute en cours…",
@@ -579,23 +588,68 @@ function notesDirty() { return !$("mem").hidden && $("notestext").value !== note
 async function loadNotes() {
   const r = await fetch("api/notes", { cache: "no-store" }); const d = await r.json();
   notesOrig = d.text || ""; notesPath = d.path || ""; $("notestext").value = notesOrig;
-  $("notestext").setSelectionRange(0, 0); $("notestext").scrollTop = 0;  // opens at the top, not at the end
+  notesRender();   // opens at the top
   notesState();
 }
-// The sections of the instructions (lines "# " and "## "): [{ title, pos }]
-function notesSections() {
-  const out = []; let pos = 0;
-  for (const line of $("notestext").value.split("\n")) {
-    const m = /^#{1,2}\s+(.+?)\s*$/.exec(line);
-    if (m) out.push({ title: m[1], pos });
-    pos += line.length + 1;
+// The instructions are one text for the app and one field per category on screen. A category is a
+// line "## Name" and what follows it; what comes before the first one (the title of the file) is kept
+// as it is and only shown when it holds more than a title.
+let notesHead = "";
+function notesParse(text) {
+  const head = [], sections = []; let cur = null;
+  for (const line of text.split("\n")) {
+    const m = /^##\s+(.*?)\s*$/.exec(line);
+    if (m) { cur = { title: m[1], body: [] }; sections.push(cur); }
+    else (cur ? cur.body : head).push(line);
   }
-  return out;
+  const trim = (lines) => lines.join("\n").replace(/^\n+|\s+$/g, "");
+  return { head: head.join("\n").replace(/\s+$/g, ""), sections: sections.map((s) => ({ title: s.title, body: trim(s.body) })) };
 }
-function gotoSection(pos) {
-  const ta = $("notestext");
-  // From the end of the text, the browser brings the line of the cursor back to the top
-  ta.blur(); ta.scrollTop = ta.scrollHeight; ta.setSelectionRange(pos, pos); ta.focus();
+function notesBuild() {
+  const parts = [];
+  for (const f of $("notesfields").querySelectorAll(".field")) {
+    const title = f.querySelector("input"), body = f.querySelector("textarea").value.replace(/\s+$/g, "");
+    if (!title) { if (body) parts.push(body); continue; }           // what comes before the first category
+    if (title.value.trim() || body) parts.push("## " + title.value.trim() + (body ? "\n" + body : ""));
+  }
+  if (notesHead && !$("notesfields").querySelector(".field.head")) parts.unshift(notesHead);
+  return parts.length ? parts.join("\n\n") + "\n" : "";
+}
+function notesFit(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; }
+function notesField(title, body, head) {
+  const f = document.createElement("div"); f.className = "field" + (head ? " head" : "");
+  if (!head) {
+    const i = document.createElement("input"); i.value = title; i.placeholder = L.sectionname; i.setAttribute("aria-label", L.sectionname);
+    f.appendChild(i);
+  }
+  const ta = document.createElement("textarea"); ta.value = body; ta.rows = 1; ta.spellcheck = true;
+  ta.setAttribute("aria-label", head ? L.general : title || L.sectionname);
+  f.appendChild(ta);
+  return f;
+}
+// The fields drawn again from the text (after a load, Cancel, a change of tab)
+function notesRender() {
+  const box = $("notesfields"), parsed = notesParse($("notestext").value);
+  box.textContent = "";
+  // a head that is only titles ("# …") is not shown; with other lines it is the first field
+  const plain = parsed.head.split("\n").some((l) => l.trim() && !/^#\s/.test(l));
+  notesHead = parsed.head;
+  if (plain || !parsed.sections.length) box.appendChild(notesField("", parsed.head, true));
+  for (const s of parsed.sections) box.appendChild(notesField(s.title, s.body, false));
+  const add = document.createElement("button"); add.className = "flat"; add.id = "notesadd"; add.textContent = L.addsection;
+  add.onclick = () => { const f = notesField("", "", false); box.insertBefore(f, add); f.querySelector("input").focus(); notesChanged(); };
+  box.appendChild(add);
+  box.querySelectorAll("textarea").forEach(notesFit);
+  box.scrollTop = 0;
+}
+// A field changed: the single text follows
+function notesChanged() { $("notestext").value = notesBuild(); notesState(); notesHint(); }
+// The categories, for the list next to the fields: [{ title, field }]
+function notesSections() {
+  return [...$("notesfields").querySelectorAll(".field:not(.head)")].map((f) => ({ title: f.querySelector("input").value.trim() || L.sectionname, field: f }));
+}
+function gotoSection(field) {
+  field.scrollIntoView({ block: "start" }); field.querySelector("textarea").focus();
   notesState();
 }
 // What follows the text of the instructions: its sections, whether it changed, the line under it
@@ -603,12 +657,10 @@ function notesState() {
   const ta = $("notestext"), dirty = ta.value !== notesOrig, sections = notesSections(), toc = $("notestoc");
   $("notessave").disabled = !dirty; $("notescancel").disabled = !dirty;
   $("notesdirty").hidden = !dirty || memKind !== "notes";
-  let current = -1;
-  sections.forEach((s, i) => { if (s.pos <= ta.selectionStart) current = i; });
   toc.hidden = sections.length < 2; toc.textContent = "";
-  sections.forEach((s, i) => {
+  sections.forEach((s) => {
     const b = document.createElement("button"); b.textContent = s.title; b.title = s.title;
-    b.classList.toggle("on", i === current); b.onclick = () => gotoSection(s.pos);
+    b.classList.toggle("on", s.field.contains(document.activeElement)); b.onclick = () => gotoSection(s.field);
     toc.appendChild(b);
   });
 }
@@ -629,11 +681,12 @@ function closeMemory() {
   $("mem").hidden = true;
 }
 $("notessave").onclick = saveNotes;
-$("notescancel").onclick = () => { $("notestext").value = notesOrig; notesState(); notesHint(); };
-$("notestext").onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveNotes(); }
-                                    if (e.key === "Escape") closeMemory(); };
-$("notestext").oninput = () => { notesState(); notesHint(); };
-$("notestext").onkeyup = $("notestext").onclick = notesState;
+$("notescancel").onclick = () => { $("notestext").value = notesOrig; notesRender(); notesState(); notesHint(); };
+$("notesfields").onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveNotes(); }
+                                      if (e.key === "Escape") closeMemory(); };
+$("notesfields").oninput = (e) => { if (e.target.tagName === "TEXTAREA") notesFit(e.target); notesChanged(); };
+$("notesfields").addEventListener("focusin", notesState);
+function notesFocus() { const f = $("notesfields").querySelector("textarea"); if (f) f.focus({ preventScroll: true }); }
 
 async function memoryCall(body) {
   const r = await fetch("api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -726,19 +779,19 @@ async function openMemory() {
   try {
     memKind = "notes";
     await loadNotes(); await loadMemory(); notesHint(); $("meminput").value = "";
-    $("mem").hidden = false; $("notestext").focus();
+    $("mem").hidden = false; $("notesfields").querySelectorAll("textarea").forEach(notesFit); notesFocus();
   } catch (e) { setHint(L.error); }
 }
 async function showMemoryTab(kind) {
   if (kind === memKind) return;
   if (memKind === "notes" && notesDirty() && !confirm(L.unsaved)) return;
-  if (memKind === "notes") $("notestext").value = notesOrig;
+  if (memKind === "notes") { $("notestext").value = notesOrig; notesRender(); }
   memKind = kind;
-  if (kind === "notes") { $("notestext").setSelectionRange(0, 0); $("notestext").scrollTop = 0; }
+  if (kind === "notes") $("notesfields").scrollTop = 0;
   notesState();
   if (kind === "notes") notesHint(); else memoryHint("");
   $("meminput").value = "";
-  try { await loadMemory(); (kind === "notes" ? $("notestext") : kind === "security" ? $("secadd") : $("meminput")).focus(); }
+  try { await loadMemory(); if (kind === "notes") { $("notesfields").querySelectorAll("textarea").forEach(notesFit); notesFocus(); } else (kind === "security" ? $("secadd") : $("meminput")).focus(); }
   catch (e) { memoryHint(L.error); }
 }
 

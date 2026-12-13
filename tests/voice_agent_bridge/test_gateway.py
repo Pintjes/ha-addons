@@ -7,6 +7,7 @@ Run: python tests/voice_agent_bridge/test_gateway.py voice_agent_bridge
 import json
 import logging
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -723,6 +724,10 @@ class PreferenceTests(unittest.TestCase):
                      'class="memfoot"', 'id="notesdirty"', '"Unsaved changes"', '"Modifications non enregistrées"'):
             self.assertIn(mark, html)
         self.assertNotIn('class="flat on"', html)
+        # One field per category on screen; the app still reads and saves one text (the hidden #notestext)
+        for mark in ('id="notesfields"', "#notestext { display: none; }", "function notesParse(text)", "function notesBuild()",
+                     'body: JSON.stringify({ text })', '"Ajouter une catégorie"', '"Add a category"'):
+            self.assertIn(mark, html)
         # The French texts address nobody
         french = html[html.index("  fr: {"):html.index("};", html.index("  fr: {"))]
         for word in (" tu ", " ton ", " ta ", " tes ", "oublie", "fais court", "Parle à", "Ouvre ce", "J'écoute"):
@@ -2771,6 +2776,27 @@ class BlockedEntities(unittest.TestCase):
                 mock.patch.object(self.blocked.urllib.request, "urlopen", fake_urlopen):
             self.assertEqual(self.blocked.render(), [["light.a", "Lampe", "Salon", "Lampadaire"]])
         self.assertIn("area_name(s.entity_id)", seen[0]["template"])
+        self.assertIn("(states | list)[0:400]", seen[0]["template"])
+        self.assertEqual(len(seen), 1)  # fewer entities than a slice: one request
+
+    def test_entities_are_read_slice_by_slice(self):
+        # 1.9.1: a home with 2500 entities goes over the size Home Assistant accepts for one answer
+        total, seen = 950, []
+
+        def fake_urlopen(req, timeout=0):
+            template = json.loads(req.data)["template"]
+            start, end = (int(x) for x in re.search(r"\[(\d+):(\d+)\]", template).groups())
+            seen.append((start, end))
+            rows = [[f"light.l{i}", f"Lampe {i}", "Salon", ""] for i in range(start, min(end, total))]
+            body = json.dumps(rows).encode()
+            return mock.MagicMock(__enter__=lambda s: mock.MagicMock(read=lambda: body), __exit__=lambda *a: None)
+        with mock.patch.dict(os.environ, {"SUPERVISOR_TOKEN": "t"}), \
+                mock.patch.object(self.blocked.urllib.request, "urlopen", fake_urlopen):
+            items = self.blocked.render()
+        self.assertEqual(seen, [(0, 400), (400, 800), (800, 1200)])
+        self.assertEqual(len(items), total)
+        self.assertEqual(items[0][0], "light.l0")
+        self.assertEqual(items[-1][0], "light.l949")
 
     def test_panel_calls_the_api_with_json(self):
         html = (ADDON / "web" / "index.html").read_text(encoding="utf-8")

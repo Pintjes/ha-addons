@@ -4,6 +4,16 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.1] - 2026-12-13
+
+### Changed
+
+- Memory window: the general instructions are shown as one field per category; the file stays one text.
+
+### Fixed
+
+- Security tab: the list of entities is read in a home with thousands of entities (it stayed empty).
+
 ## [1.9.0] - 2026-12-12
 
 ### Changed
