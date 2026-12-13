@@ -51,6 +51,12 @@ RESETS_FILE = "/data/reset_nodes.json"
 ATTEMPTS_FILE = "/data/recover_attempts.json"   # last recovery attempt of each node still unavailable
 AUTO_SENT_FILE = "/data/recover_auto.json"      # node hex -> start of the outage its automatic attempt was made for
 AUTO_ATTEMPTS_PER_HOUR = 3   # automatic recovery attempts at most per hour
+ADDRS_FILE = "/data/node_addrs.json"   # node hex -> {address: last time it was known}: every address a node had
+ADDRS_KEEP = 12              # addresses kept per node (the most recent)
+ADDRS_KEEP_S = 30 * 86400    # s: an address not seen for this long is forgotten
+ADDRS_EVERY_S = 600          # s: the addresses of the nodes are noted this often
+ADDRS_PING = 8               # remembered addresses pinged at most in one alive test
+ADDRS_PING_S = 2.0           # s: wait for the answer of one of them
 RESETS_KEEP_S = 7 * 86400   # s: the old identity of a reset node is not reported as unknown for this long
 RESULT_KEEP_S = 900   # s: a result stays in the table this long (the page shows it when it arrives)
 END_DEVICE_ROLES = (2, 3, 4)   # sleepy end device, end device, REED (a full end device attached as a child)
@@ -128,6 +134,58 @@ def mleid_of(attrs):
             if len(b) == 16 and b[:8] == pre and b[8:14] != bytes.fromhex("000000fffe00"):
                 return str(ipaddress.IPv6Address(b))
     return None
+
+
+def addrs_of(attrs):
+    """Routable IPv6 addresses of a node (0/51/0, every interface): not link-local, not an RLOC/ALOC."""
+    import ipaddress   # noqa: PLC0415
+    out = []
+    for itf in attrs.get("0/51/0") or []:
+        if not isinstance(itf, dict):
+            continue
+        for a in itf.get("6") or []:
+            try:
+                b = base64.b64decode(a)
+            except Exception:  # noqa: BLE001
+                continue
+            if len(b) == 16 and b[:2] != b"\xfe\x80" and b[8:14] != bytes.fromhex("000000fffe00"):
+                out.append(str(ipaddress.IPv6Address(b)))
+    return out
+
+
+def _norm(ip):
+    """One writing of an IPv6 address (None when it is not one)."""
+    import ipaddress   # noqa: PLC0415
+    try:
+        return str(ipaddress.IPv6Address(str(ip).split("%")[0]))
+    except ValueError:
+        return None
+
+
+def ping6(ip, timeout=ADDRS_PING_S):
+    """One ICMPv6 echo to an address, from the host. True: answered; False: no answer or no route;
+    None: cannot be sent from here (no raw socket)."""
+    import os       # noqa: PLC0415
+    import socket   # noqa: PLC0415
+    import struct   # noqa: PLC0415
+    try:
+        s = socket.socket(socket.AF_INET6, socket.SOCK_RAW, socket.IPPROTO_ICMPV6)
+    except (OSError, AttributeError):
+        return None
+    try:
+        ident, seq = os.getpid() & 0xFFFF, int(time.time() * 1000) & 0xFFFF
+        s.sendto(struct.pack("!BBHHH", 128, 0, 0, ident, seq) + b"mesh-guardian", (ip, 0, 0, 0))
+        end = time.time() + timeout
+        while time.time() < end:
+            s.settimeout(max(0.05, end - time.time()))
+            data, src = s.recvfrom(1024)
+            if len(data) >= 8 and data[0] == 129 and data[4:8] == struct.pack("!HH", ident, seq) and _norm(src[0]) == ip:
+                return True
+        return False
+    except OSError:   # timeout, no route to that prefix
+        return False
+    finally:
+        s.close()
 
 
 def _field(res, name, key):
@@ -216,6 +274,44 @@ class Reattach:
         self.__dict__.setdefault("attempts", {})[nid] = {"at": time.time(), "kind": "running", "step": step}
         if self.table:
             self.table.cache_t = 0
+
+    # ------------------------------------------------------------ every address a node had
+    def _book(self):
+        if "addr_book" not in self.__dict__:
+            kept = load_json(ADDRS_FILE, {})
+            self.__dict__["addr_book"] = {k: dict(v) for k, v in kept.items() if isinstance(v, dict)} if isinstance(kept, dict) else {}
+        return self.__dict__["addr_book"]
+
+    def remember(self, nid, ips, now=None):
+        """Notes the addresses a node has now. True when the memory changed."""
+        now = time.time() if now is None else now
+        known = self._book().setdefault(nid, {})
+        before, stale = set(known), False
+        for ip in filter(None, (_norm(x) for x in ips or [])):
+            stale = stale or now - known.get(ip, now) > 86400   # its date in the file is a day old: written again
+            known[ip] = now
+        for ip in sorted(known, key=known.get, reverse=True)[ADDRS_KEEP:] + [i for i, at in known.items() if now - at > ADDRS_KEEP_S]:
+            known.pop(ip, None)
+        return stale or set(known) != before
+
+    def remember_all(self, now=None):
+        """The addresses of every node, from its last values and its mDNS announcement; kept in a file."""
+        if not self.live:
+            return
+        with self.live.lock:
+            seen = {k: addrs_of(n.get("attributes") or {}) for k, n in self.live.nodes.items()}
+        announced = getattr(self.w, "matter", None) or {}
+        changed = [self.remember(k, ips + list((announced.get(k) or {}).get("addrs") or []), now) for k, ips in seen.items()]
+        if any(changed):
+            try:
+                save_json(ADDRS_FILE, self._book())
+            except OSError as err:
+                LOG.debug("cannot write %s: %s", ADDRS_FILE, err)
+
+    def known_addrs(self, nid):
+        """Every address remembered for a node, the most recent first."""
+        known = self._book().get(nid) or {}
+        return sorted(known, key=known.get, reverse=True)
 
     def result_of(self, nid):
         """Last parent search of a node for the table, while it is recent."""
@@ -670,7 +766,17 @@ class Reattach:
         except Exception as err:  # noqa: BLE001
             LOG.debug("ping of %s before recovery: %s", nid, err)
             res = None
-        res = res if isinstance(res, dict) else {}
+        res = {_norm(ip) or ip: v for ip, v in (res if isinstance(res, dict) else {}).items()}
+        # every other address the node ever had, pinged from here: an older one may still answer
+        older = [ip for ip in self.known_addrs(nid) if ip not in res][:ADDRS_PING]
+        for ip in older:
+            ok = ping6(ip)
+            if ok is not None:
+                res[ip] = ok
+        if older:
+            who = (getattr(self.h, "nodes", {}).get(nid) or {}).get("name") or f"0x{nid.lstrip('0')}"
+            LOG.info(t("{node}: older addresses tried: {ips}; answering: {ok}", node=who,
+                       ips=", ".join(older), ok=", ".join(ip for ip in older if res.get(ip)) or "—"))
         heard = []
         if ext is not None and self.live and hasattr(self.live, "heard_by"):
             try:
@@ -723,6 +829,12 @@ class Reattach:
                 self.auto_attempt()
             except Exception as err:  # noqa: BLE001
                 LOG.warning(t("Automatic recovery attempt failed: {err}", err=err))
+            if time.time() - self.__dict__.get("addrs_at", 0) >= ADDRS_EVERY_S:
+                self.__dict__["addrs_at"] = time.time()
+                try:
+                    self.remember_all()
+                except Exception as err:  # noqa: BLE001
+                    LOG.debug("addresses of the nodes: %s", err)
             if self.w.stop.wait(AUTO_EVERY_S):
                 return
 

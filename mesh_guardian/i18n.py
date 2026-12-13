@@ -333,6 +333,7 @@ FR = {
     "{node}: new parent {link}": "{node} : nouveau parent {link}",
     '{node}: heard by a neighbor again, automatic recovery attempt': '{node} : de nouveau entendue par un voisin, tentative de récupération automatique',
     'Automatic recovery attempt failed: {err}': 'Tentative de récupération automatique impossible : {err}',
+    '{node}: older addresses tried: {ips}; answering: {ok}': '{node} : anciennes adresses essayées : {ips} ; réponse : {ok}',
     'Parent search not started: another action is running': 'Recherche de parents non lancée : une autre action est en cours',
     'Parent search skipped: the network is re-forming, try again later':
         'Recherche de parents annulée : le réseau se reforme, réessayer plus tard',
