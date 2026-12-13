@@ -125,3 +125,10 @@ src = open(os.path.join(MG, "nodetable.py"), encoding="utf-8").read()
 assert '"linked": linked,' in src and '["Thread Anchor"] if anc and anc.get("installed") else []' in src
 srv.shutdown()
 print("OK")
+
+# 2.41.20: while the app cannot be reached (gateway page during a restart), the header shows one plain sentence,
+# never the browser's own error text
+load = page[page.index("async function load(force)"):page.index("// ------------------------------------------------------------ events")]
+assert 'catch (e) { throw new Error(L("conn_lost")); }' in load
+assert "${L(\"error\")}: ${esc(e.message)}" not in page
+assert 'conn_lost:"Connexion interrompue."' in page and 'conn_lost:"Connection lost."' in page
