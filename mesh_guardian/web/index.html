@@ -308,6 +308,11 @@
   .nacts .act.rm { margin-left: auto; background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; }
   .nacts .act.rm:hover:not(:disabled) { filter: brightness(1.1); color: #fff; border-color: var(--bad); }
   .sheet .advice small { font-size: 12px; }
+  .sheet .advice > div { flex: 1; min-width: 0; }
+  .sheet .advice .advact { align-self: center; flex: none; white-space: nowrap; width: auto; height: 36px; padding: 0 12px;
+    display: inline-flex; align-items: center; gap: 6px; color: var(--txt); }
+  .sheet .advice.bad .advact svg { color: inherit; }
+  @media (max-width: 480px) { .sheet .advice { flex-wrap: wrap; } .sheet .advice .advact { margin-left: 28px; } }
   .br small .badv { color: var(--bad); font-weight: 600; }
   .kr .apf { display: inline-flex; gap: 6px; margin: 0; }
   .sheet-acts .act { width: auto; height: 40px; padding: 0 12px; display: inline-flex; gap: 6px; color: var(--txt); }
@@ -1329,7 +1334,8 @@ async function openNode(id, again) {
     ? `<details class="more"><summary>${esc(F("more", {n: items.length - 5}))}</summary><ul>${items.slice(5).join("")}</ul></details>` : "");
   // the block on top: unavailable: red, since when + the advice if there is one; else the advice (blue), its technical value in small
   const adv = !r.available
-    ? `<div class="advice bad">${IC.bad}<div><b>${esc(cap(F("unav_since", {t: since(r)})))}</b>${r.advice ? "<br>" + esc(r.advice) : ""}</div></div>`
+    ? `<div class="advice bad">${IC.bad}<div><b>${esc(cap(F("unav_since", {t: since(r)})))}</b>${r.advice ? "<br>" + esc(r.advice) : ""}</div>${canRecover(r)
+      ? `<button class="btn act advact" data-act="recover" data-node="${esc(r.id)}" title="${esc(L("a_recover_tip"))}">${ACT_ICON.recover}<span>${L("a_recover")}</span></button>` : ""}</div>`
     : r.advice ? `<div class="advice ${lvl(r)}">${lvl(r) === "warn" ? IC.bulb : IC.info}<div><b>${esc(r.advice)}</b>${r.advice_tip ? "<br><small class=\"mut\">" + esc(r.advice_tip) + "</small>" : ""}</div></div>` : "";
   const sub = [r.area, r.model].filter(Boolean).map(esc).join(" · ");
   const header = `<header><div><h3>${esc(r.name)}</h3>${sub ? `<span class="mut">${sub}</span>` : ""}</div>${status(r).replace('class="st ', 'class="brbadge st ')}

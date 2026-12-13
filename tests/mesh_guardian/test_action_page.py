@@ -56,6 +56,10 @@ class Reattach:
         done.append(("parent", nid))
         return {"result": "restarted", "text": "Plug: Thread restart of a router (trial)"}
 
+    def recover_node(self, nid):
+        done.append(("recover", nid))
+        return {"result": "pending"}
+
     def fabrics(self, nid):
         return None, [{"name": "Home Assistant"}, {"name": "Demo hub"}]
 
@@ -103,5 +107,12 @@ assert len(done) == 1                                                           
 status, res = post({"id": "0xF003", "action": "reset"})
 assert status == 200 and res["ok"] and res["result"] == "reset", res
 assert done[-1] == ("reset", "000000000000F003") and Pairing.marked == ["000000000000F003"]
+# the red block of an unavailable Thread node carries the recovery attempt: same button, same call
+block = page[page.index("// the block on top: unavailable"):page.index("const sub = [r.area, r.model]")]
+assert re.search(r'canRecover\(r\)\s*\? `<button class="btn act advact" data-act="recover" data-node="\$\{esc\(r\.id\)\}"', block)
+assert '"a_recover_confirm"' in run and "runAction(act)" in page
+status, res = post({"id": "0xF003", "action": "recover"})
+assert status == 200 and res == {"ok": True, "result": "pending"}, res
+assert done[-1] == ("recover", "000000000000F003")
 srv.shutdown()
 print("OK")
