@@ -34,11 +34,12 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "0.1.20"
+VERSION = "0.1.21"
 LOG = logging.getLogger("thread_anchor")
 STATE_TOPIC = "thread_anchor/state"
 DISCOVERY = "homeassistant"
 OTBR_ADDON = "core_openthread_border_router"
+OTBR_FALLBACKS = ("core_silabs_multiprotocol",)   # other apps that hold an OpenThread border router
 PREFERENCES = ("high", "med", "low")
 ULA = ipaddress.IPv6Network("fc00::/7")   # local prefixes: the only ones accepted as omr_prefix
 DOCKER_SOCK = "/run/docker.sock"
@@ -111,6 +112,7 @@ TEXTS = {
             "Border router : commande impossible dans son conteneur (redémarrage ?)",
         "Border router: no answer in time": "Border router : pas de réponse à temps",
         "Border router container not found or stopped": "Conteneur du border router introuvable ou arrêté",
+        "Border router found in the app {slug}": "Border router trouvé dans l'app {slug}",
         "This border router does not know `br omrconfig` (OpenThread too old): {err}":
             "Ce border router ne connaît pas `br omrconfig` (OpenThread trop ancien) : {err}",
         "No access to the Docker API; turn Protection mode off":
@@ -673,7 +675,9 @@ class Anchor:
                 self.config_error = t("Invalid omr_prefix {p}: {err}", p=raw, err=err)
         self.slug = str(options.get("otbr_addon") or "").strip() or OTBR_ADDON
         # container of an add-on: app_<slug> since add-ons became apps (2026), addon_<slug> before
-        self.containers = [f"app_{self.slug}", f"addon_{self.slug}"]
+        # with the default app, the other apps that hold a border router are looked for as well
+        slugs = [self.slug] + (list(OTBR_FALLBACKS) if self.slug == OTBR_ADDON else [])
+        self.containers = [f"{kind}_{slug}" for slug in slugs for kind in ("app", "addon")]
         self.container = self.containers[0]
         self.interval = max(10, int(options.get("check_interval") or 30))
         self.docker, self.clock = docker or Docker(), clock
@@ -781,10 +785,22 @@ class Anchor:
         except DockerError as err:
             if not str(err).startswith("404"):
                 raise
-            other = next(c for c in self.containers if c != self.container)
-            res = fn(other, *args)
+            first = err
+        for other in self.containers:
+            if other == self.container:
+                continue
+            try:
+                res = fn(other, *args)
+            except DockerError as err:
+                if str(err).startswith("404"):
+                    continue
+                raise
             self.container = other
+            slug = other.split("_", 1)[1]
+            if slug != self.slug:
+                LOG.info(t("Border router found in the app {slug}", slug=slug))
             return res
+        raise first
 
     def otctl(self, *args, deadline=None, limit=None):
         """One `ot-ctl` command: the only way the add-on runs one (anchor and diagnostic alike).

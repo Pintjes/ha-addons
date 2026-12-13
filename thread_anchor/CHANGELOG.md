@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.21] - 2026-12-13
+
+### Added
+
+- The border router of the Silicon Labs Multiprotocol app is found when the OpenThread Border Router app is not installed (not tested on a real installation).
+
 ## [0.1.20] - 2026-12-11
 
 ### Changed

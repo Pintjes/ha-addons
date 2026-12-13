@@ -242,6 +242,27 @@ a4.check()
 assert a4.public()["enforced"] and a4.container == "addon_abc_otbr" and a4.interval == 10
 assert a4.public()["otbr_addon"] == "abc_otbr"
 
+# default app missing: the border router of the Silicon Labs Multiprotocol app is found and kept
+d5 = FakeDocker()
+d5.name = "addon_core_silabs_multiprotocol"
+a5 = ta.Anchor({"omr_prefix": P}, docker=d5, clock=d5.clock)
+a5.check()
+assert a5.public()["enforced"] and a5.container == "addon_core_silabs_multiprotocol"
+# another app named in the options: no other app is looked for, the error names the app asked for
+a6 = ta.Anchor({"omr_prefix": P, "otbr_addon": "abc_otbr"}, docker=d5, clock=d5.clock)
+a6.check()
+assert a6.public()["error_kind"] == "not_found" and a6.container == "app_abc_otbr"
+assert a6.containers == ["app_abc_otbr", "addon_abc_otbr"]
+# no border router app at all: the error is the one of the default app
+d7 = FakeDocker()
+d7.name = "app_nothing"
+a7 = ta.Anchor({"omr_prefix": P}, docker=d7, clock=d7.clock)
+try:
+    a7._call(d7.started_at)
+    raise AssertionError("a 404 was expected")
+except ta.DockerError as err:
+    assert str(err).endswith("app_core_openthread_border_router"), err
+
 # ---- date d'ancrage (anchored_since), gardee dans un fichier
 tmp = tempfile.mkdtemp()
 mem = os.path.join(tmp, "anchor.json")
