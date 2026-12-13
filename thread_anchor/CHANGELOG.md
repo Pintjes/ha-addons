@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.22] - 2026-12-13
+
+### Added
+
+- The border router is found by itself, whatever the app that runs it (not tested on another app than OpenThread Border Router).
+
 ## [0.1.21] - 2026-12-13
 
 ### Added

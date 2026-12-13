@@ -242,26 +242,54 @@ a4.check()
 assert a4.public()["enforced"] and a4.container == "addon_abc_otbr" and a4.interval == 10
 assert a4.public()["otbr_addon"] == "abc_otbr"
 
-# default app missing: the border router of the Silicon Labs Multiprotocol app is found and kept
+# 0.1.22: app not under the expected name: the border router is the running app container in which
+# otbr-agent runs, whatever its name (another app, another repository). Nothing to type
 d5 = FakeDocker()
-d5.name = "addon_core_silabs_multiprotocol"
+d5.name, d5.asked = "addon_1a2b3c4d_any-name", []
+d5.running = lambda process: (d5.asked.append(process), [d5.name])[1]
 a5 = ta.Anchor({"omr_prefix": P}, docker=d5, clock=d5.clock)
 a5.check()
-assert a5.public()["enforced"] and a5.container == "addon_core_silabs_multiprotocol"
-# another app named in the options: no other app is looked for, the error names the app asked for
+assert a5.public()["enforced"] and a5.container == d5.name and d5.asked == ["otbr-agent"], (a5.container, d5.asked)
+a5.check()
+assert d5.asked == ["otbr-agent"]                       # found and kept: not looked for again
+# a wrong name typed in the options: found all the same
 a6 = ta.Anchor({"omr_prefix": P, "otbr_addon": "abc_otbr"}, docker=d5, clock=d5.clock)
 a6.check()
-assert a6.public()["error_kind"] == "not_found" and a6.container == "app_abc_otbr"
-assert a6.containers == ["app_abc_otbr", "addon_abc_otbr"]
-# no border router app at all: the error is the one of the default app
+assert a6.public()["enforced"] and a6.container == d5.name
+# no border router running: the error names the app asked for, and the search is made every OTBR_SEARCH_S at most
 d7 = FakeDocker()
-d7.name = "app_nothing"
+d7.name, d7.asked = "app_nothing", []
+d7.running = lambda process: (d7.asked.append(process), [])[1]
 a7 = ta.Anchor({"omr_prefix": P}, docker=d7, clock=d7.clock)
+a7.check()
+a7.check()
+assert a7.public()["error_kind"] == "not_found" and len(d7.asked) == 1, (a7.public()["error_kind"], d7.asked)
 try:
     a7._call(d7.started_at)
     raise AssertionError("a 404 was expected")
 except ta.DockerError as err:
     assert str(err).endswith("app_core_openthread_border_router"), err
+assert not hasattr(ta, "OTBR_FALLBACKS") and not hasattr(ta, "OTBR_NAME")   # no list of app names
+
+# the real listing: app containers only, read by their processes (nothing is run in them)
+calls = []
+
+
+def fake_docker(method, path, body=None, timeout=30):
+    calls.append((method, path))
+    if path == "/containers/json":
+        return json.dumps([{"Names": ["/addon_x_border"]}, {"Names": ["/addon_core_mosquitto"]}, {"Names": ["/hassio_supervisor"]}]).encode()
+    if path == "/containers/addon_x_border/top":
+        return json.dumps({"Titles": ["PID", "CMD"], "Processes": [["1", "s6-svscan"], ["77", "/usr/sbin/otbr-agent -I wpan0"]]}).encode()
+    if path == "/containers/addon_core_mosquitto/top":
+        return json.dumps({"Titles": ["PID", "CMD"], "Processes": [["1", "mosquitto -c /etc/mosquitto.conf"]]}).encode()
+    raise ta.DockerError("404 No such container")
+
+
+real, ta._docker = ta._docker, fake_docker
+assert ta.Docker().running("otbr-agent") == ["addon_x_border"]
+assert all(m == "GET" for m, _ in calls) and ("GET", "/containers/hassio_supervisor/top") not in calls, calls
+ta._docker = real
 
 # ---- date d'ancrage (anchored_since), gardee dans un fichier
 tmp = tempfile.mkdtemp()

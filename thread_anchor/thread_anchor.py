@@ -34,12 +34,15 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "0.1.21"
+VERSION = "0.1.22"
 LOG = logging.getLogger("thread_anchor")
 STATE_TOPIC = "thread_anchor/state"
 DISCOVERY = "homeassistant"
 OTBR_ADDON = "core_openthread_border_router"
-OTBR_FALLBACKS = ("core_silabs_multiprotocol",)   # other apps that hold an OpenThread border router
+# app not found under that name: the border router is the running app container in which the OpenThread
+# border router agent runs, whatever the app and its repository (no list of names)
+OTBR_PROCESS = "otbr-agent"
+OTBR_SEARCH_S = 300   # s: the containers are looked at this often at most
 PREFERENCES = ("high", "med", "low")
 ULA = ipaddress.IPv6Network("fc00::/7")   # local prefixes: the only ones accepted as omr_prefix
 DOCKER_SOCK = "/run/docker.sock"
@@ -235,6 +238,21 @@ def demux(raw):
 
 class Docker:
     """The two calls the add-on needs: start time of a container, and a command run in it."""
+
+    def running(self, process):
+        """Names of the running app containers in which a process of that name runs (read only: nothing is run)."""
+        found = []
+        for c in json.loads(_docker("GET", "/containers/json")):
+            name = next((n.lstrip("/") for n in c.get("Names") or [] if n.lstrip("/").startswith(("app_", "addon_"))), None)
+            if not name:
+                continue
+            try:
+                top = json.loads(_docker("GET", f"/containers/{name}/top"))
+            except (DockerError, ValueError):
+                continue
+            if any(process in " ".join(map(str, row)) for row in top.get("Processes") or []):
+                found.append(name)
+        return found
 
     def started_at(self, container):
         info = json.loads(_docker("GET", f"/containers/{container}/json"))
@@ -675,9 +693,7 @@ class Anchor:
                 self.config_error = t("Invalid omr_prefix {p}: {err}", p=raw, err=err)
         self.slug = str(options.get("otbr_addon") or "").strip() or OTBR_ADDON
         # container of an add-on: app_<slug> since add-ons became apps (2026), addon_<slug> before
-        # with the default app, the other apps that hold a border router are looked for as well
-        slugs = [self.slug] + (list(OTBR_FALLBACKS) if self.slug == OTBR_ADDON else [])
-        self.containers = [f"{kind}_{slug}" for slug in slugs for kind in ("app", "addon")]
+        self.containers = [f"app_{self.slug}", f"addon_{self.slug}"]
         self.container = self.containers[0]
         self.interval = max(10, int(options.get("check_interval") or 30))
         self.docker, self.clock = docker or Docker(), clock
@@ -796,11 +812,32 @@ class Anchor:
                     continue
                 raise
             self.container = other
-            slug = other.split("_", 1)[1]
-            if slug != self.slug:
-                LOG.info(t("Border router found in the app {slug}", slug=slug))
+            return res
+        for other in self._search():
+            try:
+                res = fn(other, *args)
+            except DockerError as err:
+                if str(err).startswith("404"):
+                    continue
+                raise
+            self.container = other
+            self.containers.append(other)
+            LOG.info(t("Border router found in the app {slug}", slug=other.split("_", 1)[1]))
             return res
         raise first
+
+    def _search(self):
+        """Running app containers in which the border router agent runs, not tried yet; looked for
+        every OTBR_SEARCH_S at most."""
+        now = self.clock()
+        if not hasattr(self.docker, "running") or now - self.__dict__.get("searched_at", -OTBR_SEARCH_S) < OTBR_SEARCH_S:
+            return []
+        self.__dict__["searched_at"] = now
+        try:
+            return [n for n in self.docker.running(OTBR_PROCESS) if n not in self.containers]
+        except (DockerError, ValueError, TypeError, AttributeError) as err:
+            LOG.debug("containers: %s", err)
+            return []
 
     def otctl(self, *args, deadline=None, limit=None):
         """One `ot-ctl` command: the only way the add-on runs one (anchor and diagnostic alike).
