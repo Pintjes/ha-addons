@@ -52,6 +52,7 @@ routers follow.
 | `omr_preference` | `high` (default), `med` or `low` |
 | `otbr_addon` | slug of the border router app (`core_openthread_border_router`) |
 | `check_interval` | seconds between two readings (30) |
+| `tx_power` | transmit power of the border router radio, in dBm; empty: unchanged. Set again after each start of the border router; the log says the value the radio kept |
 | `language` | `en` or `fr` |
 | `debug` | more detail in the log (`false`) |
 

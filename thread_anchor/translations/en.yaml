@@ -15,6 +15,9 @@ configuration:
   check_interval:
     name: "Check every (s)"
     description: "Interval between two readings of the border router."
+  tx_power:
+    name: "Transmit power (dBm)"
+    description: "Transmit power of the border router radio. Empty: unchanged."
   debug:
     name: "Debug"
     description: "More details in the log."

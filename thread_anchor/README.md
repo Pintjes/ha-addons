@@ -42,6 +42,7 @@ Requires the OpenThread Border Router app.
 | `omr_preference` | `high` | Prefix preference: `high`, `med` or `low`. |
 | `otbr_addon` | `core_openthread_border_router` | Slug of the border router app. |
 | `check_interval` | `30` | Seconds between two readings of the border router. |
+| `tx_power` | empty | Transmit power of the border router radio, in dBm. Empty: unchanged. |
 | `language` | `en` | Language of the log: `en` or `fr`. |
 | `debug` | `false` | More details in the log. |
 

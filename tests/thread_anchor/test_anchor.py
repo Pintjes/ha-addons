@@ -2400,6 +2400,35 @@ for bad in ({"id": "r5", "what": "factoryreset"}, {"id": "r6", "what": "childip6
 rd.busy = lambda: True                                              # a diagnostic runs
 rd.submit(json.dumps({"id": "r8", "what": "radio"}))
 assert got[-1][1]["error"] == "busy" and len(ra.cmds) == n
+# ---- 0.1.24: option tx_power, set once for each start of the border router, the value read back said
+dt = FakeDocker()
+at = ta.Anchor({"omr_prefix": P, "tx_power": 10}, docker=dt, clock=dt.clock)
+sent, power = [], {"v": "5"}
+
+
+def tx_otctl(*cmd, **kw):
+    if cmd == ("txpower",):
+        return f"{power['v']} dBm\r\nDone\r\n"
+    if cmd[0] == "txpower":
+        sent.append(cmd[1])
+        power["v"] = "9"                                # the chip keeps what it can
+        return "Done\r\n"
+    raise AssertionError(cmd)
+
+
+at._otctl = tx_otctl
+at._tx_power()
+assert sent == ["10"] and at.tx_now == "9" and at.events[-1][0] == "tx_power" and "9 dBm" in at.events[-1][1], at.events[-1]
+at._tx_power()
+assert sent == ["10"]                                   # once for this start, although the chip kept 9
+at.started_at = "2026-12-13T10:00:00Z"                  # the border router started again: it forgot it
+at._tx_power()
+assert sent == ["10", "10"]
+for opts in ({}, {"tx_power": ""}, {"tx_power": None}, {"tx_power": 45}, {"tx_power": "x"}):   # empty or out of range: nothing is set
+    a0 = ta.Anchor(dict(opts, omr_prefix=P), docker=dt, clock=dt.clock)
+    a0._otctl = tx_otctl
+    a0._tx_power()
+    assert a0.tx_power is None and sent == ["10", "10"], opts
 for cmds in (c for _, c in ta.READS.values()):                      # no command of the list sets anything
     for cmd in cmds:
         assert not {"enable", "disable", "set", "add", "remove", "reset", "start", "stop", "clear", "register"} & set(cmd), cmd

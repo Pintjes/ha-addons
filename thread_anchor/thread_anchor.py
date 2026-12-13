@@ -34,7 +34,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "0.1.23"
+VERSION = "0.1.24"
 LOG = logging.getLogger("thread_anchor")
 STATE_TOPIC = "thread_anchor/state"
 DISCOVERY = "homeassistant"
@@ -126,6 +126,8 @@ TEXTS = {
         "No more conflict on the OMR prefix": "Plus de conflit sur le préfixe OMR",
         "Diagnostic request ignored (no usable id): {err}": "Demande de diagnostic ignorée (pas d'id utilisable) : {err}",
         "Latency request ignored (no usable id): {err}": "Demande de mesure ignorée (pas d'id utilisable) : {err}",
+        "Transmit power: {now} dBm (asked: {n}, it was: {was})": "Puissance d'émission : {now} dBm (demandé : {n}, avant : {was})",
+        "Transmit power not set: {err}": "Puissance d'émission non réglée : {err}",
         "Read request ignored (no usable id): {err}": "Demande de lecture ignorée (pas d'id utilisable) : {err}",
         "Reading {what}: ot-ctl {cmd}": "Lecture {what} : ot-ctl {cmd}",
         "count 10 to 200, interval_s 0.5 to 3": "count de 10 à 200, interval_s de 0,5 à 3",
@@ -698,6 +700,14 @@ class Anchor:
         self.containers = [f"app_{self.slug}", f"addon_{self.slug}"]
         self.container = self.containers[0]
         self.interval = max(10, int(options.get("check_interval") or 30))
+        # transmit power of the radio (dBm), set again after each start of the border router; None: left as it is
+        try:
+            self.tx_power = int(options["tx_power"]) if options.get("tx_power") not in (None, "") else None
+        except (ValueError, TypeError):
+            self.tx_power = None
+        if self.tx_power is not None and not -20 <= self.tx_power <= 20:
+            self.tx_power = None
+        self.tx_done, self.tx_now = None, None   # start of the border router it was set for, and the value read back
         self.docker, self.clock = docker or Docker(), clock
         self.stopping = threading.Event()            # set on SIGTERM: no new command, waits end at once
         self.gate = Gate(self.stopping)              # every ot-ctl of the add-on goes through `otctl`
@@ -891,6 +901,24 @@ class Anchor:
             self.started_at = started
         return False
 
+    def _tx_power(self):
+        """The transmit power of the options, once for each start of the border router (which forgets it).
+        The chip rounds or limits it: the value read back is the one said."""
+        mark = self.started_at or "start"
+        if self.tx_power is None or self.tx_done == mark:
+            return
+        self.tx_done = mark   # also after a failure: not tried again at every reading
+        try:
+            was = self._otctl("txpower").split()[0]
+            out = self._otctl("txpower", str(self.tx_power))
+            if "Done" not in out:
+                raise RuntimeError((out.strip().splitlines() or ["(empty)"])[-1])
+            self.tx_now = self._otctl("txpower").split()[0]
+            self.emit("tx_power", t("Transmit power: {now} dBm (asked: {n}, it was: {was})", now=self.tx_now,
+                                    n=self.tx_power, was=was))
+        except Exception as err:  # noqa: BLE001 - the anchor itself still works
+            LOG.warning(t("Transmit power not set: {err}", err=err))
+
     def due(self):
         # after a failure (border router starting…), look again sooner
         wait = min(self.interval, 10) if self.error else self.interval
@@ -936,6 +964,7 @@ class Anchor:
                 self.favored = self.favored_prf = self.local = None
             self._read_role()
             self._read_link()
+            self._tx_power()
             if self.favored and (self.favored, self.favored_prf) != was_favored:
                 self.emit("favored", t("The network favors {p} ({prf})", p=self.favored, prf=self.favored_prf or "?"))
             if self.followed():

@@ -1,5 +1,5 @@
 name: Thread Anchor
-version: "0.1.23"
+version: "0.1.24"
 slug: thread_anchor
 url: https://github.com/Pintjes/ha-addons
 description: >-
@@ -30,4 +30,5 @@ schema:
   omr_preference: list(high|med|low)
   otbr_addon: str
   check_interval: int(10,3600)
+  tx_power: int(-20,20)?
   debug: bool

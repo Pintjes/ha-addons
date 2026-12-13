@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.24] - 2026-12-13
+
+### Added
+
+- Option `tx_power`: transmit power of the border router radio, set again after each of its starts. Empty: unchanged.
+
 ## [0.1.23] - 2026-12-13
 
 ### Added
