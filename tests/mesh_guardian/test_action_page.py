@@ -114,5 +114,10 @@ assert '"a_recover_confirm"' in run and "runAction(act)" in page
 status, res = post({"id": "0xF003", "action": "recover"})
 assert status == 200 and res == {"ok": True, "result": "pending"}, res
 assert done[-1] == ("recover", "000000000000F003")
+# 2.41.12: the link quality is the level shown (3 good, 2 fair, 1 weak, 0 very weak): 2 is not weak
+level = page[page.index("function sigLevel(r)"):page.index("const sigCls")]
+assert "if (q != null) return Math.min(3, q);" in level and "q >= 1 ? 1" not in level
+assert 'const sigCls = l => l >= 2 ? "ok" : "warn";' in page
+assert 'sig:["very weak", "weak", "fair", "good"]' in page and 'sig:["très faible", "faible", "correct", "bon"]' in page
 srv.shutdown()
 print("OK")

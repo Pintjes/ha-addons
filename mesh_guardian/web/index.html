@@ -656,7 +656,7 @@ const linkLqi = r => r.parent ? r.lqi : (isRouter(r) ? r.best_lqi : null);
 function sigLevel(r) {
   const v = linkRssi(r), q = linkLqi(r);
   if (net(r) !== "thread") return v == null ? null : v >= -75 ? 3 : v > -85 ? 2 : 1;
-  if (q != null) return q >= 3 ? 3 : q >= 1 ? 1 : 0;
+  if (q != null) return Math.min(3, q);
   return v == null ? null : v > TH.rssi_good ? 3 : v > TH.rssi_bad ? 2 : 1;
 }
 // green: nothing to do (good and fair); orange: weak (red is kept for unavailable nodes)

@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.12] - 2026-12-13
+
+### Fixed
+
+- Node table: a link quality of 2 is shown as fair, in green, again (shown as weak since 2.41.3).
+
 ## [2.41.11] - 2026-12-13
 
 ### Changed
