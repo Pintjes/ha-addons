@@ -1035,7 +1035,11 @@ class NodeTable:
             anc = None
         # which network the list shows, and why (page: under the title of the border routers)
         filt = self.w.filter_state() if hasattr(self.w, "filter_state") else None
+        # the other apps of the repository whose state is read (page: marks next to the title)
+        linked = (["Thread Anchor"] if anc and anc.get("installed") else []) + (
+            ["USB/IP Link"] if getattr(self.w, "usb_links", None) is not None else [])
         return {"quality": q.summary() if q else None, "border_routers": brs, "br_filter": filt, "anchor": anc,
+                "linked": linked,
                 "network": {"partitions": s["partitions"], "omr": s["omr_list"], "leader": s["leader"],
                             "omr_changes_24h": s.get("omr_changes_24h"),
                             "unavailable": unavailable, "nodes": total, "storm": storm.get("state") == "ON",

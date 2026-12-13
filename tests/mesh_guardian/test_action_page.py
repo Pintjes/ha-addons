@@ -119,5 +119,9 @@ level = page[page.index("function sigLevel(r)"):page.index("const sigCls")]
 assert "if (q != null) return Math.min(3, q);" in level and "q >= 1 ? 1" not in level
 assert 'const sigCls = l => l >= 2 ? "ok" : "warn";' in page
 assert 'sig:["very weak", "weak", "fair", "good"]' in page and 'sig:["très faible", "faible", "correct", "bon"]' in page
+# 2.41.14: the linked apps next to the title, from the list the server gives
+assert '<span class="linked" id="linked"></span>' in page and '(D.linked || []).map(' in page
+src = open(os.path.join(MG, "nodetable.py"), encoding="utf-8").read()
+assert '"linked": linked,' in src and '["Thread Anchor"] if anc and anc.get("installed") else []' in src
 srv.shutdown()
 print("OK")

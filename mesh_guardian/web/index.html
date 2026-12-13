@@ -40,6 +40,9 @@
   @keyframes blink { 50% { opacity: .2; } }
   @media (prefers-reduced-motion: reduce) { .live.reading i { animation: none; } }
   .top .sp { flex: 1; }
+  .linked { display: flex; gap: 6px; flex-wrap: wrap; }
+  .linked span { font-size: 11px; color: var(--mut); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+  body.narrow .linked { display: none; }
   .btn { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
     cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
   .btn:hover { border-color: var(--acc); }
@@ -332,6 +335,7 @@
   <div class="top">
     <h1><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="#1f6feb" d="M11.8 1 20.1 3.7V11.5C20.1 16.6 16.8 20.6 11.8 23 6.8 20.6 3.6 16.6 3.6 11.5V3.7Z"/><path fill="none" stroke="#fff" stroke-width=".75" d="M12 6 8.2 7.4 7.5 12.6 11.8 17.6 15.9 12.6 15.6 7.5Z M12 6V17.6 M8.2 7.4 12 11.5 15.6 7.5 M7.5 12.6 12 11.5 15.9 12.6"/><g fill="#fff"><circle cx="12" cy="6" r=".95"/><circle cx="8.2" cy="7.4" r=".95"/><circle cx="15.6" cy="7.5" r=".95"/><circle cx="7.5" cy="12.6" r=".95"/><circle cx="15.9" cy="12.6" r=".95"/><circle cx="11.8" cy="17.6" r=".95"/><circle cx="12" cy="11.5" r="1.35"/></g></svg>Mesh Guardian</h1>
     <span class="live" id="live"></span>
+    <span class="linked" id="linked"></span>
     <span class="sp"></span>
     <button class="btn" id="refresh"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg><span></span></button>
     <button class="btn" id="pairbtn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span></span></button>
@@ -422,7 +426,7 @@ const T = {
     a_parent_unsupported:"{n}: parent search not supported", a_parent_failed:"{n}: parent search refused",
     a_parent_busy:"Another action is running.", a_parent_router_res:"{n}: not an end device, no parent to search",
     a_recover:"Recovery attempt", a_recover_tip:"Thread restart",
-    att_running:"Attempt in progress: {s}", att_last:"Last attempt {t}: {r}",
+    linked_tip:"Linked app", att_running:"Attempt in progress: {s}", att_last:"Last attempt {t}: {r}",
     att_step:{alive:"alive test", diag:"Thread diagnostic", send:"command sent", wait:"waiting for the node"},
     att_kind:{unreachable:"unreachable", refused:"command refused", still:"still unavailable", waiting:"waiting for the node"},
     a_recover_confirm:"{n}: try the recovery?",
@@ -529,7 +533,7 @@ const T = {
     a_parent_unsupported:"{n} : recherche de parent non prise en charge", a_parent_failed:"{n} : recherche de parent refusée",
     a_parent_busy:"Une autre action est en cours.", a_parent_router_res:"{n} : pas un appareil final, pas de parent à chercher",
     a_recover:"Tentative de récupération", a_recover_tip:"Relance Thread",
-    att_running:"Tentative en cours : {s}", att_last:"Dernière tentative {t} : {r}",
+    linked_tip:"App liée", att_running:"Tentative en cours : {s}", att_last:"Dernière tentative {t} : {r}",
     att_step:{alive:"test de vie", diag:"diagnostic Thread", send:"commande envoyée", wait:"attente du retour"},
     att_kind:{unreachable:"injoignable", refused:"commande refusée", still:"toujours indisponible", waiting:"attente du retour"},
     a_recover_confirm:"{n} : tenter la récupération ?",
@@ -1836,6 +1840,7 @@ function renderAll() {
   $("#codes").style.display = D.pair_free ? "" : "none";   // only while a code waits for its device
   const rd = D.reading;
   $("#live").className = "live" + (D.live ? "" : " poll") + (rd && D.live ? " reading" : "");
+  $("#linked").innerHTML = (D.linked || []).map(n => `<span title="${esc(L("linked_tip"))}">${esc(n)}</span>`).join("");
   $("#live").title = rd ? (rd.total ? F("reading", {d: rd.done, n: rd.total}) : L("reading0"))
     : (D.live ? L("live") : L("polling"));
   // while the nodes are read again the time would be misleading: "updating…" until it ends
