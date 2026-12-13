@@ -4,6 +4,18 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.13] - 2026-12-13
+
+### Added
+
+- Node panel: the step of a running recovery attempt, then its result and time, kept while the node is unavailable.
+- Automatic recovery: one recovery attempt per outage for a mains node the pings gave up on, as soon as a neighbor hears it again.
+
+### Changed
+
+- French: *Réinterroger* for the interview of a node.
+- One message when another action is running, whatever the action.
+
 ## [2.41.12] - 2026-12-13
 
 ### Fixed

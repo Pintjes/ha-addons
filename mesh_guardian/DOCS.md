@@ -338,7 +338,7 @@ battery-powered nodes.
 **Can I turn off a feature?**
 Yes: the **Automatic recovery** switch, `ping_all_interval: 0` for the sweep,
 `advice: false` for the advice. Names are only written, and nodes only asked
-to attach again, when the matching button is pressed.
+to attach again, on a button press or by the automatic recovery.
 
 **A border router shows offline although it works.**
 A border router is only reported offline when it stops answering mDNS **and**

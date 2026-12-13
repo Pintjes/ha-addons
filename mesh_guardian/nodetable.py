@@ -798,6 +798,7 @@ class NodeTable:
                 "rtt_ms": rtt_last, "rtt_avg_ms": rtt_avg, "rtt_fail": rtt_fail,
                 "last_report": v["node"].get("last"), "last_radio": v["node"].get("radio"),
                 "search": self.w.reattach.result_of(nid) if getattr(self.w, "reattach", None) else None,
+                "attempt": self.w.reattach.attempt_of(nid) if hasattr(getattr(self.w, "reattach", None), "attempt_of") else None,
                 # unavailable and still on an OMR prefix the border routers left: unreachable
                 "stale_prefix": self.w.stale_prefix(nid, thread=True) if not avail and hasattr(self.w, "stale_prefix") else None,
                 # unavailable but still in the neighbor table of a node that answers: it is alive

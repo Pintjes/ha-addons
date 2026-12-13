@@ -331,7 +331,9 @@ FR = {
     "{node}: Thread restarted, still an end device, first link {link} (before: {before})": "{node} : Thread relancé, encore appareil final, premier lien {link} (avant : {before})",
     "{node}: same parent {link}": "{node} : même parent {link}",
     "{node}: new parent {link}": "{node} : nouveau parent {link}",
-    'Parent search already running': 'Recherche de parents déjà en cours',
+    '{node}: heard by a neighbor again, automatic recovery attempt': '{node} : de nouveau entendue par un voisin, tentative de récupération automatique',
+    'Automatic recovery attempt failed: {err}': 'Tentative de récupération automatique impossible : {err}',
+    'Parent search not started: another action is running': 'Recherche de parents non lancée : une autre action est en cours',
     'Parent search skipped: the network is re-forming, try again later':
         'Recherche de parents annulée : le réseau se reforme, réessayer plus tard',
     'Parent search interrupted: {err}': 'Recherche de parents interrompue : {err}',

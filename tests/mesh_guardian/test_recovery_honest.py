@@ -197,6 +197,7 @@ def attempt(ping, heard=(), ext=0x1A2B3C4D5E6F7081, back=False):
     r._recover(NID, "Spot demo", "Hall", "bmV0", ext=ext)
     assert not r.busy.locked()
     res = r.results[NID]
+    res["attempt"] = r.attempts.get(NID)    # 2.41.13: the last attempt, kept for the panel of the node
     return h, res, [txt for k, txt, _ in w.events if k == "recover_result"]
 
 
@@ -220,6 +221,25 @@ assert "ArmFailSafe" not in h.calls and txt[-1] == "Spot demo: unreachable. Reco
 h, res, txt = attempt({"fd00:aaaa::ab": False}, ext=None)
 assert "ArmFailSafe" in h.calls and txt[-1] == "Spot demo: unreachable. Recovery attempt not possible.", txt
 assert "fd00:" not in res["text"] and len(res["text"]) < 70     # no address in what the page shows
+assert res["attempt"]["kind"] == "unreachable" and "step" not in res["attempt"], res["attempt"]
+# 2.41.13: the steps of a running attempt, in order, then its result; kept in a file for the next start
+steps = []
+orig = reattach.Reattach._step
+reattach.Reattach._step = lambda self, nid, step: (steps.append(step), orig(self, nid, step))[1]
+reattach.ATTEMPTS_FILE = os.path.join(TMP, "attempts.json")
+h, res, txt = attempt({"fd00:aaaa::ab": False}, heard=[("00000000000000CD", 60, -40)])
+assert steps == ["alive", "send"] and res["attempt"]["kind"] == "still", (steps, res["attempt"])
+steps.clear()
+h, res, txt = attempt({"fd00:aaaa::ab": True})
+assert steps == ["alive", "wait"] and res["attempt"]["kind"] == "waiting", (steps, res["attempt"])   # reachable, not back yet
+reattach.Reattach._step = orig
+w2 = Watch()
+r2 = reattach.Reattach(w2, RHealer({}))
+assert r2.attempts.get(NID, {}).get("kind") == "waiting", r2.attempts     # read again at the start; a running one is not kept
+page = open(os.path.join(MG, "web", "index.html"), encoding="utf-8").read()
+for txt in ('att_running:"Tentative en cours : {s}"', 'att_last:"Dernière tentative {t} : {r}"', 'att_running:"Attempt in progress: {s}"',
+            'a_interview:"Réinterroger"', "${attemptLine(r)}", '${attemptRunning(r) ? " disabled" : ""}'):
+    assert txt in page, txt
 
 # French texts
 src = open(os.path.join(MG, "i18n.py"), encoding="utf-8").read()

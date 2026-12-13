@@ -48,6 +48,9 @@ CLOSE_TRIES = 3       # recovery attempt: tries to close the fail-safe of a node
 CLOSE_EVERY_S = 10    # s: ...this far apart
 FABRIC_VENDORS = {4937: "Apple Home", 24582: "Google Home", 4362: "SmartThings", 4631: "Amazon Alexa"}   # fabric vendor id -> name shown
 RESETS_FILE = "/data/reset_nodes.json"
+ATTEMPTS_FILE = "/data/recover_attempts.json"   # last recovery attempt of each node still unavailable
+AUTO_SENT_FILE = "/data/recover_auto.json"      # node hex -> start of the outage its automatic attempt was made for
+AUTO_ATTEMPTS_PER_HOUR = 3   # automatic recovery attempts at most per hour
 RESETS_KEEP_S = 7 * 86400   # s: the old identity of a reset node is not reported as unknown for this long
 RESULT_KEEP_S = 900   # s: a result stays in the table this long (the page shows it when it arrives)
 END_DEVICE_ROLES = (2, 3, 4)   # sleepy end device, end device, REED (a full end device attached as a child)
@@ -190,6 +193,11 @@ class Reattach:
         self.last = {"date": None, "checked": 0, "poor": 0, "better": 0, "nodes": []}
         self.results = {}         # node hex -> {"state": "pending" | "done", "text", "at"} of the last search
         self.recovering = set()   # node hex of the recovery attempts still followed
+        # node hex -> {"at", "kind": "running" | "waiting" | "unreachable" | "refused" | "still" | "back", "step"}: the last
+        # recovery attempt, shown in the panel of the node while it stays unavailable (kept over a restart)
+        kept = load_json(ATTEMPTS_FILE, {})
+        self.attempts = {k: v for k, v in kept.items() if isinstance(v, dict) and v.get("kind") not in (None, "running", "back")
+                         } if isinstance(kept, dict) else {}
         self.resets = {}          # node hex -> time of its reset with the Reset button (its old identity is announced a while)
         data = load_json(RESETS_FILE, {})
         self.resets = {k: v for k, v in data.items() if time.time() - v < RESETS_KEEP_S} if isinstance(data, dict) else {}
@@ -198,6 +206,16 @@ class Reattach:
         """True for the id (int) of a node reset with the Reset button in the last days."""
         at = self.resets.get(f"{node_id:016X}") if isinstance(node_id, int) else None
         return bool(at) and time.time() - at < RESETS_KEEP_S
+
+    def attempt_of(self, nid):
+        """Last recovery attempt of a node, for its panel (the table only shows it while the node is unavailable)."""
+        return self.__dict__.get("attempts", {}).get(nid)
+
+    def _step(self, nid, step):
+        """Where a running attempt is: "alive", "diag", "send" or "wait"."""
+        self.__dict__.setdefault("attempts", {})[nid] = {"at": time.time(), "kind": "running", "step": step}
+        if self.table:
+            self.table.cache_t = 0
 
     def result_of(self, nid):
         """Last parent search of a node for the table, while it is recent."""
@@ -579,8 +597,19 @@ class Reattach:
 
     def _recover_result(self, nid, name, res, text, state="done", kind=None):
         """text: the detail, for the log. kind: the short text to show, when the result alone does not tell."""
-        short = self.short_text(name, kind or self.SHORT.get(res, "unreachable"))
+        kind = kind or self.SHORT.get(res, "unreachable")
+        short = self.short_text(name, kind)
         self.results[nid] = {"state": state, "result": res, "text": short, "at": time.time()}
+        if state == "done":
+            # ended without the node back (announced, or reachable on the network): its return is awaited
+            kept = self.__dict__.setdefault("attempts", {})
+            kept[nid] = {"at": time.time(), "kind": "waiting" if kind == "running" else kind}
+            try:
+                save_json(ATTEMPTS_FILE, {k: v for k, v in kept.items() if v.get("kind") not in ("running", "back")})
+            except OSError as err:
+                LOG.debug("cannot write %s: %s", ATTEMPTS_FILE, err)
+        else:
+            self._step(nid, "wait")
         if self.table:
             self.table.cache_t = 0
         LOG.info(text)
@@ -682,7 +711,7 @@ class Reattach:
     def run_auto(self):
         """Every AUTO_EVERY_S: one unavailable mains node that a neighbor hears and whose address is
         not known (or on an old prefix) gets the gentle way: Thread diagnostic, then the announcement
-        in its place on its current address. Never the restart of its radio (ConnectNetwork)."""
+        in its place on its current address. Then auto_attempt: the recovery attempt of the button, once per outage."""
         if self.w.stop.wait(300):   # after a start, Home Assistant and the tables settle first
             return
         while True:
@@ -690,8 +719,58 @@ class Reattach:
                 self.auto_pass()
             except Exception as err:  # noqa: BLE001
                 LOG.warning(t("Automatic Thread diagnostic failed: {err}", err=err))
+            try:
+                self.auto_attempt()
+            except Exception as err:  # noqa: BLE001
+                LOG.warning(t("Automatic recovery attempt failed: {err}", err=err))
             if self.w.stop.wait(AUTO_EVERY_S):
                 return
+
+    def auto_attempt(self, now=None):
+        """The recovery attempt of the button, started by itself: once per outage, for a mains Thread node the
+        pings gave up on, as soon as a neighbor hears it again. Only with the automatic recovery switched on,
+        never during a Thread storm or a global outage. One node per pass. Returns the node hex, or None."""
+        now = time.time() if now is None else now
+        storm = getattr(self.h, "storm", None)
+        if not getattr(self.h, "enabled", False) or (storm and storm.active) or now < (getattr(self.h, "mass_until", 0) or 0):
+            return None
+        if "auto_sent" not in self.__dict__:
+            kept = load_json(AUTO_SENT_FILE, {})
+            self.__dict__["auto_sent"] = kept if isinstance(kept, dict) else {}
+        sent = self.__dict__["auto_sent"]
+        recent = self.__dict__["auto_tried"] = [x for x in self.__dict__.get("auto_tried", []) if now - x < 3600]
+        if len(recent) >= AUTO_ATTEMPTS_PER_HOUR:
+            return None
+        with self.h.lock:
+            down = sorted(((k, dict(n)) for k, n in self.h.nodes.items()
+                           if not n.get("available") and not n.get("battery") and n.get("gave_up")),
+                          key=lambda x: x[1].get("since") or 0)
+        holds = getattr(self.w, "proxy_holds", None) or {}
+        for nid, n in down:
+            if nid in self.recovering or nid in holds or sent.get(nid) == n.get("since"):
+                continue
+            try:
+                ext = ext_of(self._cached(nid))
+            except Exception:  # noqa: BLE001
+                continue
+            if not self._hearing(nid, ext, AUTO_HEARD_S):
+                continue   # nobody hears it: nothing could reach it
+            name = n.get("name") or f"0x{nid.lstrip('0')}"
+            res = self.recover_node(nid)
+            if res.get("result") == "busy":
+                return None   # another action is running: tried again at the next pass
+            sent[nid] = n.get("since")   # once for this outage, whatever the result
+            for k in [k for k in sent if k not in self.h.nodes]:
+                del sent[k]
+            try:
+                save_json(AUTO_SENT_FILE, sent)
+            except OSError as err:
+                LOG.debug("cannot write %s: %s", AUTO_SENT_FILE, err)
+            if res.get("result") == "pending":
+                recent.append(now)
+                LOG.info(t("{node}: heard by a neighbor again, automatic recovery attempt", node=name))
+            return nid
+        return None
 
     def auto_pass(self, now=None):
         """One candidate at most per pass. Returns the node hex handled, or None."""
@@ -848,6 +927,7 @@ class Reattach:
                 self.w.emit("recover_node", t("{node}: recovery attempt", node=name, area=area), node=name)
                 if hasattr(self.h, "note_action"):
                     self.h.note_action(nid, "attempt")   # a return just after is counted "after the recovery attempt"
+                self._step(nid, "alive")
                 alive = self._alive(nid, node_id, ext)
                 alive_txt = self._alive_text(name, alive)
                 if alive["ok"] and hasattr(self.h, "note_sign"):
@@ -860,6 +940,7 @@ class Reattach:
                     # address not known or on an old prefix: Thread Anchor reaches it through the mesh
                     # (RLOC16 when a neighbor hears it, else its mesh-local EID) and tells its current
                     # addresses. Not heard: a failure proves nothing (never "frozen")
+                    self._step(nid, "diag")
                     d = self._thread_diag(nid, name, ext)
                     if d is not None:
                         # once the Thread diagnostic ran, the gentle way only: the fail-safe and
@@ -997,6 +1078,7 @@ class Reattach:
         Matter Server look for the address of the node again). True when the connect command
         left under an armed fail-safe (answered or not: a node that attaches again may not answer)."""
         nid = f"{node_id:016X}"
+        self._step(nid, "send")
         try:
             res = self._command(node_id, 48, "ArmFailSafe", {"expiryLengthSeconds": FAILSAFE_S, "breadcrumb": 1},
                                 timeout=RECOVER_WAIT_S)
@@ -1123,7 +1205,7 @@ class Reattach:
     def run_now(self, origin):
         """Read the parent link of every end device and move those whose link is poor (button)."""
         if not self.busy.acquire(blocking=False):
-            LOG.info(t("Parent search already running"))
+            LOG.info(t("Parent search not started: another action is running"))
             return
         try:
             if self.h.storm and self.h.storm.active or time.time() < self.h.mass_until:
