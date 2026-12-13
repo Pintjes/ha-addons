@@ -34,7 +34,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "0.1.22"
+VERSION = "0.1.23"
 LOG = logging.getLogger("thread_anchor")
 STATE_TOPIC = "thread_anchor/state"
 DISCOVERY = "homeassistant"
@@ -126,6 +126,8 @@ TEXTS = {
         "No more conflict on the OMR prefix": "Plus de conflit sur le préfixe OMR",
         "Diagnostic request ignored (no usable id): {err}": "Demande de diagnostic ignorée (pas d'id utilisable) : {err}",
         "Latency request ignored (no usable id): {err}": "Demande de mesure ignorée (pas d'id utilisable) : {err}",
+        "Read request ignored (no usable id): {err}": "Demande de lecture ignorée (pas d'id utilisable) : {err}",
+        "Reading {what}: ot-ctl {cmd}": "Lecture {what} : ot-ctl {cmd}",
         "count 10 to 200, interval_s 0.5 to 3": "count de 10 à 200, interval_s de 0,5 à 3",
         "no read of the chip answered": "aucune lecture de la puce n'a répondu",
         "Latency to the chip: {st} ({cmd}, {n} pairs): median {m} ms, p95 {p} ms, max {x} ms, {sp} above {lim} ms":
@@ -1767,6 +1769,83 @@ def _stats(values):
             "p95": round(v[max(0, -(-95 * len(v) // 100) - 1)], 2), "max": round(v[-1], 2)}
 
 
+READ_REQUEST_TOPIC = "thread_anchor/read/request"
+READ_RESULT_TOPIC = "thread_anchor/read/result"    # + /<id>, not retained
+# what can be read on request: `ot-ctl` commands that set nothing. "local": answered by the border router
+# alone, no radio traffic. The others send one request on the radio
+READS = {
+    "trel": (True, (("trel",), ("trel", "peers"), ("multiradio", "neighbor", "list"))),
+    "radio": (True, (("txpower",), ("channel",), ("ccathreshold",), ("region",))),
+    "history": (True, (("history", "netinfo", "list", "20"), ("history", "neighbor", "list", "40"),
+                       ("history", "router", "list", "40"), ("history", "prefix", "list", "20"),
+                       ("history", "route", "list", "20"))),
+    "netdata": (True, (("netdata", "show"),)),
+    "srp": (True, (("srp", "server", "state"), ("srp", "server", "host"))),
+    "childip6": (False, (("meshdiag", "childip6", "{rloc16}"),)),
+    "discover": (False, (("channel",), ("discover", "{channel}"))),
+}
+READ_WAIT_S = 30   # s: one command of a reading
+
+
+class Reads:
+    """Readings asked on MQTT (`thread_anchor/read/request`), never on their own: a closed list of
+    `ot-ctl` commands that set nothing (READS). One reading at a time, none while a diagnostic or a
+    latency measurement runs. Each command and its output are in the answer and in the log."""
+
+    def __init__(self, anchor, reply, clock=time.time, spawn=None, busy=lambda: False):
+        self.anchor, self.reply, self.clock, self.busy = anchor, reply, clock, busy
+        self.spawn = spawn or (lambda fn: threading.Thread(target=fn, daemon=True).start())
+        self.lock = threading.Lock()
+        self.running = False
+
+    def submit(self, raw):
+        try:
+            req = json.loads(raw)
+            rid = str(req["id"]).strip()
+            if not rid or "/" in rid or "+" in rid or "#" in rid:
+                raise ValueError("id")
+        except (ValueError, TypeError, KeyError) as err:
+            LOG.warning(t("Read request ignored (no usable id): {err}", err=err))
+            return
+        what = str(req.get("what") or "")
+        out = {"id": rid, "what": what, "state": None, "error": None, "commands": []}
+        if what not in READS:
+            return self.reply(rid, dict(out, state="refused", error="what: " + ", ".join(sorted(READS))))
+        args = {}
+        if what == "childip6":
+            try:
+                args["rloc16"] = f"0x{int(str(req.get('rloc16')), 16) & 0xFC00:04x}"   # the router, not one of its children
+            except (ValueError, TypeError):
+                return self.reply(rid, dict(out, state="refused", error="rloc16"))
+        with self.lock:
+            if self.running or self.busy():
+                return self.reply(rid, dict(out, state="refused", error="busy"))
+            self.running = True
+        self.spawn(lambda: self.run(out, what, args))
+
+    def run(self, out, what, args):
+        try:
+            for parts in READS[what][1]:
+                entry = {"cmd": " ".join(parts), "output": None, "error": None}
+                try:
+                    cmd = tuple(part.format(**args) for part in parts)   # KeyError: what it needs could not be read
+                    entry["cmd"] = " ".join(cmd)
+                    entry["output"] = self.anchor.otctl(*cmd, deadline=self.clock() + READ_WAIT_S, limit=READ_WAIT_S).strip()
+                    if cmd == ("channel",):   # the scan stays on the channel of the network
+                        args["channel"] = str(int(entry["output"].split()[0]))
+                except Exception as err:  # noqa: BLE001 - a command the border router does not know: said, the others go on
+                    entry["error"] = str(err) or type(err).__name__
+                out["commands"].append(entry)
+                LOG.info("%s", t("Reading {what}: ot-ctl {cmd}", what=what, cmd=entry["cmd"]) + "\n"
+                         + (entry["output"] if entry["error"] is None else entry["error"]))
+            out["state"] = "ok"
+        finally:
+            with self.lock:
+                self.running = False
+            out["at"] = datetime.fromtimestamp(self.clock(), timezone.utc).astimezone().isoformat(timespec="seconds")
+            self.reply(out["id"], out)
+
+
 class Latency:
     """Round trip to the radio chip, measured on request (`thread_anchor/latency/request`), never on
     its own: `ot-ctl state` is answered by the host alone, `ot-ctl txpower` (or `ccathreshold`) reads a
@@ -1921,8 +2000,10 @@ class Mqtt:
         self.factory = factory
         self.next_try, self.last_error = 0.0, None
         self.diag = Diag(anchor, self._reply, clock=clock)
-        self.latency = Latency(anchor, self._latency_reply, clock=clock, busy=lambda: self.diag.running)
-        self.diag.blocked = lambda: self.latency.running
+        self.latency = Latency(anchor, self._latency_reply, clock=clock, busy=lambda: self.diag.running or self.reads.running)
+        self.reads = Reads(anchor, lambda rid, payload: self._reply(f"{READ_RESULT_TOPIC}/{rid}", payload), clock=clock,
+                           busy=lambda: self.diag.running or self.latency.running)
+        self.diag.blocked = lambda: self.latency.running or self.reads.running
 
     def _latency_reply(self, rid, payload):
         """The answer of a measurement: on its own topic, and as the last one, retained."""
@@ -1943,6 +2024,8 @@ class Mqtt:
             self.diag.submit(message.payload)
         elif message.topic == LATENCY_REQUEST_TOPIC:
             self.latency.submit(message.payload)
+        elif message.topic == READ_REQUEST_TOPIC:
+            self.reads.submit(message.payload)
 
     def start(self):
         """True when the MQTT client exists (made now or before)."""
@@ -1995,6 +2078,7 @@ class Mqtt:
         client.publish(STATE_TOPIC + "/available", "online", retain=True)
         client.subscribe(DIAG_REQUEST_TOPIC)
         client.subscribe(LATENCY_REQUEST_TOPIC)
+        client.subscribe(READ_REQUEST_TOPIC)
         dev ={"identifiers": ["thread_anchor"], "name": "Thread Anchor", "manufacturer": "Pintjes", "sw_version": VERSION}
         common = {"state_topic": STATE_TOPIC, "availability_topic": STATE_TOPIC + "/available",
                   "json_attributes_topic": STATE_TOPIC, "device": dev}

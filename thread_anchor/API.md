@@ -65,6 +65,25 @@ Answer on `thread_anchor/latency/result/<id>` (not retained; the last good one a
 differences above 50 ms, with their time), `counters` (`before`, `after`, `delta`, `abort_pct`), `started`,
 `seconds`. The log has one line with the median, p95 and max.
 
+## Readings on request: `thread_anchor/read/request`
+
+**Never run on their own**, and nothing is set. Request: `{"id": "x1", "what": "trel"}`; `what` is one of:
+
+| `what` | `ot-ctl` commands | Radio traffic |
+|---|---|---|
+| `trel` | `trel`, `trel peers`, `multiradio neighbor list` | none |
+| `radio` | `txpower`, `channel`, `ccathreshold`, `region` | none |
+| `history` | `history netinfo`, `neighbor`, `router`, `prefix`, `route` (`list`) | none |
+| `netdata` | `netdata show` | none |
+| `srp` | `srp server state`, `srp server host` | none |
+| `childip6` | `meshdiag childip6 <router>`; needs `"rloc16"` (of the router or of one of its children) | one request |
+| `discover` | `discover <channel of the network>` | one scan |
+
+Answer on `thread_anchor/read/result/<id>` (not retained): `state` (`ok`, `refused`), `error`, and
+`commands`: `[{"cmd", "output", "error"}]`, a command the border router does not know keeping its error.
+Each command and its output are also in the log. One reading at a time, refused (`busy`) while a
+diagnostic or a latency measurement runs.
+
 ## What the app knows about the nodes: `thread_anchor/children`
 
 Published retained, JSON, **no reading of its own and no radio traffic**: it is only what the app already

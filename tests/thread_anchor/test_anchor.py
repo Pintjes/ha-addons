@@ -2366,4 +2366,41 @@ assert mqh.client is None
 dh.release.set()                              # the stuck command comes back: nothing more is sent
 time.sleep(0.2)
 assert ch.sent[-1] == ("thread_anchor/state/available", "offline", True)
+
+# ---- 0.1.23: readings on request (thread_anchor/read/request): a closed list of commands that set nothing
+
+
+class ReadAnchor:
+    def __init__(self):
+        self.cmds = []
+
+    def otctl(self, *cmd, deadline=None, limit=None):
+        self.cmds.append(cmd)
+        if cmd[0] == "history":
+            raise RuntimeError("Error 35: InvalidCommand")
+        return {("channel",): "25\r\nDone\r\n", ("txpower",): "6 dBm\r\nDone\r\n"}.get(cmd, "line\r\nDone\r\n")
+
+
+ra, got = ReadAnchor(), []
+rd = ta.Reads(ra, lambda rid, payload: got.append((rid, payload)), clock=lambda: 1000.0, spawn=lambda fn: fn())
+rd.submit(json.dumps({"id": "r1", "what": "radio"}))
+assert got[-1][0] == "r1" and got[-1][1]["state"] == "ok" and [c["cmd"] for c in got[-1][1]["commands"]] == [
+    "txpower", "channel", "ccathreshold", "region"], got[-1]
+assert got[-1][1]["commands"][0]["output"].startswith("6 dBm")
+rd.submit(json.dumps({"id": "r2", "what": "history"}))             # a command the border router does not know: said, not fatal
+assert got[-1][1]["state"] == "ok" and all(c["error"] == "Error 35: InvalidCommand" for c in got[-1][1]["commands"])
+rd.submit(json.dumps({"id": "r3", "what": "discover"}))            # the scan stays on the channel of the network
+assert ra.cmds[-1] == ("discover", "25"), ra.cmds[-1]
+rd.submit(json.dumps({"id": "r4", "what": "childip6", "rloc16": "0x6C05"}))   # the router of that child is asked
+assert ra.cmds[-1] == ("meshdiag", "childip6", "0x6c00"), ra.cmds[-1]
+n = len(ra.cmds)
+for bad in ({"id": "r5", "what": "factoryreset"}, {"id": "r6", "what": "childip6"}, {"id": "r7"}):   # nothing else can be run
+    rd.submit(json.dumps(bad))
+    assert got[-1][1]["state"] == "refused" and len(ra.cmds) == n, got[-1]
+rd.busy = lambda: True                                              # a diagnostic runs
+rd.submit(json.dumps({"id": "r8", "what": "radio"}))
+assert got[-1][1]["error"] == "busy" and len(ra.cmds) == n
+for cmds in (c for _, c in ta.READS.values()):                      # no command of the list sets anything
+    for cmd in cmds:
+        assert not {"enable", "disable", "set", "add", "remove", "reset", "start", "stop", "clear", "register"} & set(cmd), cmd
 print("OK")

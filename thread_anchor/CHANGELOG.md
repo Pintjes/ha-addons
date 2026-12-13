@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.23] - 2026-12-13
+
+### Added
+
+- Readings on request over MQTT (`thread_anchor/read/request`): TREL, radio settings, history, network data, SRP, addresses of the children of a router, radio scan. Nothing is set.
+
 ## [0.1.22] - 2026-12-13
 
 ### Added
