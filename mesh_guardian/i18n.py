@@ -333,6 +333,11 @@ FR = {
     "{node}: new parent {link}": "{node} : nouveau parent {link}",
     '{node}: heard by a neighbor again, automatic recovery attempt': '{node} : de nouveau entendue par un voisin, tentative de récupération automatique',
     'Automatic recovery attempt failed: {err}': 'Tentative de récupération automatique impossible : {err}',
+    '{node}: on the air ({dbm} dBm), out of the mesh': '{node} : émet encore ({dbm} dBm), hors du maillage',
+    '{node}: on the air, out of the mesh. Recovery attempt not possible.': '{node} : émet encore, hors du maillage. Tentative de récupération impossible.',
+    'radio scan: not seen among {n} devices': 'balayage radio : absente parmi {n} appareils',
+    'radio scan not made': 'balayage radio non fait',
+    'Addresses given by its parent: {addrs}': 'Adresses données par son parent : {addrs}',
     '{node}: older addresses tried: {ips}; answering: {ok}': '{node} : anciennes adresses essayées : {ips} ; réponse : {ok}',
     'Parent search not started: another action is running': 'Recherche de parents non lancée : une autre action est en cours',
     'Parent search skipped: the network is re-forming, try again later':

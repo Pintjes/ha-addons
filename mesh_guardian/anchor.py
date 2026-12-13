@@ -40,6 +40,10 @@ ANCHOR_TOPIC = "thread_anchor/state"
 ANCHOR_AVAIL_TOPIC = "thread_anchor/state/available"
 DIAG_REQUEST_TOPIC = "thread_anchor/diag/request"    # Thread diagnostic of one node, run by Thread Anchor (ot-ctl)
 DIAG_RESULT_TOPIC = "thread_anchor/diag/result/"    # + request id
+READ_REQUEST_TOPIC = "thread_anchor/read/request"   # a reading that sets nothing, run by Thread Anchor 0.1.23+
+READ_RESULT_TOPIC = "thread_anchor/read/result/"    # + request id
+READ_WAIT_S = 45
+READ_MIN_VERSION = (0, 1, 23)
 CHILDREN_TOPIC = "thread_anchor/children"   # retained: the children Thread Anchor learned in its searches
 CHILDREN_KEEP_S = 24 * 3600   # an entry older than this is not used (the child may have changed parent)
 DIAG_WAIT_S = 130       # one answer: 15 s for a known RLOC16, but a search by ext / ML-EID runs the
@@ -271,8 +275,38 @@ class Anchor:
             with self.lock:
                 self._diag_waits.pop(rid, None)
 
+    def can_read(self):
+        """Thread Anchor answers the readings on request (0.1.23 and later)."""
+        try:
+            version = tuple(int(x) for x in str((self.state or {}).get("version") or "").split(".")[:3])
+        except ValueError:
+            return False
+        return self.diag_ready() and len(version) == 3 and version >= READ_MIN_VERSION
+
+    def read(self, what, timeout=READ_WAIT_S, **args):
+        """Asks Thread Anchor for a reading (`what`: "discover", "childip6"…; nothing is set). Returns
+        {command: output} for the commands that answered, or None when it cannot be asked or did not answer."""
+        mq = getattr(self.w, "mqtt", None)
+        if mq is None or not self.can_read():
+            return None
+        rid = uuid.uuid4().hex[:12]
+        ev = threading.Event()
+        with self.lock:
+            self._diag_waits[rid] = [ev, None]
+        try:
+            mq.publish(READ_REQUEST_TOPIC, json.dumps(dict(args, id=rid, what=what)))
+            ev.wait(timeout)
+            with self.lock:
+                res = self._diag_waits[rid][1]
+        finally:
+            with self.lock:
+                self._diag_waits.pop(rid, None)
+        if not isinstance(res, dict) or res.get("state") != "ok":
+            return None
+        return {c.get("cmd"): c.get("output") for c in res.get("commands") or [] if isinstance(c, dict) and c.get("error") is None}
+
     def on_diag(self, topic, payload):
-        rid = topic[len(DIAG_RESULT_TOPIC):]
+        rid = topic.rsplit("/", 1)[-1]   # answers of the diagnostics and of the readings alike
         try:
             data = json.loads(payload) if payload else None
         except ValueError:

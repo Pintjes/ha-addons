@@ -188,6 +188,36 @@ def ping6(ip, timeout=ADDRS_PING_S):
         s.close()
 
 
+def parse_discover(out):
+    """Devices that answered a radio scan (`ot-ctl discover`): {extended address (int): {"dbm", "lqi", "pan", "xpan"}}."""
+    found = {}
+    for line in str(out or "").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 8:
+            continue
+        try:
+            found[int(cells[4], 16)] = {"dbm": int(cells[6]), "lqi": int(cells[7]), "pan": cells[3], "xpan": cells[2]}
+        except ValueError:
+            continue   # the header and the rule under it
+    return found
+
+
+def parse_childip6(out):
+    """Addresses of the sleepy children of a router (`ot-ctl meshdiag childip6`): {child RLOC16 (int): [address]}."""
+    kids, cur = {}, None
+    for line in str(out or "").splitlines():
+        line = line.strip()
+        if line.lower().startswith("child-rloc16:"):
+            try:
+                cur = int(line.split(":", 1)[1].strip(), 16)
+                kids[cur] = []
+            except ValueError:
+                cur = None
+        elif cur is not None and _norm(line):
+            kids[cur].append(_norm(line))
+    return kids
+
+
 def _field(res, name, key):
     """Field of a command answer: by name (Matter Server) or by numeric id."""
     if not isinstance(res, dict):
@@ -251,7 +281,7 @@ class Reattach:
         self.last = {"date": None, "checked": 0, "poor": 0, "better": 0, "nodes": []}
         self.results = {}         # node hex -> {"state": "pending" | "done", "text", "at"} of the last search
         self.recovering = set()   # node hex of the recovery attempts still followed
-        # node hex -> {"at", "kind": "running" | "waiting" | "unreachable" | "refused" | "still" | "back", "step"}: the last
+        # node hex -> {"at", "kind": "running" | "waiting" | "unreachable" | "offmesh" | "refused" | "still" | "back", "step"}: the last
         # recovery attempt, shown in the panel of the node while it stays unavailable (kept over a restart)
         kept = load_json(ATTEMPTS_FILE, {})
         self.attempts = {k: v for k, v in kept.items() if isinstance(v, dict) and v.get("kind") not in (None, "running", "back")
@@ -270,7 +300,7 @@ class Reattach:
         return self.__dict__.get("attempts", {}).get(nid)
 
     def _step(self, nid, step):
-        """Where a running attempt is: "alive", "diag", "send" or "wait"."""
+        """Where a running attempt is: "alive", "diag", "scan", "send" or "wait"."""
         self.__dict__.setdefault("attempts", {})[nid] = {"at": time.time(), "kind": "running", "step": step}
         if self.table:
             self.table.cache_t = 0
@@ -312,6 +342,37 @@ class Reattach:
         """Every address remembered for a node, the most recent first."""
         known = self._book().get(nid) or {}
         return sorted(known, key=known.get, reverse=True)
+
+    # ------------------------------------------------------------ readings asked of Thread Anchor
+    def radio_scan(self, ext):
+        """Is the node on the air? A radio scan of the border router on the channel of the network lists every
+        Thread router in range, in the mesh or not. Returns {"dbm", "lqi", "seen"} when the node answered,
+        {"seen": n} when it did not, None when the scan could not be made."""
+        anchor = getattr(self.w, "anchor", None)
+        if ext is None or anchor is None or not hasattr(anchor, "read"):
+            return None
+        res = anchor.read("discover")
+        out = next((v for k, v in (res or {}).items() if str(k).startswith("discover")), None)
+        if out is None:
+            return None
+        found = parse_discover(out)
+        hit = found.get(ext) or next((v for k, v in found.items() if abs(k - ext) <= 4096), None)   # 64-bit integers get rounded
+        return dict(hit, seen=len(found)) if hit else {"seen": len(found)}
+
+    def child_addrs(self, ext, mleid):
+        """Current addresses of a sleepy node, asked of its parent (which answers for it, the node may sleep):
+        the child of that router that holds the node's mesh-local address. [] when not found, None when not asked."""
+        anchor = getattr(self.w, "anchor", None)
+        if not mleid or anchor is None or not hasattr(anchor, "read") or not hasattr(anchor, "child"):
+            return None
+        known = anchor.child(ext)
+        if not known or known.get("parent") is None:
+            return None   # its parent is not known
+        res = anchor.read("childip6", rloc16=f"0x{int(known['parent']):04x}")
+        out = next((v for k, v in (res or {}).items() if "childip6" in str(k)), None)
+        if out is None:
+            return None
+        return next((addrs for addrs in parse_childip6(out).values() if _norm(mleid) in addrs), [])
 
     def result_of(self, nid):
         """Last parent search of a node for the table, while it is recent."""
@@ -677,7 +738,8 @@ class Reattach:
     SHORT = {"back": "back", "back_announce": "back", "back_ping": "back",
              "announced": "running", "reachable": "running", "sent": "running",
              "unknown": "unreachable", "stale": "unreachable", "unreachable": "unreachable",
-             "old_prefix_only": "unreachable", "failed": "refused", "noanswer": "still", "frozen": "still"}
+             "old_prefix_only": "unreachable", "failed": "refused", "noanswer": "still", "frozen": "still",
+             "off_mesh": "offmesh"}
 
     @staticmethod
     def short_text(name, kind):
@@ -689,6 +751,8 @@ class Reattach:
             return t("{node}: command refused. Recovery attempt not possible.", node=name)
         if kind == "still":
             return t("{node}: still unavailable. Recovery attempt failed.", node=name)
+        if kind == "offmesh":
+            return t("{node}: on the air, out of the mesh. Recovery attempt not possible.", node=name)
         return t("{node}: unreachable. Recovery attempt not possible.", node=name)
 
     def _recover_result(self, nid, name, res, text, state="done", kind=None):
@@ -975,6 +1039,17 @@ class Reattach:
             return None   # nothing Thread Anchor can reach it by
         res = anchor.diag(rloc, ext, mleid=mleid)
         where = f"RLOC 0x{rloc:04X}" if rloc is not None else f"ML-EID {mleid}"
+        nodes = getattr(self.__dict__.get("h"), "nodes", None) or {}
+        if (not isinstance(res, dict) or res.get("error")) and (nodes.get(nid) or {}).get("battery"):
+            # a sleepy node does not answer in time: its parent knows its addresses and answers for it
+            addrs = self.child_addrs(ext, mleid)
+            if addrs:
+                st = anchor.state or {}
+                import ipaddress   # noqa: PLC0415
+                nets = [ipaddress.IPv6Network(p, strict=False) for p in {st.get("wanted"), st.get("favored")} if p]
+                omr = [a for a in addrs if any(ipaddress.IPv6Address(a) in n for n in nets)]
+                text = t("Addresses given by its parent: {addrs}", addrs=", ".join(addrs))
+                return {"text": text, "omr": omr, "result": "omr" if omr else "unknown", "outcome": ""}
         if not isinstance(res, dict):
             return {"text": t("Thread diagnostic ({where}) failed: {why}", where=where, why=t("no answer from Thread Anchor")),
                     "omr": [], "result": "unknown", "outcome": ""}
@@ -1077,9 +1152,11 @@ class Reattach:
                         if d["result"] in ("old_prefix_only", "frozen"):
                             self._recover_result(nid, name, d["result"], d["outcome"] + " · " + alive_txt)
                             return
-                        self._recover_result(nid, name, "unknown", t(
-                            "{node}: no reachable address from the Thread diagnostic, nothing else sent", node=name)
-                            + " · " + alive_txt)
+                        scan = self._off_mesh(nid, name, ext, alive_txt) if not alive["heard"] and not alive["ok"] else ""
+                        if scan is not True:
+                            self._recover_result(nid, name, "unknown", t(
+                                "{node}: no reachable address from the Thread diagnostic, nothing else sent", node=name)
+                                + (" · " + scan if scan else "") + " · " + alive_txt)
                         return
                 if st:
                     # still on a prefix the border routers left: its address is not known, the
@@ -1117,9 +1194,11 @@ class Reattach:
                     else:
                         sent = self._recover_send(node_id, name, area, network, alive_txt, heard=bool(alive["heard"]))
                 else:
-                    self._recover_result(nid, name, "unreachable", t(
-                        "{node}: not heard on the radio and no answer to the network ping: nothing sent", node=name)
-                        + " · " + alive_txt)
+                    scan = self._off_mesh(nid, name, ext, alive_txt)
+                    if scan is not True:
+                        self._recover_result(nid, name, "unreachable", t(
+                            "{node}: not heard on the radio and no answer to the network ping: nothing sent", node=name)
+                            + " · " + scan + " · " + alive_txt)
             finally:
                 if proxied and sent != "reachable":
                     # withdrawn as soon as the commands are sent: the node announces itself again
@@ -1179,6 +1258,18 @@ class Reattach:
             self.recovering.discard(nid)
             if proxied:
                 self.w.proxy_withdraw(nid)
+
+    def _off_mesh(self, nid, name, ext, alive_txt):
+        """Nobody hears the node in the mesh: is it on the air at all? One radio scan of the border router.
+        True when it answered (the result is said: on the air, out of the mesh); else the text of the scan."""
+        self._step(nid, "scan")
+        air = self.radio_scan(ext)
+        if air and "dbm" in air:
+            said = t("{node}: on the air ({dbm} dBm), out of the mesh", node=name, dbm=air["dbm"])
+            self.w.emit("recover_radio", said, node=name, dbm=air["dbm"], lqi=air.get("lqi"))
+            self._recover_result(nid, name, "off_mesh", said + " · " + alive_txt)
+            return True
+        return t("radio scan: not seen among {n} devices", n=air["seen"]) if air else t("radio scan not made")
 
     def _nothing_sent(self, nid):
         """The attempt found the node alive and sent nothing: its return is not one after an action."""

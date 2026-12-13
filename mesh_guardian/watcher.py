@@ -65,7 +65,7 @@ i18n.set_language(OPTIONS.get("language", "en"))
 from i18n import t, tn  # noqa: E402
 
 from advice import Advisor  # noqa: E402
-from anchor import ANCHOR_AVAIL_TOPIC, ANCHOR_TOPIC, CHILDREN_TOPIC, DIAG_RESULT_TOPIC, Anchor  # noqa: E402
+from anchor import ANCHOR_AVAIL_TOPIC, ANCHOR_TOPIC, CHILDREN_TOPIC, DIAG_RESULT_TOPIC, READ_RESULT_TOPIC, Anchor  # noqa: E402
 from healer import Healer  # noqa: E402
 from labels import LabelSync  # noqa: E402
 from matterlive import MatterLive  # noqa: E402
@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.16"
+VERSION = "2.41.17"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -2354,6 +2354,7 @@ class Watch:
         client.subscribe(ANCHOR_TOPIC)     # Thread Anchor add-on: OMR prefix of the border router of HA
         client.subscribe(ANCHOR_AVAIL_TOPIC)
         client.subscribe(DIAG_RESULT_TOPIC + "+")   # answers of the Thread diagnostic (recovery attempt)
+        client.subscribe(READ_RESULT_TOPIC + "+")   # answers of the readings asked of Thread Anchor
         client.subscribe(CHILDREN_TOPIC)   # children Thread Anchor learned: parent of a child of a border router
         self.publish_discovery()
         self.dirty = True
@@ -2426,7 +2427,7 @@ class Watch:
                 (self.anchor.on_state if msg.topic == ANCHOR_TOPIC else self.anchor.on_available)(
                     msg.payload, retained=bool(getattr(msg, "retain", False)))
             return
-        if msg.topic.startswith(DIAG_RESULT_TOPIC):
+        if msg.topic.startswith((DIAG_RESULT_TOPIC, READ_RESULT_TOPIC)):
             if self.anchor:
                 self.anchor.on_diag(msg.topic, msg.payload)
             return

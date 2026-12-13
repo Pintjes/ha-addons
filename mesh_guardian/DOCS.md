@@ -143,7 +143,7 @@ Every event is written to the app log, published on the MQTT topic
 | `radio_survey`, `radio_advice`, `parent_change` | Radio quality and advice. |
 | `names`, `name_synced` | Names Home Assistant → Matter. |
 | `reattach`, `reattach_node`, `reattach_result`, `reattach_done` | Parent search. |
-| `recover_node`, `recover_alive`, `recover_proxy`, `recover_result`, `auto_diag`, `proxy_released`, `proxy_expired` | Recovery attempt and Thread diagnostic of an unavailable node. |
+| `recover_node`, `recover_alive`, `recover_radio`, `recover_proxy`, `recover_result`, `auto_diag`, `proxy_released`, `proxy_expired` | Recovery attempt and Thread diagnostic of an unavailable node. |
 | `node_reset`, `node_removed` | Node reset from a distance, node removed from Home Assistant. |
 
 Example: a notification when a node needs attention.

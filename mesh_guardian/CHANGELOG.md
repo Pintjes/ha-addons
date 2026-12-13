@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.17] - 2026-12-13
+
+### Added
+
+- Recovery attempt, with Thread Anchor 0.1.23 or later: a radio scan says whether a node nobody hears is still on the air, and the parent of a battery node gives its current addresses.
+
 ## [2.41.16] - 2026-12-13
 
 ### Changed
