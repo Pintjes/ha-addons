@@ -11,47 +11,42 @@
   <a href="https://github.com/Pintjes/ha-addons/blob/main/thread_anchor/LICENSE"><img src="https://img.shields.io/badge/license-proprietary-lightgrey" alt="License: proprietary"></a>
 </p>
 
-> **Beta.** Thread Anchor reaches the OpenThread border router through the
-> Docker API: **Protection mode** must be turned off.
+**Thread Anchor keeps a Thread network on one OMR prefix**: the OpenThread border
+router of Home Assistant anchors it, so Matter devices are less likely to drop
+out when another border router changes its prefix.
 
-**Thread Anchor keeps your Thread network on one OMR prefix.** The OpenThread
-border router of Home Assistant anchors it, so your Matter devices are less
-likely to drop out when another border router (Google, Apple, Amazon…)
-changes its prefix.
+## What it does
 
-## Why this app
+- Gives the Home Assistant border router a prefix with a high preference: the
+  other border routers favor it and withdraw their own.
+- Sets it again after each restart of the border router, and checks it every 30 s.
+- Without a prefix set, only watches.
+- Publishes three entities (MQTT): *OMR prefix anchored*, *Favored OMR prefix*
+  and *Thread role*.
 
-**1. Matter devices that drop out.**
-Every Thread device has an address in the OMR prefix of the network, chosen
-among the prefixes the border routers publish. Some border routers (Google TV,
-Nest Hub…) replace theirs now and then: the whole network moves to another
-prefix, and Matter devices become unavailable until they are found again at
-their new address.
+## Installation
 
-**2. One prefix, favored by every border router.**
-Thread Anchor gives the Home Assistant border router a prefix with a **high**
-preference. Every border router favors it over the low-preference prefixes
-they generate themselves, and withdraws its own.
+Requires the OpenThread Border Router app.
 
-**3. Nothing to renumber.**
-Anchor the prefix the network uses now: the devices keep their addresses the
-moment it is set. The *Favored OMR prefix* entity (or Mesh Guardian) shows it.
+1. Add the repository `https://github.com/Pintjes/ha-addons` in
+   **Settings → Apps → Install app → ⋮ → Repositories**.
+2. Install **Thread Anchor**, turn **Protection mode** off and start it without
+   `omr_prefix`.
+3. Put the prefix shown by *Favored OMR prefix* in `omr_prefix` and restart.
 
-## Also
+## Options
 
-- OpenThread forgets the setting at each restart: Thread Anchor sees a restart
-  of the border router at once and sets it again, and reads it every 30 s.
-- It reads the prefix the whole network favors: you see the other border
-  routers follow.
-- Entities on MQTT: *OMR prefix anchored* (on / off, with the reason),
-  *Favored OMR prefix* and *Thread role* (the role of the border router in the
-  network, shown only, never changed). Read by [Mesh Guardian](https://github.com/Pintjes/ha-addons/tree/main/mesh_guardian).
-- Without a prefix set, it only watches: a safe way to look first.
-- Should work with any OpenThread radio (tested with ZBT-2) used by the
-  OpenThread Border Router app, plugged in directly or through
-  [USB/IP Link](https://github.com/Pintjes/ha-addons/tree/main/usbip_link).
+| Option | Default | Description |
+|---|---|---|
+| `omr_prefix` | empty | `/64` OMR prefix kept on the border router. Empty: watch only. |
+| `omr_preference` | `high` | Prefix preference: `high`, `med` or `low`. |
+| `otbr_addon` | `core_openthread_border_router` | Slug of the border router app. |
+| `check_interval` | `30` | Seconds between two readings of the border router. |
+| `language` | `en` | Language of the log: `en` or `fr`. |
+| `debug` | `false` | More details in the log. |
 
-Full documentation: see the Documentation tab.
+Every option is described in the **Configuration** tab; the rest is in the **Documentation** tab
+([DOCS.md](https://github.com/Pintjes/ha-addons/blob/main/thread_anchor/DOCS.md)). Beta: [report an issue](https://github.com/Pintjes/ha-addons/issues/new/choose).
 
 ## License
 

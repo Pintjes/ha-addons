@@ -11,63 +11,42 @@
   <a href="https://github.com/Pintjes/ha-addons/blob/main/side_door/LICENSE"><img src="https://img.shields.io/badge/license-proprietary-lightgrey" alt="License: proprietary"></a>
 </p>
 
-> **Beta.** Side Door has been tested on one installation only. It rewrites the
-> pages of the apps it shows: some web apps may not work through it. Reports are
-> welcome: please
-> [open an issue](https://github.com/Pintjes/ha-addons/issues/new/choose).
+**Side Door opens web apps of the local network in the Home Assistant sidebar**,
+behind the Home Assistant login, nothing exposed to the Internet.
 
-**Side Door is a Home Assistant app that opens the web apps of your local
-network in the Home Assistant sidebar.** Each app keeps running where it is;
-Home Assistant becomes its front door.
+## What it does
 
-## Automatic: no rule to write
+- Shows an app served in plain HTTP inside a Home Assistant opened in HTTPS.
+- Rewrites links, redirections and cookies, and relays WebSockets.
+- Holds several apps in one panel, each on its tab, with a link to open it from
+  a dashboard.
+- Opens the apps to administrators only; an app can be shared with named accounts.
 
-In the usual case you only need to know the address of your web app. Give it to
-Side Door; the rest is done for you:
+Only for apps you trust: an app shown by Side Door runs at the address of Home
+Assistant.
 
-- links, redirections and cookies are rewritten for Home Assistant, and
-  WebSockets are relayed;
-- apps that build their addresses in JavaScript are handled by a small script,
-  loaded by default;
-- at each start, Side Door looks for the start page of an app whose root
-  redirects to it (the very first time, it only says what it found: restart to
-  apply it);
-- the certificate of an `https://` app given by a name is checked.
+## Installation
 
-The settings that lower a protection (`hide_proxy`, `headers`, `verify_tls`)
-are never set for you: Side Door only suggests them. Some apps need one of them,
-and some may not work (see the beta notice above).
+1. Add the repository `https://github.com/Pintjes/ha-addons` in
+   **Settings → Apps → Install app → ⋮ → Repositories**.
+2. Install **Side Door**.
+3. Set the address of the app in the **Configuration** tab, then start Side Door.
+4. Turn on **Show in sidebar**.
 
-## Why Side Door
+## Options
 
-**1. No more mixed content.**
-A dashboard iframe to `http://192.168.x.x` stays blank when Home Assistant is
-opened in HTTPS. Through the ingress, the browser only talks to Home Assistant.
+| Option | Default | Description |
+|---|---|---|
+| `target_url` | empty | Address of the single app, for example `http://192.168.1.10:8000`. |
+| `apps` | empty | List of the apps, one per tab, each with its own settings. |
+| `rewrite_prefixes` | empty | Texts before a path to rewrite. |
+| `auto_settings` | `apply` | Detection of each app's start page at start. |
+| `max_body_mb` | `100` | Largest upload, in MB. |
+| `timeout` | `120` | Seconds to wait for an answer of the app. |
 
-**2. Reachable wherever Home Assistant is, nothing exposed.**
-No port, no tunnel, no DNS record for the app: it sits behind the Home
-Assistant login.
-
-**3. Meant for apps that know nothing about ingress.**
-The rewriting above is made for them, and the headers they check (`Host`,
-`Origin`) are the ones they expect.
-
-## Also
-
-- Several apps in the same panel, each on a tab with the name you choose, and
-  settings of their own.
-- An eye to hide apps, and a link for each app to open it from a dashboard
-  button, with or without the row of tabs.
-- Administrators only by default; an app can be shared with named accounts
-  (read *Security* in the documentation first). Home Assistant then shows the
-  panel to every account.
-- A clear page when the app is off or the address is missing.
-- Optional rewrite rules and per-app settings for the stubborn cases.
-
-Full documentation: the **Documentation** tab in Home Assistant, or
-[DOCS.md on GitHub](https://github.com/Pintjes/ha-addons/blob/main/side_door/DOCS.md).
+Every option is described in the **Configuration** tab; the rest is in the **Documentation** tab
+([DOCS.md](https://github.com/Pintjes/ha-addons/blob/main/side_door/DOCS.md)). Beta: [report an issue](https://github.com/Pintjes/ha-addons/issues/new/choose).
 
 ## License
 
-Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/side_door/LICENSE)
-(French text prevails, English translation included).
+Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/side_door/LICENSE) (French text prevails, English translation included).

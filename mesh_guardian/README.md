@@ -11,87 +11,46 @@
   <a href="https://github.com/Pintjes/ha-addons/blob/main/mesh_guardian/LICENSE"><img src="https://img.shields.io/badge/license-proprietary-lightgrey" alt="License: proprietary"></a>
 </p>
 
-> **Beta.** Mesh Guardian has been tested on one installation only. Testers with
-> other border routers (Apple, Amazon, Home Assistant Connect, Nest…) and other
-> device brands are welcome: please
-> [open an issue](https://github.com/Pintjes/ha-addons/issues/new/choose) with the
-> file from the **Report** button.
-
-**Mesh Guardian keeps your Thread / Matter devices online**, shows you every
-node of your mesh in one table, and tells you what to fix — in plain language.
-
-> **Requirements:** Home Assistant OS or Supervised, the **Matter** integration
-> (Matter Server app), an **MQTT broker** (Mosquitto broker app) and the
-> **MQTT** integration.
+**Mesh Guardian keeps Thread / Matter devices online**: recovery of lost nodes, a
+live table of every node, border router monitoring and radio advice.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Pintjes/ha-addons/main/mesh_guardian/images/screenshot.png" alt="Mesh Guardian page (demo data)" width="900">
 </p>
 
-## Why this app
+## What it does
 
-**1. Lost nodes can come back on their own**, once you turn on the
-*Automatic recovery* switch (off by default).
-Thread devices rarely die: they get *lost*. When a border router restarts or
-hands over the leader role, the network prefix can change; the device still
-works in the mesh, but Home Assistant shows it *unavailable* until you restart
-something. Mesh Guardian notices it and pings the node through the Matter
-Server, which can then find it again, without restarting anything. It holds back during Home Assistant restarts and Thread
-storms, when pinging would only add traffic.
+- Brings lost Matter nodes back, with the *Automatic recovery* switch (off by default).
+- Shows every node in one page: status, role, parent and signal, border router,
+  response time, battery and advice.
+- Follows the border routers: role, partition, OMR prefix, leader, Thread storms.
+- Acts on a node from the page: ping, new link, recovery attempt, interview,
+  pairing code, reset.
+- Publishes entities and events in Home Assistant (MQTT).
 
-**2. Your whole mesh in one page.**
-A **Mesh Guardian** page in the sidebar tells you at a glance whether the network
-is fine and, if not, which node and what to do. Every node — Thread, Wi-Fi and
-Ethernet — with its status and role, its parent (or first hop for a router)
-and signal, the border router it reaches Home Assistant through and in how many
-hops, its response time, power and battery, last contact and a one-line advice
-such as *Find a new link*. Ping a node, make it look for a new link or
-interview it again from its line; keep the pairing code of each device and pair
-a device again from the page. A node that suddenly goes silent can be
-flagged minutes before Home Assistant marks it unavailable (with the *Passive
-contact* option). Sort, filter, pick
-and move the columns; 7-day curves for every node; light and dark theme, phone
-layout.
+## Installation
 
-**3. Know what your border routers really do.**
-Any border router that announces itself over mDNS (tested so far with Google).
-Mesh Guardian follows each border router (online, role, partition, network prefix), the
-leader, network splits and Thread storms, and recognizes when Home Assistant
-has lost its route to the Thread network (border router on another VLAN,
-IPv6 routing blocked).
+Requires Home Assistant OS or Supervised, the Matter integration with the Matter
+Server app, the Mosquitto broker app and the MQTT integration.
 
-**4. Three manual actions.**
-**Ping all nodes** checks every node at once, battery-powered ones included.
-**Rename nodes** writes the names you gave your devices in Home Assistant into
-the Matter nodes themselves, so tools that read the node show the same names.
-**Find better parents** asks the battery devices stuck on a poor parent to
-attach again and pick a better one, without removing a battery.
-All three act only when you press them.
+1. Add the repository `https://github.com/Pintjes/ha-addons` in
+   **Settings → Apps → Install app → ⋮ → Repositories**.
+2. Install **Mesh Guardian** and start it.
+3. Turn on **Show in sidebar**.
 
-## Also
+## Options
 
-- Everything as Home Assistant entities (MQTT): border routers, leader,
-  partitions, unavailable nodes, recoveries, weak links, storms.
-- A readable event log (also kept in a file and sent over MQTT).
-- Safe: it never writes to a device on its own. It listens to mDNS, reads Home
-  Assistant, and asks the Matter Server for node data, pings and neighbor
-  tables. It only writes to a node when you press a button:
-  - the node name (**Rename nodes**);
-  - a request to attach again to its own Thread network (**Find better
-    parents**, **Find a new link**, **Recovery attempt** on an unavailable
-    node; on a router it restarts its Thread interface, a trial);
-  - and, after a confirmation, the two that cannot be undone: **Reset**
-    (the node leaves every ecosystem and has to be paired again) and
-    **Remove** (the node leaves Home Assistant).
-- Local only: no cloud, no telemetry.
-- English and French.
+| Option | Default | Description |
+|---|---|---|
+| `language` | `en` | Language of the log and entities: `en` or `fr`. |
+| `ping_after` | `120` | Seconds before the first ping of an unavailable node. |
+| `ping_max_attempts` | `6` | Pings before giving up. |
+| `advice` | `true` | Advice for the available nodes. |
+| `passive_contact` | `false` | IPv6 packets of a node counted as contacts. |
+| `matter_server_url` | empty | Address of a Matter Server that is not the Matter Server app. |
 
-See the **Documentation** tab for installation, options and entities.
-
-## Contributing
-
-Bug reports and ideas are welcome: [open an issue](https://github.com/Pintjes/ha-addons/issues/new/choose).
-Please include the app version and the relevant lines of the log.
+Every option is described in the **Configuration** tab; the rest is in the **Documentation** tab
+([DOCS.md](https://github.com/Pintjes/ha-addons/blob/main/mesh_guardian/DOCS.md)). Beta: [report an issue](https://github.com/Pintjes/ha-addons/issues/new/choose).
 
 ## License
 

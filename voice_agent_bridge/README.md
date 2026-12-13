@@ -11,73 +11,51 @@
   <a href="https://github.com/Pintjes/ha-addons/blob/main/voice_agent_bridge/LICENSE"><img src="https://img.shields.io/badge/license-proprietary-lightgrey" alt="License: proprietary"></a>
 </p>
 
-> **Beta.** Domaestro has been tested on one installation only. It relies
-> on the Claude Code agent: a change on Anthropic's side can break it without
-> notice.
+**Domaestro lets you talk with your home, powered by Claude**: by voice on Assist
+satellites, or by typing or speaking in its panel or in Assist, with the Home
+Assistant tools of ha-mcp. Formerly Voice Agent Bridge.
 
-**Domaestro lets you talk with your home the way you want**: by voice on any
-Assist satellite (Home Assistant Voice, ESPHome, the companion app), or by
-typing or speaking in its panel or in Assist. Claude understands the request,
-answers and runs your home with the Home Assistant tools. Formerly
-**Voice Agent Bridge**: same app, same settings.
+## What it does
 
-## Why this app
+- Answers questions and runs the home with the [ha-mcp](https://github.com/homeassistant-ai/ha-mcp)
+  tools: history, statistics, automation traces, logs, calendars.
+- Shows every conversation in one panel, with a **Memory** window: general
+  instructions, behaviour and memories.
+- Keeps facts on request and searches past conversations.
+- Speaks first on a satellite, started by an automation (off by default).
+- Asks for an explicit "yes" before unlocking, opening or disarming.
 
-**1. Your own Anthropic API key.**
-Requests are billed per use to your key: with `haiku`, usually less than one cent
-per question.
+## Installation
 
-**2. The Home Assistant toolset.**
-Claude runs the official Claude Code agent with the
-[ha-mcp](https://github.com/homeassistant-ai/ha-mcp) tools: history, statistics,
-automation traces, logs, calendars, apps… It can chain several steps, loads only
-the tools it needs and keeps the thread of the conversation, for questions such as
-*"why did the office heating stop last night?"*. Simple commands go to local
-intents first and do not reach Claude.
+Requires an Anthropic API key, billed per use.
 
-**3. Everything in one panel.**
-A **Domaestro** panel in the sidebar shows every conversation, whatever the source
-(a satellite and its room, the panel, Assist in the app), Claude on the left, you
-on the right. Type or tap the microphone to talk from there. The **Memory** window
-gathers, in order of weight, the **general instructions** that tell Claude your
-rooms, words and rules, its **behaviour** and its **memories**. The log shows the
-time, cost and tokens of each request.
+1. Add the repository `https://github.com/Pintjes/ha-addons` in
+   **Settings → Apps → Install app → ⋮ → Repositories**.
+2. Install **Domaestro**, paste the API key in **Configuration**, choose the
+   language and start the app.
+3. Add the **Extended OpenAI Conversation** integration: base URL
+   `http://<hostname>:8791/v1` (hostname on the **Info** tab), model `claude`.
+4. Create a voice assistant that uses this conversation agent, and select it on
+   the satellites.
 
-## Also
+## Options
 
-- Memory: say *"remember that…"* and Claude keeps the fact for later conversations;
-  ask *"what did we talk about yesterday?"* and it searches the history. Every
-  memory is shown, and can be forgotten, in the panel.
-- Behaviour: say *"from now on, don't comment after an action"* and Domaestro
-  behaves that way for the whole house. Never about safety; your general
-  instructions win. Edit it in the panel.
-- Domaestro speaks first (off by default): your automations can make Claude speak
-  on a satellite when something happens, with quiet hours and a limit per hour.
-- Follow-up questions: when Claude asks you something, the satellite keeps
-  listening for your answer.
-- Position of the person speaking (option, off by default): "turn on the light"
-  acts in your room, the room of the satellite or of the Wi-Fi access point of
-  your phone. Only the room is sent to Anthropic.
-- Read configuration files (option, off by default): Claude can read your YAML
-  files to diagnose a problem. Read only, closed list, `secrets.yaml` never read,
-  values that look secret masked.
-- Safety: no shell or code tools for Claude and no file tool beyond that
-  read-only one, read-only option, budget per request, and no unlocking, opening
-  or disarming without your explicit "yes".
-- English and French.
+| Option | Default | Description |
+|---|---|---|
+| `anthropic_api_key` | empty | Claude Console API key, billed per use. |
+| `language` | `en` | Language of the spoken answers: `en` or `fr`. |
+| `model` | `haiku` | `haiku`, `sonnet` or `opus`, or a full model name. |
+| `read_only` | `false` | Read-only access to the home. |
+| `max_budget_usd` | `0.5` | Maximum cost of a request. |
+| `memory` | `true` | Facts kept on request and search in past conversations. |
+| `web_search` | `true` | Web search for questions outside the home. |
 
-See the **Documentation** tab for installation and setup.
-
-
-## Contributing
-
-Bug reports and ideas are welcome: [open an issue](https://github.com/Pintjes/ha-addons/issues/new/choose).
-Please include the app version and the relevant lines of the log.
+Every option is described in the **Configuration** tab; the rest is in the **Documentation** tab
+([DOCS.md](https://github.com/Pintjes/ha-addons/blob/main/voice_agent_bridge/DOCS.md)). Beta: [report an issue](https://github.com/Pintjes/ha-addons/issues/new/choose).
 
 ## License
 
-Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/voice_agent_bridge/LICENSE)
-(French text prevails, English translation included).
+Proprietary, © 2026 Pintjes: see the [EULA](https://github.com/Pintjes/ha-addons/blob/main/voice_agent_bridge/LICENSE) (French text prevails, English translation included).
 
 Claude Code, downloaded when the image is built, is Anthropic software under
 Anthropic's terms. The agent's answers and actions come with no guarantee: do not
