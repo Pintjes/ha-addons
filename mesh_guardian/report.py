@@ -22,7 +22,7 @@ def build(data, version):
     alias = {r["name"]: f"N{i + 1}" for i, r in enumerate(sorted(rows, key=lambda r: (r.get("model") or "", r["name"])))}
     out = [f"## Mesh Guardian {version} — diagnostic report",
            "",
-           f"Generated {time.strftime('%Y-%m-%d %H:%M')} — anonymized (no names, areas or addresses).",
+           f"Generated {time.strftime('%Y-%m-%d %H:%M')} — anonymized.",
            "",
            "### Network",
            "",
