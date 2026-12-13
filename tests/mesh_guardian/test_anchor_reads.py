@@ -35,6 +35,14 @@ found = reattach.parse_discover(SCAN)
 assert found == {EXT: {"dbm": -71, "lqi": 3, "pan": "1a2b", "xpan": "0011223344556677"},
                  0x99AABBCCDDEEFF00: {"dbm": -88, "lqi": 1, "pan": "1a2b", "xpan": "0011223344556677"}}, found
 assert reattach.parse_discover("Done") == {} and reattach.parse_discover(None) == {}
+# 2.41.19: the table of a newer OpenThread, without the first column
+NEWER = """| Network Name     | Extended PAN     | PAN  | MAC Address      | Ch | dBm | LQI |
++------------------+------------------+------+------------------+----+-----+-----+
+| Home             | 0011223344556677 | 1a2b | 1a2b3c4d5e6f7081 | 11 | -71 | 255 |\r
+| Home             | 0011223344556677 | 1a2b | 99aabbccddeeff00 | 11 | -99 | 127 |\r
+Done"""
+assert reattach.parse_discover(NEWER) == {EXT: {"dbm": -71, "lqi": 255, "pan": "1a2b", "xpan": "0011223344556677"},
+                                          0x99AABBCCDDEEFF00: {"dbm": -99, "lqi": 127, "pan": "1a2b", "xpan": "0011223344556677"}}
 KIDS = f"""child-rloc16: 0x6c02
     {MLEID}
     {OMR}

@@ -193,10 +193,10 @@ def parse_discover(out):
     found = {}
     for line in str(out or "").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 8:
+        if len(cells) < 7:
             continue
-        try:
-            found[int(cells[4], 16)] = {"dbm": int(cells[6]), "lqi": int(cells[7]), "pan": cells[3], "xpan": cells[2]}
+        try:   # counted from the end: older versions of OpenThread have one more column in front ("J")
+            found[int(cells[-4], 16)] = {"dbm": int(cells[-2]), "lqi": int(cells[-1]), "pan": cells[-5], "xpan": cells[-6]}
         except ValueError:
             continue   # the header and the rule under it
     return found
