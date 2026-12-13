@@ -339,6 +339,7 @@ FR = {
     'radio scan not made': 'balayage radio non fait',
     'Addresses given by its parent: {addrs}': 'Adresses données par son parent : {addrs}',
     '{node}: older addresses tried: {ips}; answering: {ok}': '{node} : anciennes adresses essayées : {ips} ; réponse : {ok}',
+    'Thread Anchor recommended: several border routers on this network': 'Thread Anchor recommandée : plusieurs border routers sur ce réseau',
     'Parent search not started: another action is running': 'Recherche de parents non lancée : une autre action est en cours',
     'Parent search skipped: the network is re-forming, try again later':
         'Recherche de parents annulée : le réseau se reforme, réessayer plus tard',

@@ -341,6 +341,10 @@ def advise(rows, brs, ctx):
                                  anc.get("renumbered") or 0, fav=anc.get("favored"), wanted=anc.get("wanted"))))
     if anc.get("paused"):
         notes.append(("info", t("Recovery paused: {why}", why=anc["paused"])))
+    # the border router of Home Assistant among others, and nothing keeps the prefix of the network in place
+    live = [b for b in brs or [] if b.get("online")]
+    if anc.get("installed") is False and any(b.get("ha") for b in live) and any(not b.get("ha") for b in live):
+        notes.append(("info", t("Thread Anchor recommended: several border routers on this network")))
     n_omr = ctx.get("omr_changes") or 0
     if n_omr >= OMR_CHANGES_WARN:
         notes.append(("warn", t("OMR prefix changed {n}× in 24 h", n=n_omr)))
