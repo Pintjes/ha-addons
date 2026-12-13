@@ -159,7 +159,10 @@ assert not r.busy.locked() and not r.recovering
 assert [k for k, _ in w.events] == ["recover_node", "recover_alive", "recover_result"], w.events
 alive_txt = w.events[1][1]
 assert "Spot Entree 2 (-69 dBm)" in alive_txt and "42 s" in alive_txt and "fd00:cccc:" in alive_txt, alive_txt
-assert r.results["000000000000004D"]["result"] == "stale" and OLD in r.results["000000000000004D"]["text"]
+assert r.results["000000000000004D"]["result"] == "stale"
+# 2.41.11: the page gets the short text, without the prefix (the detail goes to the log)
+assert r.results["000000000000004D"]["text"].endswith(": unreachable. Recovery attempt not possible.")
+assert OLD not in r.results["000000000000004D"]["text"]
 
 # il repond au ping mais ne s'annonce plus : annoncee a sa place (essai), puis retiree
 w.br["salon"]["omr"], w.br["cuisine"]["omr"] = OLD, OLD   # plus d'ancien prefixe : pas « stale »

@@ -827,6 +827,11 @@ class Healer:
                 since = item.get("since") or now
                 n = self.nodes.get(node)
                 if n is None:
+                    # Home Assistant dates an unavailable node from its own restart: the outage kept
+                    # open in the file began earlier, and is the same one
+                    kept = self.outages.get(node)
+                    if not avail and kept and kept[-1][1] is None and kept[-1][0] < since:
+                        since = kept[-1][0]
                     n = {"available": avail, "since": since, "pings": 0, "last_ping": None, "gave_up": False}
                     saved = getattr(self, "gave_up_saved", {}).get(node)
                     if saved and not avail:   # still unavailable after a restart: the pings already gave up

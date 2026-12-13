@@ -205,24 +205,29 @@ def attempt(ping, heard=(), ext=0x1A2B3C4D5E6F7081, back=False):
 h, res, txt = attempt({"fd00:aaaa::ab": True}, back=True)
 assert "ArmFailSafe" not in h.calls and res["result"] == "back_ping", (h.calls, res)
 assert h.actions == ["attempt", "clear attempt"] and h.signs == ["answers the ping"], h.actions
-assert "back on its own, it already answered the ping (nothing sent)" in txt[-1], txt
+assert txt[-1] == "Spot demo: available again. Recovery attempt succeeded.", txt   # 2.41.11: short texts
 # answers the ping, not back yet: "reachable", never "out of reach"
 h, res, txt = attempt({"fd00:aaaa::ab": True})
-assert "ArmFailSafe" not in h.calls and res["result"] == "reachable" and "out of reach" not in txt[-1], (res, txt)
+assert "ArmFailSafe" not in h.calls and res["result"] == "reachable" and txt[-1] == "Spot demo: recovery attempt in progress.", (res, txt)
 # heard on the radio, no answer to the ping: the heavy way, and its failure is not "out of reach"
 h, res, txt = attempt({"fd00:aaaa::ab": False}, heard=[("00000000000000CD", 60, -40)])
 assert "clear attempt" not in h.actions, "something was sent: the return is one after the attempt"
-assert "ArmFailSafe" in h.calls and res["result"] == "unreachable" and "heard on the radio but no answer" in txt[-1], (h.calls, txt)
+assert "ArmFailSafe" in h.calls and res["result"] == "unreachable" and txt[-1] == "Spot demo: still unavailable. Recovery attempt failed.", (h.calls, txt)
 # neither heard nor answering: nothing sent
 h, res, txt = attempt({"fd00:aaaa::ab": False})
-assert "ArmFailSafe" not in h.calls and "nothing sent" in txt[-1], (h.calls, txt)
+assert "ArmFailSafe" not in h.calls and txt[-1] == "Spot demo: unreachable. Recovery attempt not possible.", (h.calls, txt)
 # its radio address not known (no radio test possible): the heavy way as before
 h, res, txt = attempt({"fd00:aaaa::ab": False}, ext=None)
-assert "ArmFailSafe" in h.calls and "out of reach" in txt[-1]
+assert "ArmFailSafe" in h.calls and txt[-1] == "Spot demo: unreachable. Recovery attempt not possible.", txt
+assert "fd00:" not in res["text"] and len(res["text"]) < 70     # no address in what the page shows
 
 # French texts
 src = open(os.path.join(MG, "i18n.py"), encoding="utf-8").read()
 for fr in ("joignable sur le réseau, session Matter en reprise", "revenue seule, elle répondait déjà au ping",
-           "signe de vie ({why}), pings relancés", "{n} revenues seules", "Retours après une action"):
+           "signe de vie ({why}), pings relancés", "{n} revenues seules", "Retours après une action",
+           "{node} : injoignable. Tentative de récupération impossible.", "{node} : tentative de récupération en cours.",
+           "{node} : toujours indisponible. Tentative de récupération échouée.",
+           "{node} : commande refusée. Tentative de récupération impossible.",
+           "{node} : de nouveau disponible. Tentative de récupération réussie."):
     assert fr in src, fr
 print("OK")

@@ -347,6 +347,11 @@ FR = {
     "{node}: still unavailable after the recovery attempt": "{node} : toujours indisponible après la tentative de récupération",
     "{node}: out of reach, the recovery attempt could not be sent":
         "{node} : hors de portée, la tentative de récupération n'a pas pu être envoyée",
+    "{node}: available again. Recovery attempt succeeded.": "{node} : de nouveau disponible. Tentative de récupération réussie.",
+    "{node}: recovery attempt in progress.": "{node} : tentative de récupération en cours.",
+    "{node}: command refused. Recovery attempt not possible.": "{node} : commande refusée. Tentative de récupération impossible.",
+    "{node}: still unavailable. Recovery attempt failed.": "{node} : toujours indisponible. Tentative de récupération échouée.",
+    "{node}: unreachable. Recovery attempt not possible.": "{node} : injoignable. Tentative de récupération impossible.",
     "{node}: heard on the radio but no answer to the recovery attempt":
         "{node} : entendue à la radio, mais pas de réponse à la tentative de récupération",
     "{node}: not heard on the radio and no answer to the network ping: nothing sent":

@@ -558,12 +558,34 @@ class Reattach:
         with self.h.lock:
             return bool((self.h.nodes.get(nid) or {}).get("available"))
 
-    def _recover_result(self, nid, name, res, text, state="done"):
-        self.results[nid] = {"state": state, "result": res, "text": text, "at": time.time()}
+    # what the page and the event say of a result: one of five short texts. The detail (addresses,
+    # alive test, Thread diagnostic) only goes to the log
+    SHORT = {"back": "back", "back_announce": "back", "back_ping": "back",
+             "announced": "running", "reachable": "running", "sent": "running",
+             "unknown": "unreachable", "stale": "unreachable", "unreachable": "unreachable",
+             "old_prefix_only": "unreachable", "failed": "refused", "noanswer": "still", "frozen": "still"}
+
+    @staticmethod
+    def short_text(name, kind):
+        if kind == "back":
+            return t("{node}: available again. Recovery attempt succeeded.", node=name)
+        if kind == "running":
+            return t("{node}: recovery attempt in progress.", node=name)
+        if kind == "refused":
+            return t("{node}: command refused. Recovery attempt not possible.", node=name)
+        if kind == "still":
+            return t("{node}: still unavailable. Recovery attempt failed.", node=name)
+        return t("{node}: unreachable. Recovery attempt not possible.", node=name)
+
+    def _recover_result(self, nid, name, res, text, state="done", kind=None):
+        """text: the detail, for the log. kind: the short text to show, when the result alone does not tell."""
+        short = self.short_text(name, kind or self.SHORT.get(res, "unreachable"))
+        self.results[nid] = {"state": state, "result": res, "text": short, "at": time.time()}
         if self.table:
             self.table.cache_t = 0
+        LOG.info(text)
         if state == "done":
-            self.w.emit("recover_result", text, node=name, result=res)
+            self.w.emit("recover_result", short, node=name, result=res)
 
     def recover_node(self, nid):
         """Recovery attempt for an unavailable Thread node, asked from the node table: the
@@ -986,7 +1008,8 @@ class Reattach:
                                  (t("{node}: no longer announces itself, recovery attempt not sent", node=name) if announced is False
                                   else t("{node}: heard on the radio but no answer to the recovery attempt", node=name) if heard
                                   else t("{node}: out of reach, the recovery attempt could not be sent", node=name))
-                                 + (" · " + alive_txt if alive_txt else ""))
+                                 + (" · " + alive_txt if alive_txt else ""),
+                                 kind="still" if heard and announced is not False else None)
             return False
         if _field(res, "errorCode", "0") != 0:
             LOG.info(t("Recovery of {node}: ArmFailSafe refused ({res})", node=name, res=res))
