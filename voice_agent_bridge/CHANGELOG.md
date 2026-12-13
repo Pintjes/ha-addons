@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.2] - 2026-12-13
+
+### Added
+
+- Security tab: a whole device can be selected; its entities are blocked together and shown as one line.
+
 ## [1.9.1] - 2026-12-13
 
 ### Changed

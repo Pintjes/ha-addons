@@ -127,6 +127,11 @@
   .ent .meta { color: var(--muted); font-size: 12px; }
   .ent .eid { font-family: ui-monospace, Consolas, monospace; }
   .ent .kind { color: var(--muted); font-size: 12px; flex: none; }
+  .pickchips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pickchips button { background: none; border: 1px solid var(--divider); border-radius: 999px; color: var(--muted); font: inherit;
+         font-size: 13px; padding: 4px 12px; cursor: pointer; }
+  .pickchips button.on { background: rgba(31,111,235,.18); border-color: var(--accent); color: var(--text); }
+  .picksec { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 10px 8px 4px; }
   .pick .ent { cursor: pointer; border-radius: 8px; }
   .pick .ent:hover, .pick .ent:focus-visible { background: rgba(127,127,127,.12); outline: none; }
   .pick .sheet { width: min(560px, 94vw); height: min(640px, 86vh); }
@@ -182,6 +187,7 @@
   <div class="sheet" role="dialog" aria-labelledby="picktitle">
     <div class="sheethead"><b id="picktitle"></b><div class="grow"></div><button class="flat" id="pickclose"></button></div>
     <input id="picksearch" autocomplete="off" spellcheck="false">
+    <div class="pickchips" id="pickchips"></div>
     <div class="memlist" id="picklist"></div>
   </div>
 </div>
@@ -223,7 +229,8 @@ const T = {
         infofacts: "Information remembered about the home.",
         security: "Security", infosec: "Entities excluded from every command.", sectitle: "Blocked devices",
         secadd: "＋ Add", secempty: "No blocked device.", secdelask: "Remove this device from the blocked devices?",
-        picktitle: "Select an entity", picksearch: "Search", pickempty: "No entity.",
+        picktitle: "Select a device or an entity", picksearch: "Search", pickempty: "No result.",
+        pickall: "All", pickdevices: "Devices", pickentities: "Entities", devkind: "Device", entcount: "{n} entities",
         secreason: { duplicate: "Already blocked.", full: "List full: 500 entities at most." },
         domains: { light: "Light", switch: "Switch", cover: "Cover", lock: "Lock", climate: "Climate", fan: "Fan",
                    media_player: "Media player", button: "Button", input_button: "Button", scene: "Scene",
@@ -259,7 +266,8 @@ const T = {
         infofacts: "Informations mémorisées sur le domicile.",
         security: "Sécurité", infosec: "Entités exclues de toute commande.", sectitle: "Appareils bloqués",
         secadd: "＋ Ajouter", secempty: "Aucun appareil bloqué.", secdelask: "Retirer cet appareil des appareils bloqués ?",
-        picktitle: "Sélectionner une entité", picksearch: "Rechercher", pickempty: "Aucune entité.",
+        picktitle: "Sélectionner un appareil ou une entité", picksearch: "Rechercher", pickempty: "Aucun résultat.",
+        pickall: "Tout", pickdevices: "Appareils", pickentities: "Entités", devkind: "Appareil", entcount: "{n} entités",
         secreason: { duplicate: "Déjà bloqué.", full: "Liste pleine : 500 entités au maximum." },
         domains: { light: "Lumière", switch: "Interrupteur", cover: "Volet", lock: "Serrure", climate: "Climatisation",
                    fan: "Ventilateur", media_player: "Lecteur multimédia", button: "Bouton", input_button: "Bouton",
@@ -853,23 +861,55 @@ async function loadSecurity() {
   try { await loadEntities(); } catch (e) { entities = entities || []; }
   renderSecurity();
 }
+// The devices of Home Assistant, from the entities: [{ key, name, area, ids }] (a device is its name and its area)
+function deviceList() {
+  const map = new Map();
+  for (const [id, , area, device] of entities || []) {
+    if (!device) continue;
+    const key = device + "\n" + area;
+    if (!map.has(key)) map.set(key, { key, name: device, area, ids: [] });
+    map.get(key).ids.push(id);
+  }
+  return [...map.values()];
+}
+function deviceRow(d, count) {
+  const row = entityRow({ id: "device.x", name: d.name, area: d.area, device: "" }, false);
+  const kind = document.createElement("div"); kind.className = "kind";
+  kind.textContent = L.devkind + " · " + L.entcount.replace("{n}", count); row.appendChild(kind);
+  return row;
+}
 function renderSecurity() {
   $("sectitle").textContent = L.sectitle; tabCount("memtabsec", secItems.length);
   const box = $("secitems"); box.textContent = "";
   if (!secItems.length) { const p = document.createElement("div"); p.className = "pickempty"; p.textContent = L.secempty; box.appendChild(p); }
+  const remove = (body) => async () => {
+    if (!confirm(L.secdelask)) return;
+    const res = await blockedCall(Object.assign({ action: "delete" }, body));
+    if (res.ok || res.data.items) { secItems = res.data.items || secItems; memoryHint(""); renderSecurity(); }
+    else memoryHint(L.error);
+  };
+  const button = (body) => { const del = document.createElement("button"); del.className = "flat"; del.textContent = L.memdel; del.onclick = remove(body); return del; };
+  // a device whose entities are all blocked is one line
+  const whole = deviceList().filter((d) => d.ids.length > 1 && d.ids.every((id) => secItems.includes(id)));
+  const grouped = new Set(whole.flatMap((d) => d.ids));
+  for (const d of whole) { const row = deviceRow(d, d.ids.length); row.appendChild(button({ entity_ids: d.ids })); box.appendChild(row); }
   for (const id of secItems) {
+    if (grouped.has(id)) continue;
     const row = entityRow(entityInfo(id), true);
-    const del = document.createElement("button"); del.className = "flat"; del.textContent = L.memdel;
-    del.onclick = async () => {
-      if (!confirm(L.secdelask)) return;
-      const res = await blockedCall({ action: "delete", entity_id: id });
-      if (res.ok || res.data.items) { secItems = res.data.items || secItems; memoryHint(""); renderSecurity(); }
-      else memoryHint(L.error);
-    };
-    row.appendChild(del); box.appendChild(row);
+    row.appendChild(button({ entity_id: id })); box.appendChild(row);
+  }
+}
+let pickMode = "all";
+function renderChips() {
+  const box = $("pickchips"); box.textContent = "";
+  for (const [mode, label] of [["all", L.pickall], ["devices", L.pickdevices], ["entities", L.pickentities]]) {
+    const b = document.createElement("button"); b.textContent = label; b.classList.toggle("on", mode === pickMode);
+    b.onclick = () => { pickMode = mode; renderChips(); renderPicker(); $("picksearch").focus(); };
+    box.appendChild(b);
   }
 }
 async function openPicker() {
+  pickMode = "all"; renderChips();
   $("picksearch").value = ""; $("picklist").textContent = ""; $("pick").hidden = false; $("picksearch").focus();
   try { entities = null; await loadEntities(); } catch (e) { entities = []; }
   renderPicker();
@@ -886,15 +926,29 @@ function renderPicker() {
     if (words.every((w) => hay.includes(w))) found.push({ id, name: name || id, area, device, kind });
   }
   found.sort((a, b) => a.name.localeCompare(b.name, lang));
-  if (!found.length) { const p = document.createElement("div"); p.className = "pickempty"; p.textContent = L.pickempty; box.appendChild(p); }
+  const picked = (res) => {
+    if (res.ok) { secItems = res.data.items || secItems; memoryHint(""); closePicker(); renderSecurity(); }
+    else memoryHint((L.secreason[res.data.reason] || L.error));
+  };
+  const section = (text) => { const h = document.createElement("div"); h.className = "picksec"; h.textContent = text; box.appendChild(h); };
+  // Devices first, as in the target picker of Home Assistant: one line blocks every entity of the device
+  const devices = pickMode === "entities" ? [] : deviceList().map((d) => Object.assign(d, { left: d.ids.filter((id) => !secItems.includes(id)) }))
+    .filter((d) => d.left.length && words.every((w) => fold(d.name + " " + d.area).includes(w)))
+    .sort((a, b) => a.name.localeCompare(b.name, lang));
+  if (pickMode === "devices") found.length = 0;
+  if (!found.length && !devices.length) { const p = document.createElement("div"); p.className = "pickempty"; p.textContent = L.pickempty; box.appendChild(p); }
+  if (devices.length && pickMode === "all") section(L.pickdevices);
+  for (const d of devices.slice(0, 100)) {
+    const row = deviceRow(d, d.left.length); row.tabIndex = 0; row.setAttribute("role", "button");
+    const pickIt = async () => picked(await blockedCall({ action: "add", entity_ids: d.left }));
+    row.onclick = pickIt; row.onkeydown = (ev) => { if (ev.key === "Enter") pickIt(); };
+    box.appendChild(row);
+  }
+  if (found.length && pickMode === "all" && devices.length) section(L.pickentities);
   for (const e of found.slice(0, 200)) {
     const row = entityRow(e, false); row.tabIndex = 0; row.title = e.id; row.setAttribute("role", "button");
     const kind = document.createElement("div"); kind.className = "kind"; kind.textContent = e.kind; row.appendChild(kind);
-    const pickIt = async () => {
-      const res = await blockedCall({ action: "add", entity_id: e.id });
-      if (res.ok) { secItems = res.data.items || secItems; memoryHint(""); closePicker(); renderSecurity(); }
-      else memoryHint((L.secreason[res.data.reason] || L.error));
-    };
+    const pickIt = async () => picked(await blockedCall({ action: "add", entity_id: e.id }));
     row.onclick = pickIt; row.onkeydown = (ev) => { if (ev.key === "Enter") pickIt(); };
     box.appendChild(row);
   }

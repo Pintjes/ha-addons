@@ -1618,13 +1618,24 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             body = {}
         action = body.get("action")
+        # one entity ("entity_id") or every entity of a device ("entity_ids")
+        many = body.get("entity_ids")
+        ids = [e for e in many if isinstance(e, str)][:blocked.MAX_ITEMS] if isinstance(many, list) else None
+        targets = ids if ids is not None else [body.get("entity_id")]
         if action == "add":
-            reason = blocked.STORE.add(body.get("entity_id"))
-            self._json(200 if not reason else 400, {"ok": not reason, "reason": reason,
-                                                    "items": blocked.STORE.all()})
+            reasons = [blocked.STORE.add(e) for e in targets]
+            added = reasons.count("")
+            # in a device, an entity already blocked is not a failure; a full list or a bad id is said
+            reason = "" if added else next((r for r in reasons if r != "duplicate"), "duplicate" if reasons else "bad")
+            if added and "full" in reasons:
+                reason = "full"
+            out = {"ok": bool(added), "reason": reason, "items": blocked.STORE.all()}
+            if ids is not None:
+                out["added"] = added
+            self._json(200 if added else 400, out)
         elif action == "delete":
-            gone = blocked.STORE.remove(body.get("entity_id"))
-            self._json(200 if gone else 404, {"ok": gone, "items": blocked.STORE.all()})
+            gone = sum(1 for e in targets if blocked.STORE.remove(e))
+            self._json(200 if gone else 404, {"ok": bool(gone), "items": blocked.STORE.all()})
         else:
             self._json(400, {"error": "Unknown action"})
 

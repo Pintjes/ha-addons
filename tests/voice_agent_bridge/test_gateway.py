@@ -2765,6 +2765,27 @@ class BlockedEntities(unittest.TestCase):
                 ents = json.loads(urllib.request.urlopen(s.base + "/api/entities", timeout=5).read())
             self.assertEqual(ents, {"items": [["light.a", "A", "Salon", "Lampe"]]})
 
+    def test_panel_api_blocks_a_whole_device(self):
+        # 1.9.2: every entity of a device in one call ("entity_ids"); an entity already blocked is not a failure
+        with LocalServer() as s:
+            s.post("/api/blocked", {"action": "add", "entity_id": "sensor.porte_batterie"})
+            code, res = s.post("/api/blocked", {"action": "add", "entity_ids": [
+                "binary_sensor.porte", "sensor.porte_batterie", "button.porte_identifier", 7]})
+            self.assertEqual((code, res["ok"], res["reason"], res["added"]), (200, True, "", 2))
+            self.assertEqual(sorted(res["items"]), ["binary_sensor.porte", "button.porte_identifier", "sensor.porte_batterie"])
+            code, res = s.post("/api/blocked", {"action": "add", "entity_ids": ["binary_sensor.porte"]})
+            self.assertEqual((code, res["reason"]), (400, "duplicate"))
+            self.assertEqual(s.post("/api/blocked", {"action": "add", "entity_ids": ["x"]})[1]["reason"], "bad")
+            self.assertEqual(s.post("/api/blocked", {"action": "add", "entity_ids": []})[0], 400)
+            code, res = s.post("/api/blocked", {"action": "delete", "entity_ids": ["binary_sensor.porte", "button.porte_identifier"]})
+            self.assertEqual((code, res), (200, {"ok": True, "items": ["sensor.porte_batterie"]}))
+            self.assertEqual(s.post("/api/blocked", {"action": "delete", "entity_ids": ["binary_sensor.porte"]})[0], 404)
+            s.post("/api/blocked", {"action": "delete", "entity_id": "sensor.porte_batterie"})
+        html = (ADDON / "web" / "index.html").read_text(encoding="utf-8")
+        for mark in ('id="pickchips"', "function deviceList()", 'blockedCall({ action: "add", entity_ids: d.left })',
+                     '"Sélectionner un appareil ou une entité"', '"Select a device or an entity"', 'pickdevices: "Appareils"'):
+            self.assertIn(mark, html)
+
     def test_entities_template(self):
         seen = []
 
@@ -2804,7 +2825,7 @@ class BlockedEntities(unittest.TestCase):
         self.assertIn('fetch("api/entities"', html)
         self.assertIn('id="memtabsec"', html)
         for text in ("Entities excluded from every command.", "Entités exclues de toute commande.",
-                     "Sélectionner une entité", "Appareils bloqués"):
+                     "Sélectionner un appareil ou une entité", "Appareils bloqués"):
             self.assertIn(text, html)
         self.assertNotIn('class="info"', html)
         # Never by voice: no tool of Claude touches the list
