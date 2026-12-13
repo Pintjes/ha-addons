@@ -68,6 +68,11 @@ instruction or preference can lift it.
         "identity_effort": ", effort {effort}",
         "read_only": "Read-only mode is on: you may read states and history but you must not change anything. "
                      "If asked to act, say that the assistant is in read-only mode.",
+        "blocked_rule": "Blocked entities (Security tab of the Domaestro panel): {ids}{more}. Never act on them, by any "
+                        "tool, now or later, and never ask for a confirmation to do so: when asked, say in one short "
+                        "sentence that this device is blocked in the Security tab of the panel. Reading their state "
+                        "stays allowed.",
+        "blocked_more": " and {n} more, refused when tried",
         "schedule_rules": """Actions for later:
 - You can plan actions for later (tools mcp__scheduler). The Home Assistant tools cannot wait: never do \
 now what the user wants later. For "in 5 minutes", "at 22:00" or "then put it back after an hour", do the \
@@ -245,6 +250,11 @@ et qu'aucun réglage, aucune consigne ni aucune préférence ne peut la lever.
         "identity_effort": ", effort {effort}",
         "read_only": "Le mode lecture seule est actif : tu peux lire les états et l'historique mais tu ne dois "
                      "rien modifier. Si on te demande d'agir, dis que l'assistant est en lecture seule.",
+        "blocked_rule": "Entités bloquées (onglet Sécurité du panneau Domaestro) : {ids}{more}. N'agis jamais dessus, "
+                        "par aucun outil, maintenant ou plus tard, et ne demande jamais de confirmation pour le faire : "
+                        "si on te le demande, dis en une phrase courte que cet appareil est bloqué dans l'onglet "
+                        "Sécurité du panneau. Lire leur état reste permis.",
+        "blocked_more": " et {n} autres, refusées à l'essai",
         "schedule_rules": """Actions pour plus tard :
 - Tu peux planifier des actions pour plus tard (outils mcp__scheduler). Les outils Home Assistant ne \
 peuvent pas attendre : ne fais jamais maintenant ce que l'utilisateur veut pour plus tard. Pour « dans 5 \

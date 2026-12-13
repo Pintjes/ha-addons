@@ -494,6 +494,9 @@ def local_now_header(now: datetime | None = None) -> str:
     return f"[{now:%Y-%m-%d %H:%M} {name}UTC{offset[:3]}:{offset[3:]}]"
 
 
+BLOCKED_IN_PROMPT = 100   # blocked entities named in the system prompt; the relay refuses the others as well
+
+
 def identity_rule() -> str:
     """Who Domaestro is, with the model and effort really configured (no effort set: none said)."""
     effort = str(OPTIONS.get("effort") or "").strip()
@@ -512,6 +515,11 @@ def system_prompt(with_memories: bool = True) -> str:
     parts = [T["system"], T["time_rule"].format(tz=home_time_zone()), identity_rule()]
     if OPTIONS["read_only"]:
         parts.append(T["read_only"])
+    locked = blocked.STORE.all()
+    if locked:
+        # Claude knows what is blocked: it says so at once instead of asking for a yes the relay then refuses
+        more = T["blocked_more"].format(n=len(locked) - BLOCKED_IN_PROMPT) if len(locked) > BLOCKED_IN_PROMPT else ""
+        parts.append(T["blocked_rule"].format(ids=", ".join(locked[:BLOCKED_IN_PROMPT]), more=more))
     if schedule_enabled():
         parts.append(T["schedule_rules"])
     if memory_enabled():

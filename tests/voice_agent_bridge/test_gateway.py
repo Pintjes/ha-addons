@@ -2765,6 +2765,29 @@ class BlockedEntities(unittest.TestCase):
                 ents = json.loads(urllib.request.urlopen(s.base + "/api/entities", timeout=5).read())
             self.assertEqual(ents, {"items": [["light.a", "A", "Salon", "Lampe"]]})
 
+    def test_claude_is_told_what_is_blocked(self):
+        # 1.9.3: the blocked entities are in the system prompt: no "yes" asked for an action the relay refuses
+        self.assertNotIn("Security tab of the Domaestro panel", gateway.system_prompt())
+        ids = [f"lock.porte_{i}" for i in range(gateway.BLOCKED_IN_PROMPT + 3)]
+        before = gateway.session_prompt_id()
+        try:
+            for e in ids[:2]:
+                self.blocked.STORE.add(e)
+            text = gateway.system_prompt()
+            self.assertIn("lock.porte_0, lock.porte_1.", text)
+            self.assertIn("never ask for a confirmation", text)
+            self.assertNotEqual(gateway.session_prompt_id(), before)  # a new session: the rule is read
+            for e in ids[2:]:
+                self.blocked.STORE.add(e)
+            text = gateway.system_prompt()
+            self.assertIn(f"lock.porte_{gateway.BLOCKED_IN_PROMPT - 1} and 3 more, refused when tried.", text)
+            self.assertNotIn(f"lock.porte_{gateway.BLOCKED_IN_PROMPT},", text)
+        finally:
+            for e in ids:
+                self.blocked.STORE.remove(e)
+        self.assertEqual(gateway.session_prompt_id(), before)
+        self.assertIn("ne demande jamais de confirmation", prompts.TEXT["fr"]["blocked_rule"])
+
     def test_panel_api_blocks_a_whole_device(self):
         # 1.9.2: every entity of a device in one call ("entity_ids"); an entity already blocked is not a failure
         with LocalServer() as s:
