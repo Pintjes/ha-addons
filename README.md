@@ -10,7 +10,7 @@ App repository for [Home Assistant](https://www.home-assistant.io/).
 
 ## Apps
 
-| | App | Version | Description |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | App | Version | Description |
 |:-:|---|:-:|---|
 | <img src="mesh_guardian/icon.png" width="48" alt=""> | **[Mesh Guardian](mesh_guardian/)** | ![version][mg-version] | Helps keep your Thread / Matter devices online: recovery of lost nodes (off by default), a live table of every node, border router monitoring and radio advice. Beta. |
 | <img src="thread_anchor/icon.png" width="48" alt=""> | **[Thread Anchor](thread_anchor/)** | ![version][ta-version] | Keeps your Thread network on one OMR prefix: the OpenThread border router of Home Assistant anchors it, so Matter devices are less likely to drop out when another border router changes its prefix. Beta. |
