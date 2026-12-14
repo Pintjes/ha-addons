@@ -80,6 +80,16 @@ w._settled = None   # held SETTLE_S (not waited here)
 s = w.summary()
 assert s["partitions"] == 2 and s["partitioned"] == "ON", s
 del w.br["k-hub2"]
+# 2.41.21: a detached border router is in no partition, the id it still announces is not a second one
+for nets in (None, {NET_A}):
+    w = watch(nets)
+    w.br["k-hub2"] = br(NET_A, "detached", "p-old")
+    s = w.summary()
+    assert s["partitions"] == 1 and s["partitioned"] == "OFF", s
+    w.br["k-hub2"] = br(NET_A, "router", "p-a2")     # attached again in another partition: counted
+    w._settled = None
+    s = w.summary()
+    assert s["partitions"] == 2 and s["partitioned"] == "ON", s
 
 # (a) the network of the nodes known: the other network is hidden and counted nowhere
 w = watch()

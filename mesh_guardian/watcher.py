@@ -80,7 +80,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.20"
+VERSION = "2.41.21"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -1690,14 +1690,17 @@ class Watch:
                 # one that has most), and no border router taken as the leader (the nodes are asked)
                 by_net = {}
                 for b in online:
-                    if b["partition"] and b["interface"] == "active" and self.br_network(b) is not None:
+                    if (b["partition"] and b["interface"] == "active" and b["role"] != "detached"
+                            and self.br_network(b) is not None):
                         by_net.setdefault(self.br_network(b), set()).add(b["partition"])
                 partitions = sorted(max(by_net.values(), key=len)) if by_net else []
                 counted, leader_keys = {}, []
             else:
                 leader_keys = sorted(k for k, b in counted.items() if b["online"] and b["role"] == "leader")
+                # a detached border router is in no partition: the id it still announces is its last one
                 partitions = sorted({b["partition"] for b in counted.values()
-                                     if b["online"] and b["partition"] and b["interface"] == "active"})
+                                     if b["online"] and b["partition"] and b["interface"] == "active"
+                                     and b["role"] != "detached"})
             leaders = sorted(self.br_label(self.br[k]) for k in leader_keys)
             leader_txt = ", ".join(leaders) if leaders else t("none")
             if not leaders and partitions:
@@ -1823,7 +1826,7 @@ class Watch:
         elif u["raw"] != raw:
             u["raw"], u["raw_t"] = raw, now
         for k, b in mine.items():
-            if b["online"] and b["partition"] and b["partition"] not in st["parts"]:
+            if b["online"] and b["partition"] and b["role"] != "detached" and b["partition"] not in st["parts"]:
                 u["brs"][k] = self.br_label(b)
         if now - u["raw_t"] >= SETTLE_S:
             self._settled, self._unsettled = raw, None
