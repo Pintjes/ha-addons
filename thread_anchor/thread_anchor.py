@@ -34,7 +34,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "0.1.25"
+VERSION = "0.1.26"
 LOG = logging.getLogger("thread_anchor")
 STATE_TOPIC = "thread_anchor/state"
 DISCOVERY = "homeassistant"
@@ -900,7 +900,13 @@ class Anchor:
             finally:
                 self.gate.release()
             if code not in (0, None) and "Done" not in out:
-                raise RuntimeError((out.strip().splitlines() or [f"exit {code}"])[-1])
+                last = (out.strip().splitlines() or [f"exit {code}"])[-1]
+                if last.startswith("Error ") or attempt == OTCTL_TRIES:
+                    raise RuntimeError(last)
+                # not an answer of OpenThread: ot-ctl itself failed (its link to the agent was cut): asked again
+                LOG.debug("ot-ctl %s: %s (try %d/%d)", " ".join(args), last, attempt, OTCTL_TRIES)
+                self.sleep(OTCTL_RETRY_S)
+                continue
             if out.strip():
                 return out
             LOG.debug("ot-ctl %s: empty answer (try %d/%d)", " ".join(args), attempt, OTCTL_TRIES)

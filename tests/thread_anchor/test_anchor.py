@@ -2502,4 +2502,33 @@ for opts in ({}, {"tx_power": ""}, {"tx_power": None}, {"tx_power": 45}, {"tx_po
 for cmds in (c for _, c in ta.READS.values()):                      # no command of the list sets anything
     for cmd in cmds:
         assert not {"enable", "disable", "set", "add", "remove", "reset", "start", "stop", "clear", "register"} & set(cmd), cmd
+
+
+# 0.1.26: ot-ctl itself failed (its link to the agent was cut, not an answer of OpenThread): asked again
+class CutDocker(FakeDocker):
+    cuts = 1
+
+    def exec(self, container, cmd):
+        if cmd[1:] == ["state"] and self.cuts:
+            self.cuts -= 1
+            return 1, "read: Connection reset by peer\r\n"
+        return super().exec(container, cmd)
+
+
+dc, waited = CutDocker(), []
+ac = ta.Anchor({"omr_prefix": P}, docker=dc, clock=dc.clock)
+ac.sleep = lambda s: waited.append(s)
+assert "Done" in ac.otctl("state") and waited == [ta.OTCTL_RETRY_S]     # cut once: read at the next try
+dc.cuts, waited[:] = 99, []
+try:
+    ac.otctl("state")
+    raise AssertionError("no error")
+except RuntimeError as err:                                              # cut every time: said, after OTCTL_TRIES
+    assert str(err) == "read: Connection reset by peer" and len(waited) == ta.OTCTL_TRIES - 1, (err, waited)
+dc.cuts, dc.fail, waited[:] = 0, {"state": "Error 35: InvalidCommand\r\n"}, []
+try:
+    ac.otctl("state")
+    raise AssertionError("no error")
+except RuntimeError as err:                                              # an answer of OpenThread: not asked again
+    assert "InvalidCommand" in str(err) and waited == [], (err, waited)
 print("OK")
