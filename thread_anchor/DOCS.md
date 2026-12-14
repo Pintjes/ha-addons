@@ -50,6 +50,7 @@ routers follow.
 |---|---|
 | `omr_prefix` | local `/64` prefix to anchor (ULA, in `fc00::/7`: it starts with `fc` or `fd`); empty: watch only. Any other prefix is refused and nothing is set |
 | `omr_preference` | `high` (default), `med` or `low` |
+| `omr_method` | how the prefix is kept: `omrconfig` (the command `br omrconfig`), `netdata` (published as an on-mesh prefix, for a border router without that command) or `auto` (default: the first, else the second) |
 | `otbr_addon` | slug of the border router app (`core_openthread_border_router`) |
 | `check_interval` | seconds between two readings (30) |
 | `tx_power` | transmit power of the border router radio, in dBm; empty: unchanged. Set again after each start of the border router; the log says the value the radio kept |

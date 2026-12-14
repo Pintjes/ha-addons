@@ -4,6 +4,16 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.25] - 2026-12-14
+
+### Added
+
+- A border router without `br omrconfig` gets the prefix as an on-mesh prefix of the network data (option `omr_method`; not tested on such a border router).
+
+### Changed
+
+- The error of an unknown command says the fact, without a cause.
+
 ## [0.1.24] - 2026-12-13
 
 ### Added

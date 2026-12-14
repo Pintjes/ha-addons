@@ -123,6 +123,16 @@ class FakeDocker:
         if " ".join(cmd[1:]) in LINK_OUT:       # seules lectures locales permises en plus des `br ...`
             self.link_reads.append(" ".join(cmd[1:]))
             return 0, self.link_out[" ".join(cmd[1:])]
+        if cmd[1] == "prefix" or cmd[1:] == ["netdata", "register"]:    # on-mesh prefixes published by hand
+            onmesh = self.__dict__.setdefault("onmesh", {})
+            self.calls.append(" ".join(cmd[1:]))
+            if cmd[1:] == ["prefix"]:
+                return 0, "".join(f"{p} {f} {pr}\r\n" for p, (f, pr) in onmesh.items()) + "- fd00:dddd::/64 prosD med\r\nDone\r\n"
+            if cmd[2] == "add":
+                onmesh[cmd[3]] = (cmd[4], cmd[5])
+            elif cmd[2] == "remove":
+                onmesh.pop(cmd[3], None)
+            return 0, "Done\r\n"
         assert cmd[:2] == ["ot-ctl", "br"], cmd
         self.calls.append(" ".join(cmd[1:]))
         if self.old:
@@ -211,14 +221,73 @@ d.running = True
 a.check()
 assert a.public()["enforced"] and a.public()["applied"] == 2 and [k for k, _ in a.events] == ["anchor_ok", "favored"]
 
-# OpenThread trop ancien
+# 0.1.25: a border router without `br omrconfig`: the prefix is published in the network data instead
+# (`prefix add`, `netdata register`); read back from `prefix`, set once, kept at the next readings
 d2 = FakeDocker()
 d2.old = True
 a2 = ta.Anchor({"omr_prefix": P, "omr_preference": "med"}, docker=d2, clock=d2.clock)
 a2.check()
+assert d2.calls == ["br omrconfig", "prefix", "prefix", f"prefix add {P} paros med", "netdata register", "prefix",
+                    "br omrprefix"], d2.calls
+st2 = a2.public()
+assert st2["enforced"] and st2["method"] == "netdata" and st2["mode"] == "custom" and st2["error"] is None, st2
+assert [k for k, _ in a2.events] == ["method", "anchor_set"], a2.events
+d2.calls, a2.events = [], []
 d2.now += 30
 a2.check()
-assert [k for k, _ in a2.events] == ["error"] and "omrconfig" in a2.public()["error"]
+assert d2.calls == ["prefix", "br omrprefix"] and a2.events == [] and a2.public()["applied"] == 1, d2.calls
+d2.onmesh[P] = ("paros", "low")                    # there with another preference: removed, then added again
+d2.now += 30
+a2.check()
+assert f"prefix remove {P}" in d2.calls and d2.onmesh[P] == ("paros", "med") and a2.public()["applied"] == 2
+d2.onmesh.clear()                                  # the border router started again: it forgot it
+d2.now += 30
+a2.check()
+assert d2.onmesh == {P: ("paros", "med")} and a2.public()["applied"] == 3
+# asked for `br omrconfig` only: the error says the fact, no guess about the cause
+d2b = FakeDocker()
+d2b.old = True
+a2b = ta.Anchor({"omr_prefix": P, "omr_method": "omrconfig"}, docker=d2b, clock=d2b.clock)
+a2b.check()
+assert a2b.public()["error_kind"] == "too_old" and "too old" not in a2b.public()["error"], a2b.public()["error"]
+assert "prefix" not in d2b.calls and a2b.public()["method"] == "omrconfig"
+# asked for the network data on a border router that knows `br omrconfig`: its custom prefix is put back to auto first
+d2c = FakeDocker()
+d2c.config = f"custom ({P.replace('::/64', ':0:0:0:0/64')}, prf:high)"
+a2c = ta.Anchor({"omr_prefix": P, "omr_method": "netdata"}, docker=d2c, clock=d2c.clock)
+orig_exec = d2c.exec
+
+
+def exec_auto(container, cmd, *a):
+    if cmd[1:] == ["br", "omrconfig", "auto"]:
+        d2c.calls.append("br omrconfig auto")
+        d2c.config = "auto"
+        return 0, "Done\r\n"
+    return orig_exec(container, cmd, *a)
+
+
+d2c.exec = exec_auto
+# the prefix `br omrconfig custom` published is the same on-mesh prefix: listed by `prefix` before the handover
+d2c.onmesh = {P: ("paros", "high")}
+slept = []
+
+
+def handover_sleep(seconds):
+    slept.append(seconds)
+    if len(slept) == 2:
+        d2c.onmesh.clear()      # back on auto, the border router withdraws what it had published
+    return False
+
+
+a2c.sleep = handover_sleep
+a2c.check()
+assert d2c.calls[:7] == ["br omrconfig", "br omrconfig", "br omrconfig auto", "prefix", f"prefix remove {P}",
+                         f"prefix add {P} paros high", "netdata register"], d2c.calls
+assert slept == [ta.HANDOVER_EVERY_S] * ta.HANDOVER_CHECKS
+assert d2c.calls.count(f"prefix add {P} paros high") == 2, d2c.calls        # published again once withdrawn
+assert a2c.public()["enforced"] and a2c.public()["method"] == "netdata" and d2c.config == "auto"
+assert d2c.onmesh == {P: ("paros", "high")}
+assert ta.parse_prefixes("fd00:1::/64 paros high\r\n- fd00:2::/64 prosD med\r\nDone\r\n") == [("fd00:1::/64", "paros", "high")]
 
 # pas d'acces a Docker (mode protection actif)
 
@@ -1517,6 +1586,7 @@ assert aa.public()["error"] is None and aa.public()["applied"] == 1 and aa.sleep
 # une vraie erreur n'est pas redemandee : « Error … » sort tout de suite
 dd, aa = anchor_with()
 dd.old = True
+aa.method = "omrconfig"     # 0.1.25: with "auto", the prefix would be published in the network data instead
 aa.check()
 assert "InvalidCommand" in aa.public()["error"] and aa.sleeps == []
 
@@ -2222,7 +2292,7 @@ ak.check()
 assert ak.public()["error"] is None and ak.public()["error_kind"] is None
 # ot-ctl busy and OpenThread too old keep their kinds
 dk.old = True
-ak2 = ta.Anchor({"omr_prefix": P, "omr_preference": "med"}, docker=dk, clock=dk.clock)
+ak2 = ta.Anchor({"omr_prefix": P, "omr_preference": "med", "omr_method": "omrconfig"}, docker=dk, clock=dk.clock)
 ak2.check()
 dk.now += 30
 ak2.check()

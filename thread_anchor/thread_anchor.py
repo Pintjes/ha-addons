@@ -34,7 +34,7 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "0.1.24"
+VERSION = "0.1.25"
 LOG = logging.getLogger("thread_anchor")
 STATE_TOPIC = "thread_anchor/state"
 DISCOVERY = "homeassistant"
@@ -43,6 +43,7 @@ OTBR_ADDON = "core_openthread_border_router"
 # border router agent runs, whatever the app and its repository (no list of names)
 OTBR_PROCESS = "otbr-agent"
 OTBR_SEARCH_S = 300   # s: the containers are looked at this often at most
+HANDOVER_CHECKS, HANDOVER_EVERY_S = 8, 2   # from `br omrconfig custom` to the network data: looked at again 8 times, 2 s apart
 PREFERENCES = ("high", "med", "low")
 ULA = ipaddress.IPv6Network("fc00::/7")   # local prefixes: the only ones accepted as omr_prefix
 DOCKER_SOCK = "/run/docker.sock"
@@ -116,8 +117,9 @@ TEXTS = {
         "Border router: no answer in time": "Border router : pas de réponse à temps",
         "Border router container not found or stopped": "Conteneur du border router introuvable ou arrêté",
         "Border router found in the app {slug}": "Border router trouvé dans l'app {slug}",
-        "This border router does not know `br omrconfig` (OpenThread too old): {err}":
-            "Ce border router ne connaît pas `br omrconfig` (OpenThread trop ancien) : {err}",
+        "This border router does not know the command: {err}": "Ce border router ne connaît pas la commande : {err}",
+        "Border router without `br omrconfig`: the prefix is published in the network data":
+            "Border router sans `br omrconfig` : le préfixe est publié dans les données du réseau",
         "No access to the Docker API; turn Protection mode off":
             "Pas d'accès à l'API Docker ; désactiver le mode protection",
         "Connected to MQTT": "Connecté à MQTT",
@@ -326,6 +328,20 @@ def _lines(text):
 
 def _net(p):
     return str(ipaddress.IPv6Network(p, strict=False))
+
+
+def parse_prefixes(text):
+    """`prefix` -> [(prefix, flags, preference)]: the on-mesh prefixes the border router publishes itself
+    ("fd00:1::/64 paros high"). A line that starts with "-" is not one of them."""
+    out = []
+    for ln in _lines(text):
+        parts = ln.split()
+        if len(parts) >= 3 and not ln.startswith("-") and "/" in parts[0]:
+            try:
+                out.append((_net(parts[0]), parts[1], parts[2].lower()))
+            except ValueError:
+                continue
+    return out
 
 
 def parse_omrconfig(text):
@@ -708,6 +724,13 @@ class Anchor:
         if self.tx_power is not None and not -20 <= self.tx_power <= 20:
             self.tx_power = None
         self.tx_done, self.tx_now = None, None   # start of the border router it was set for, and the value read back
+        # how the prefix is kept: `br omrconfig custom` ("omrconfig"), or published as an on-mesh prefix with
+        # `prefix add` and `netdata register` ("netdata", for a border router without `br omrconfig`: the others
+        # withdraw their own prefix for one of a higher preference all the same). "auto": the first, else the second
+        self.method = str(options.get("omr_method") or "auto").strip().lower()
+        if self.method not in ("auto", "omrconfig", "netdata"):
+            self.method = "auto"
+        self.no_omrconfig = False   # the border router answered InvalidCommand to `br omrconfig`
         self.docker, self.clock = docker or Docker(), clock
         self.stopping = threading.Event()            # set on SIGTERM: no new command, waits end at once
         self.gate = Gate(self.stopping)              # every ot-ctl of the add-on goes through `otctl`
@@ -932,21 +955,19 @@ class Anchor:
         if reason == "restart":
             self.emit("otbr_restart", t("Border router restarted: OMR prefix checked again"))
         try:
-            self.mode, self.current, self.current_prf = parse_omrconfig(self._otctl("br", "omrconfig"))
+            self.mode, self.current, self.current_prf = self._read_anchor()
             applied_now = False
-            if self.enabled:
+            if self.enabled and not self._netdata():
                 self._watch_conflict()
             if self.enabled and not self.enforced():
                 self._since(None)   # read, and not in place: the anchoring is seen lost
             if self.enabled and not self.enforced():
                 was =f"{self.mode} {self.current or ''} {self.current_prf or ''}".strip()
-                out = self._otctl("br", "omrconfig", "custom", self.prefix, self.preference)
-                if "Done" not in out:
-                    raise RuntimeError((out.strip().splitlines() or ["(empty)"])[-1])
+                self._set_anchor()
                 self.applied += 1
                 self.applied_at = self.clock()
                 applied_now, self.unfollowed = True, False
-                self.mode, self.current, self.current_prf = parse_omrconfig(self._otctl("br", "omrconfig"))
+                self.mode, self.current, self.current_prf = self._read_anchor()
                 self.emit("anchor_set", t("OMR prefix {p} (preference {prf}) set on the border router (it was: {was})",
                                           p=self.prefix, prf=self.preference, was=was))
             elif self.enforced() and not was_ok:
@@ -991,11 +1012,80 @@ class Anchor:
             pass     # the app stops: nothing is wrong with the border router, the state stays as it was
         except Exception as err:  # noqa: BLE001
             if "InvalidCommand" in str(err):
-                self._fail(t("This border router does not know `br omrconfig` (OpenThread too old): {err}", err=err),
-                           kind="too_old")
+                self._fail(t("This border router does not know the command: {err}", err=err), kind="too_old")
             else:
                 self._fail(t("Border router unreachable"), kind="other", raw=str(err) or type(err).__name__)
         return self._signature() != before
+
+    def _netdata(self):
+        """The prefix is kept as an on-mesh prefix of the network data (not with `br omrconfig`)."""
+        return self.method == "netdata" or (self.method == "auto" and self.no_omrconfig)
+
+    def _done(self, *cmd):
+        out = self._otctl(*cmd)
+        if "Done" not in out:
+            raise RuntimeError((out.strip().splitlines() or ["(empty)"])[-1])
+        return out
+
+    def _read_anchor(self):
+        """(mode, prefix, preference) of what the border router holds, by the method in use. With the network
+        data: ("custom", prefix, preference) when it publishes the prefix of the options, else ("auto", None, None)."""
+        if not self._netdata():
+            try:
+                return parse_omrconfig(self._otctl("br", "omrconfig"))
+            except (DockerError, OtctlNoAnswer, Stopping):
+                raise
+            except Exception as err:  # noqa: BLE001
+                if self.method != "auto" or "InvalidCommand" not in str(err):
+                    raise
+                self.no_omrconfig = True
+                self.emit("method", t("Border router without `br omrconfig`: the prefix is published in the network data"))
+        if self.enabled and not self.no_omrconfig and self._custom_held():
+            return "auto", None, None   # still held by `br omrconfig custom`: to be handed over to the network data
+        if self.enabled:
+            for prefix, flags, preference in parse_prefixes(self._otctl("prefix")):
+                if prefix == self.prefix and set("paos") <= set(flags):
+                    return "custom", prefix, preference
+        return "auto", None, None
+
+    def _set_anchor(self):
+        """Sets the prefix of the options on the border router, by the method in use."""
+        if not self._netdata():
+            self._done("br", "omrconfig", "custom", self.prefix, self.preference)
+            return
+        handed = not self.no_omrconfig and self._custom_held()
+        if handed:
+            # asked on a border router that knows `br omrconfig`: it must not hold a custom prefix of its own
+            self._done("br", "omrconfig", "auto")
+        self._publish(replace=True)
+        for _ in range(HANDOVER_CHECKS if handed else 0):
+            # back on auto, the border router withdraws the prefix it published itself, a moment later and
+            # under the same name: looked at again for a few seconds, and published again when it is gone
+            if self.sleep(HANDOVER_EVERY_S):
+                raise Stopping("stopping")
+            self._publish(replace=False)
+
+    def _custom_held(self):
+        """The border router holds a custom prefix with `br omrconfig` (False when it does not know the command)."""
+        try:
+            return parse_omrconfig(self._otctl("br", "omrconfig"))[0] == "custom"
+        except (DockerError, OtctlNoAnswer, Stopping):
+            raise
+        except Exception as err:  # noqa: BLE001
+            if "InvalidCommand" not in str(err):
+                raise
+            self.no_omrconfig = True
+            return False
+
+    def _publish(self, replace):
+        """The prefix of the options as an on-mesh prefix of the border router, registered in the network data."""
+        mine = [(flags, pref) for prefix, flags, pref in parse_prefixes(self._otctl("prefix")) if prefix == self.prefix]
+        if mine and not replace and mine[0][1] == self.preference and set("paos") <= set(mine[0][0]):
+            return   # still there
+        if mine:
+            self._done("prefix", "remove", self.prefix)   # there with another preference
+        self._done("prefix", "add", self.prefix, "paros", self.preference)
+        self._done("netdata", "register")
 
     def _conflict_text(self):
         return t("Another tool sets the OMR prefix {p} ({prf}): set again",
@@ -1160,6 +1250,7 @@ class Anchor:
 
     def public(self):
         return {"otbr_addon": self.slug, "wanted": self.prefix, "preference": self.preference, "mode": self.mode,
+                "method": "netdata" if self._netdata() else "omrconfig",
                 "current": self.current, "current_preference": self.current_prf, "enforced": self.enforced(),
                 "favored": self.favored, "favored_preference": self.favored_prf, "local": self.local,
                 "applied": self.applied, "applied_at": self.applied_at, "otbr_started_at": self.started_at,

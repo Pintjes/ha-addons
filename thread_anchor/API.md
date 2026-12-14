@@ -11,6 +11,7 @@ Retained, JSON.
 |---|---|
 | `wanted`, `preference` | prefix and preference of the options (`wanted` empty: watch only) |
 | `mode`, `current`, `current_preference` | what the border router holds (`auto`, `custom`…) |
+| `method` | how the prefix is kept: `omrconfig` (`br omrconfig custom`) or `netdata` (on-mesh prefix published with `prefix add` and `netdata register`, on a border router without `br omrconfig` or when asked by the option `omr_method`); `mode` is `custom` in both cases once the prefix is held |
 | `enforced` | the border router holds the prefix of the options |
 | `anchored_since` | since when it has held it without a break (ISO 8601 with the time zone). Filled when the prefix is found in place, even set by something else; kept over a restart of the app and while the border router cannot be read; empty once the prefix is read and is no longer in place |
 | `favored`, `favored_preference`, `local` | prefix the network favors, and the border router's own |

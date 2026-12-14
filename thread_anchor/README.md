@@ -40,6 +40,7 @@ Requires the OpenThread Border Router app.
 |---|---|---|
 | `omr_prefix` | empty | `/64` OMR prefix kept on the border router. Empty: watch only. |
 | `omr_preference` | `high` | Prefix preference: `high`, `med` or `low`. |
+| `omr_method` | `auto` | How the prefix is kept on the border router: `auto`, `omrconfig` or `netdata`. |
 | `otbr_addon` | `core_openthread_border_router` | Slug of the border router app. |
 | `check_interval` | `30` | Seconds between two readings of the border router. |
 | `tx_power` | empty | Transmit power of the border router radio, in dBm. Empty: unchanged. |

@@ -9,6 +9,9 @@ configuration:
   omr_preference:
     name: "Préférence"
     description: "Préférence du préfixe : high (par défaut), med ou low."
+  omr_method:
+    name: "Méthode"
+    description: "Façon de garder le préfixe sur le border router : auto (par défaut), omrconfig ou netdata."
   otbr_addon:
     name: "App du border router"
     description: "Slug de l'app OpenThread Border Router."
