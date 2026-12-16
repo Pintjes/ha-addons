@@ -259,7 +259,12 @@ class WebUI:
                     if act == "ping":
                         if hasattr(h, "note_action"):
                             h.note_action(nid, "manual")   # a return just after is counted "after a ping from the page"
-                        res = h.matter_command("ping_node", {"node_id": int(nid, 16)}, timeout=60)
+                        try:
+                            res = h.matter_command("ping_node", {"node_id": int(nid, 16)}, timeout=60)
+                        except ConnectionError:   # the Matter Server is out of reach: the ping did not leave
+                            if hasattr(h, "clear_action"):
+                                h.clear_action(nid, "manual")
+                            raise
                         ok = isinstance(res, dict) and any(res.values())
                         if ok and getattr(ui.w, "live", None):
                             ui.w.live.note_contact(nid, src="ping")
@@ -320,9 +325,13 @@ class WebUI:
                 path = self.path.partition("?")[0].rstrip("/")
                 if path == "/api/action":
                     return self._action()
-                if path == "/api/reread":   # page opened or Refresh: read every node again
+                if path == "/api/reread":   # Refresh ({"all": true}): every node again; page opened: the old values only
                     q = getattr(ui.w, "quality", None)
-                    started = bool(q and q.reread_all())
+                    try:
+                        everything = self._body().get("all") is True
+                    except ValueError:
+                        everything = False
+                    started = bool(q and q.reread_all(old_only=not everything))
                     return self._send(200, json.dumps({"started": started}))
                 if path == "/api/pairing":   # keep, attach or delete a pairing code
                     try:

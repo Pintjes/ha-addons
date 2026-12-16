@@ -61,7 +61,7 @@ class LabelSync:
             n = ha.get(nid)
             if not n or not n.get("custom") or not n.get("name"):
                 continue
-            wanted = fit(n["name"])
+            wanted = fit(n.get("ha_name") or n["name"])
             current = ((node.get("attributes") or {}).get(ATTR) or "").strip()
             if current == wanted:
                 ok += 1

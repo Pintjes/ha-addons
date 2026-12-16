@@ -4,6 +4,26 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.22] - 2026-12-16
+
+### Fixed
+
+- A border router that is switched off is shown offline after 5 to 7 minutes, instead of more than an hour.
+- The last contact of a border router is the time of its last real answer.
+- A ping that could not be sent is no longer counted.
+- The recovery attempt only counts a node heard within the last 15 minutes as alive.
+- Two nodes, or two border routers, with the same name are told apart.
+- An announcement made in the place of a node is kept when the app restarts.
+- An unavailable node that no longer announces itself is seen within minutes.
+- Cause of a parent change when the old parent is a border router.
+- Report: Thread nodes counted apart from the others.
+- Page: a node is not removed while its pairing code cannot be checked; a panel that fails to load no longer replaces another one.
+
+### Changed
+
+- Opening the page only reads the old values again; **Refresh** still reads every node.
+- History files are written less often.
+
 ## [2.41.21] - 2026-12-14
 
 ### Fixed

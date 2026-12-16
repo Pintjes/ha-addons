@@ -81,6 +81,13 @@ def now_iso_local():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def unique_names(names):
+    """{node hex: name} -> {node hex: name shown}. Two nodes with the same name in Home Assistant get their
+    id after it: the links, the parents and the advice are told apart by the name."""
+    count = collections.Counter(names.values())
+    return {k: f"{v} ({short_id(k)})" if count[v] > 1 else v for k, v in names.items()}
+
+
 def hhmm(ts):
     return datetime.fromtimestamp(ts).strftime("%H:%M:%S")
 
@@ -409,6 +416,7 @@ class Healer:
                 except Exception as err:  # noqa: BLE001
                     res = None
                     if isinstance(err, ConnectionError):
+                        self.clear_action(node, "manual")   # it did not leave
                         LOG.warning(t("Ping of all nodes interrupted: {err}", err=err))
                         return
                 self._ping_counted()
@@ -702,15 +710,25 @@ class Healer:
         with self.lock:
             n = self.nodes[node_hex]
             slow = bool(n.get("gave_up"))   # the slow retry of a node the pings gave up on: not counted in its 6
+            before = n.get("action_t"), n.get("action")
             if not slow:
                 n["pings"] += 1
             n["last_ping"] = time.time()
             n["action_t"], n["action"] = n["last_ping"], "auto"
-        self._ping_counted()
         try:
             result = self.matter_command("ping_node", {"node_id": int(node_hex, 16)}, timeout=90)
+            self._ping_counted()
             self._answered(node_hex, result)
         except Exception as err:  # noqa: BLE001
+            if isinstance(err, ConnectionError):
+                # the Matter Server is out of reach: nothing left. Not one of its 6 pings, and a return
+                # that follows is not "after the ping" (last_ping stays: tried again after ping_retry)
+                with self.lock:
+                    if not slow:
+                        n["pings"] = max(0, n["pings"] - 1)
+                    n["action_t"], n["action"] = before
+            else:
+                self._ping_counted()
             self.w.emit("ping_error", t("Cannot ping {node} {name}: {err}", node=short_id(node_hex), name=n["name"], err=err),
                         node=short_id(node_hex), name=n["name"])
             return
@@ -820,6 +838,7 @@ class Healer:
         events = []  # (kind, text, data, direction) ; direction = "down" / "up"
         with self.lock:
             seen = set()
+            shown = unique_names({item["node"].upper(): item.get("name") or short_id(item["node"].upper()) for item in data})
             for item in data:
                 node = item["node"].upper()
                 seen.add(node)
@@ -848,7 +867,8 @@ class Healer:
                         lst[-1][1] = max(since, lst[-1][0])
                 else:
                     first = False
-                n["name"], n["area"] = item.get("name") or short_id(node), item.get("area") or "?"
+                n["name"], n["area"] = shown[node], item.get("area") or "?"
+                n["ha_name"] = item.get("name")   # as it is in Home Assistant: the one written to the node (labels.py)
                 n["battery"] = bool(item.get("battery"))
                 n["custom"] = bool(item.get("custom"))
                 n["model"] = item.get("model") or "?"

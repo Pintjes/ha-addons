@@ -24,7 +24,7 @@ mod = ast.Module(body=[ast.ClassDef(name="W", bases=[], keywords=[], body=body, 
 store = {}
 d = tempfile.mkdtemp()
 ns = {"time": time, "T_MESHCOP": "_meshcop._udp.local.", "T_MATTER": "_matter._tcp.local.", "COMPANIONS": (),
-      "DISCOVERY": "homeassistant", "BASE": "mesh_guardian", "BR_SILENT_S": 900, "BR_FORGOTTEN_KEEP_S": 30 * 86400,
+      "DISCOVERY": "homeassistant", "BASE": "mesh_guardian", "BR_RETURN_S": 900, "BR_FORGOTTEN_KEEP_S": 30 * 86400,
       "BR_FORGOTTEN_FILE": os.path.join(d, "br_forgotten.json"), "t": lambda s, **k: s.format(**k),
       "LOG": types.SimpleNamespace(warning=lambda *a, **k: None),
       "save_json": lambda f, v, **k: store.__setitem__(f, __import__("json").loads(__import__("json").dumps(v))),
@@ -85,10 +85,19 @@ assert w._br_still_forgotten(KEY, "router", now + 500) is False and KEY not in w
 assert KEY not in store[ns["BR_FORGOTTEN_FILE"]]
 assert w.br_names[KEY]["name"] == "TV demo"
 
-# nothing heard for longer than BR_SILENT_S: its next announcement is a return
+# nothing heard for longer than BR_RETURN_S: its next announcement is a return
 w = watch()
 w.forget_br(KEY)
 assert w._br_still_forgotten(KEY, "child", time.time() + 901) is False
+
+# 2.41.22: a copy from the memory of zeroconf carries the time of the last packet, however often it is given
+w = watch()
+w.forget_br(KEY)
+heard = time.time()
+for _ in range(5):
+    assert w._br_still_forgotten(KEY, "child", heard) is True
+assert w.br_forgotten[KEY]["seen"] <= heard + 1
+assert w._br_still_forgotten(KEY, "child", heard + 901) is False
 
 # its announcement withdrawn: removed from the list of the forgotten, no "offline" alert
 w = watch()

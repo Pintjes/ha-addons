@@ -46,6 +46,7 @@ FIRST = "#first"          # suffix: first time the node gave that value (never f
 RHYTHM_MIN_GAP_S = 30     # shorter silences are bursts of traffic, not the rhythm of the node
 RHYTHM_KEEP = 40          # silences kept per node
 RHYTHM_MIN_SAMPLES = 8    # silences needed before the rhythm is trusted
+HEARD_BY_S = 900          # heard_by: an older hearing says nothing of the node now
 
 
 class MatterLive:
@@ -53,7 +54,7 @@ class MatterLive:
         self.w = watch
         self.h = healer
         self.lock = threading.RLock()
-        self.nodes = {}       # node hex -> {"available", "attributes", "last": ts, "radio": ts}
+        self.nodes = {}       # node hex -> {"available", "attributes", "last": ts, "radio": ts, "table": ts of 0/53/7}
         self.connected = False
         self.since = None     # time of the current connection
         self.lost_t = None    # last time an open link to the Matter Server dropped (restart of the server)
@@ -200,7 +201,7 @@ class MatterLive:
                 if k == nid and time.time() - t0 < FRESH_KEEP_S:
                     attrs[path] = value
             self.nodes[nid] = {"available": data.get("available"), "attributes": attrs,
-                               "last": old.get("last") or self.contacts.get(nid), "radio": old.get("radio"),
+                               "last": old.get("last") or self.contacts.get(nid), "radio": old.get("radio"), "table": old.get("table"),
                                "date_commissioned": data.get("date_commissioned")}
 
     def _event(self, msg):
@@ -260,6 +261,8 @@ class MatterLive:
         """The node gave this value now. The first time is kept too: a difference with an
         older value (24h counters) only means something from then on."""
         self.stamps[(nid, path)] = now
+        if path == "0/53/7" and nid in self.nodes:
+            self.nodes[nid]["table"] = now   # age of the neighbor table itself, not of any other value
         self.stamps.setdefault((nid, path + FIRST), now)
 
     def known_since(self, nid, path):
@@ -315,12 +318,12 @@ class MatterLive:
         now, best = time.time(), None
         with self.lock:
             for n in self.nodes.values():
-                if not n.get("radio"):
+                if not n.get("table"):
                     continue
                 for nb in n["attributes"].get("0/53/7") or []:
                     if not isinstance(nb, dict) or nb.get("0") is None or abs(nb["0"] - ext) > 4096:
                         continue
-                    ago = now - (n["radio"] - (nb.get("1") or 0))
+                    ago = now - (n["table"] - (nb.get("1") or 0))
                     best = ago if best is None else min(best, ago)
         return best
 
@@ -353,6 +356,7 @@ class MatterLive:
                 if k in self.nodes:
                     self.nodes[k]["attributes"]["0/53/7"] = table
                     self.nodes[k]["radio"] = now
+                    self._mark(k, "0/53/7", now)
             for nb in table:
                 if isinstance(nb, dict) and nb.get("0") is not None and abs(nb["0"] - ext) <= 4096:
                     age = nb.get("1") or 0
@@ -361,10 +365,10 @@ class MatterLive:
                 break
         return best
 
-    def heard_by(self, ext, max_nodes=3):
+    def heard_by(self, ext, max_nodes=3, recent=HEARD_BY_S):
         """Who hears the device with this extended address on the radio: the neighbor tables
         of up to max_nodes routers that list it are read now (the others as last received).
-        Returns [(node hex, seconds since heard, rssi)], the most recent first. A device heard
+        Returns [(node hex, seconds since heard, rssi)], the most recent first, heard within `recent` s. A device heard
         a few seconds ago is alive on the radio, whatever its IP address does."""
         def entry(table):
             for nb in table or []:
@@ -380,10 +384,10 @@ class MatterLive:
                 nb = entry(a.get("0/53/7"))
                 if nb is not None:
                     cands.append((nb.get("6") if nb.get("6") is not None else -127, k))
-        out = {}
+        out, asked = {}, 0
         for _, k in sorted(cands, reverse=True):
-            fresh = len(out) < max_nodes
-            if fresh:
+            if asked < max_nodes:   # counted on the reads, not on the hearings kept: never more traffic than that
+                asked += 1
                 try:
                     res = self.h.matter_command("read_attribute", {"node_id": int(k, 16), "attribute_path": "0/53/7"},
                                                 timeout=30)
@@ -393,16 +397,19 @@ class MatterLive:
                             if k in self.nodes:
                                 self.nodes[k]["attributes"]["0/53/7"] = table
                                 self.nodes[k]["radio"] = time.time()
+                                self._mark(k, "0/53/7", time.time())
                 except Exception as err:  # noqa: BLE001
                     LOG.debug("read neighbor table of %s: %s", k, err)
             with self.lock:
                 n = self.nodes.get(k) or {}
                 nb = entry(n.get("attributes", {}).get("0/53/7"))
-                at = n.get("radio")
+                at = n.get("table")
             if nb is None or not at:
                 continue
             rssi = nb.get("6") if nb.get("6") is not None else nb.get("7")
-            out[k] = (k, max(0, time.time() - (at - (nb.get("1") or 0))), rssi)
+            ago = max(0, time.time() - (at - (nb.get("1") or 0)))
+            if ago <= recent:
+                out[k] = (k, ago, rssi)
         return sorted(out.values(), key=lambda x: x[1])
 
     def _read(self, nid_hex, path):

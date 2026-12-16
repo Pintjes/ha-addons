@@ -1156,8 +1156,12 @@ async function runAction(btn) {
   if (a === "recover" && !confirm(F("a_recover_confirm", {n: r.name}))) return;
   if (a === "interview" && !confirm(F("a_interview_confirm", {n: r.name}))) return;
   if (a === "remove") {   // without its pairing code, the label of the device is the only way to pair it again
-    let kept = true;
-    try { kept = !!(await (await fetch("api/pairing?id=" + encodeURIComponent(id), {cache: "no-store"})).json()).code; } catch (e) { /* asked as usual */ }
+    let kept;
+    try {
+      const pr = await fetch("api/pairing?id=" + encodeURIComponent(id), {cache: "no-store"});
+      if (!pr.ok) throw new Error("pairing");
+      kept = !!(await pr.json()).code;
+    } catch (e) { return toast(F("a_failed", {n: r.name})); }   // not known whether its code is kept: nothing is deleted
     if (!confirm(F(kept ? "a_remove_confirm" : "a_remove_confirm_nocode", {n: r.name}))) return;
   }
   document.querySelectorAll(`[data-act="${a}"][data-node="${CSS.escape(id)}"]`).forEach(b => { b.disabled = true; b.classList.add("busy"); });
@@ -1423,6 +1427,7 @@ async function openNode(id, again) {
     if (nowRssi != null || nowRtt != null) s.push([Date.now() / 1000, r.available ? 1 : 0, linkName(r), nowRssi, nowRtt]);
     $("#sheet").innerHTML = draw({s, outages: d.outages, parent_changes: d.parent_changes});
   } catch (e) {
+    if (!$("#sheet").classList.contains("on") || openId !== id) return;
     $("#sheet").innerHTML = draw(false);
   }
   renderPair(); renderReset();   // the panel was drawn again: its pairing block and its reset question too
@@ -1849,8 +1854,8 @@ function renderAll() {
   if (rd && !follow) follow = setTimeout(() => { follow = null; load(false); }, 5000);   // follow the reread
 }
 let follow = null;
-async function reread() {   // page opened or Refresh: the add-on reads every node again (at most every 5 min)
-  try { await fetch("api/reread", {method: "POST", cache: "no-store", headers: {"Content-Type": "application/json"}, body: "{}"}); } catch (e) { /* the table still loads */ }
+async function reread(all) {   // Refresh: the add-on reads every node again (at most every 5 min); page opened: only the old values
+  try { await fetch("api/reread", {method: "POST", cache: "no-store", headers: {"Content-Type": "application/json"}, body: JSON.stringify({all: !!all})}); } catch (e) { /* the table still loads */ }
 }
 let busy = false;
 async function load(force) {
@@ -1975,7 +1980,7 @@ document.addEventListener("keydown", e => {
 });
 $("#q").value = P.q;
 $("#q").addEventListener("input", () => { P.q = $("#q").value; save(); if (D) renderList(); });
-$("#refresh").addEventListener("click", async () => { await reread(); load(true); });
+$("#refresh").addEventListener("click", async () => { await reread(true); load(true); });
 $("#report").addEventListener("click", openReport);
 $("#codes").addEventListener("click", openCodes);
 $("#pairbtn").addEventListener("click", () => pairStart());

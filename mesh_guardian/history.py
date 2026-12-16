@@ -15,6 +15,7 @@ LOG = logging.getLogger("mg.history")
 FILE = "/data/node_history.json"
 STEP_S = 15 * 60
 KEEP_S = 7 * 86400
+SAVE_S = 3600   # the whole file (megabytes) is written again each time: once an hour, and when the app stops
 
 
 class History:
@@ -24,8 +25,10 @@ class History:
         self.data = {}   # node hex -> [[t, available, parent, rssi, response ms, link quality], ...]
         data = load_json(FILE, {})
         self.data = data if isinstance(data, dict) else {}
+        self.saved = time.time()
 
-    def _save(self):
+    def save(self):
+        self.saved = time.time()
         try:
             with self.lock:
                 save_json(FILE, self.data, separators=(",", ":"))
@@ -92,7 +95,8 @@ class History:
         while not self.w.stop.is_set():
             try:
                 self.sample()
-                self._save()
+                if time.time() - self.saved >= SAVE_S - 60:
+                    self.save()
             except Exception as err:  # noqa: BLE001
                 LOG.debug("history: %s", err)
             if self.w.stop.wait(STEP_S):

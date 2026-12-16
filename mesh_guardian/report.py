@@ -19,6 +19,7 @@ def build(data, version):
     net = data.get("network") or {}
     q = data.get("quality") or {}
     brs = data.get("border_routers") or []
+    thread = sum(1 for r in rows if r.get("network", "thread") == "thread")
     alias = {r["name"]: f"N{i + 1}" for i, r in enumerate(sorted(rows, key=lambda r: (r.get("model") or "", r["name"])))}
     out = [f"## Mesh Guardian {version} — diagnostic report",
            "",
@@ -26,7 +27,7 @@ def build(data, version):
            "",
            "### Network",
            "",
-           f"- Matter nodes: {net.get('nodes')} ({net.get('unavailable')} unavailable), Thread nodes in the table: {len(rows)}",
+           f"- Matter nodes: {net.get('nodes')} ({net.get('unavailable')} unavailable), in the table: {len(rows)} (Thread {thread}, other {len(rows) - thread})",
            f"- Border routers: {sum(1 for b in brs if b.get('online'))}/{len(brs)} online, "
            f"roles: {', '.join(sorted(str(b.get('role')) for b in brs)) or '—'}",
            f"- Partitions: {net.get('partitions')}, storm: {'yes' if net.get('storm') else 'no'}, "

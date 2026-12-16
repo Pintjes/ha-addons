@@ -42,6 +42,7 @@ LEADER_FIRST_S = 30     # first search of the leader after the start (before it:
 EPISODE_MIN_NODES = 5  # detaches of at least this many nodes in one survey interval:
 EPISODE_SHARE = 0.2     # (or this share of the nodes) are one network episode
 HISTORY_FILE = "/data/radio_history.json"
+HISTORY_KEEP_S = 27 * 3600   # reference() looks 26 h back at most: the file is written again at every survey
 TOPOLOGY_FILE = "/share/mesh_guardian/topology.json"
 
 
@@ -106,7 +107,7 @@ class Radio:
         self.history = data if isinstance(data, list) else []
 
     def _save(self):
-        cutoff = time.time() - 8 * 86400
+        cutoff = time.time() - HISTORY_KEEP_S
         self.history = [h for h in self.history if h["t"] >= cutoff]
         try:
             save_json(HISTORY_FILE, self.history)

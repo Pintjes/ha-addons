@@ -27,12 +27,12 @@ A.ANCHOR_FILE = os.path.join(tempfile.mkdtemp(), "anchor.json")
 src = open(os.path.join(MG, "watcher.py"), encoding="utf-8").read()
 tree = ast.parse(src)
 cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Watch")
-want = ("_omr_now", "stale_prefix", "favored_omr", "proxy_hold", "check_proxy_holds", "br_label", "refresh_user_names")
+want = ("_omr_now", "stale_prefix", "favored_omr", "proxy_hold", "_save_holds", "check_proxy_holds", "br_label", "refresh_user_names")
 body = [m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name in want]
 assert len(body) == len(want), [m.name for m in body]
 consts = [n for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
           and n.targets[0].id in ("PROXY_HOLD_S",)]
-ns = {"LOG": logging.getLogger("x"), "time": time, "t": t}
+ns = {"LOG": logging.getLogger("x"), "time": time, "t": t, "HOLDS_FILE": "holds", "save_json": lambda *a, **k: None}
 exec(compile(ast.fix_missing_locations(ast.Module(body=consts + [ast.ClassDef(
     name="W", bases=[], keywords=[], body=body, decorator_list=[])], type_ignores=[])), "watcher_extrait", "exec"), ns)
 

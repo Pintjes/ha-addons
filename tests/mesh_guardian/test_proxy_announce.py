@@ -59,11 +59,11 @@ sys.modules["zeroconf"] = types.SimpleNamespace(NonUniqueNameException=NonUnique
 src = open(os.path.join(MG, "watcher.py"), encoding="utf-8").read()
 tree = ast.parse(src)
 cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Watch")
-want = ("proxy_announce", "proxy_withdraw", "proxy_hold")
+want = ("proxy_announce", "proxy_withdraw", "proxy_hold", "_save_holds")
 body = [m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name in want]
 assert len(body) == len(want), [m.name for m in body]
 ns = {"LOG": logging.getLogger("x"), "socket": socket, "time": __import__("time"), "FABRIC": "ABCDEF0123456789",
-      "T_MATTER": "_matter._tcp.local.", "PROXY_HOST": "mg-"}
+      "T_MATTER": "_matter._tcp.local.", "PROXY_HOST": "mg-", "HOLDS_FILE": "holds", "save_json": lambda *a, **k: None}
 exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(
     name="W", bases=[], keywords=[], body=body, decorator_list=[])], type_ignores=[])), "watcher_extract", "exec"), ns)
 

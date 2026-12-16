@@ -39,6 +39,7 @@ NEIGHBOR_REFRESH_S = 60 * 60   # mains nodes: role and neighbor table read again
 PROBE_GAP_S = 5            # between two reads
 STARTUP_MAX_S = 20 * 60    # the startup reread of the Thread tables gives up after this
 REREAD_GAP_S = 5 * 60      # page reread: at most once every 5 minutes
+REREAD_OLD_S = 90 * 60     # page opened: only the nodes not read for this long (each one is read hourly)
 REREAD_WORKERS = 3         # page reread: nodes read at the same time
 RTT_KEEP = 20              # answers kept for the average
 
@@ -191,11 +192,12 @@ class Quality:
             if isinstance(value, (int, float)):
                 self.live.set_attribute(nid, "0/51/2", value)
 
-    def reread_all(self):
-        """Page opened or Refresh pressed: read every available node again, battery ones
-        included (response time, uptime, contact; role and tables of the Thread nodes), a few
-        at a time. At most once every REREAD_GAP_S, never during a storm or a mass drop.
-        Returns True when a reread starts."""
+    def reread_all(self, old_only=False):
+        """Refresh pressed: read every available node again, battery ones included (response
+        time, uptime, contact; role and tables of the Thread nodes), a few at a time, at most
+        once every REREAD_GAP_S. old_only (page opened): only the nodes whose last read is older
+        than REREAD_OLD_S, most often none: opening the page costs no radio traffic.
+        Never during a storm or a mass drop. Returns True when a reread starts."""
         now = time.time()
         storm = bool(getattr(self.w, "storm", None) and self.w.storm.active)
         if storm or now < self.h.mass_until or not self.live.connected:
@@ -208,9 +210,11 @@ class Quality:
                     if n["available"] and f"{int(k, 16):016X}" in known]
         todo.sort(key=lambda x: x[1])   # mains nodes first: they answer at once
         with self.lock:
-            if self.reread["running"] or now - self.reread["t"] < REREAD_GAP_S or not todo:
+            if old_only:
+                todo = [x for x in todo if now - ((self.rtt.get(x[0]) or {}).get("t") or 0) > REREAD_OLD_S]
+            if self.reread["running"] or not todo or (not old_only and now - self.reread["t"] < REREAD_GAP_S):
                 return False
-            self.reread = {"running": True, "t": now, "done": 0, "total": len(todo)}
+            self.reread = {"running": True, "t": self.reread["t"] if old_only else now, "done": 0, "total": len(todo)}
         threading.Thread(target=self._reread, args=(todo,), daemon=True, name="reread").start()
         return True
 

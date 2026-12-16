@@ -429,6 +429,8 @@ class Advisor:
         self.last_t = now
 
         # 1. parent changes since the previous survey
+        brs = getattr(self.w, "br", None)   # a parent can be a border router: not a node of the survey
+        online_brs = {self.w.br_display(b) for b in list(brs.values()) if b.get("online")} if brs else set()
         seen_models = set()
         for child, p in parents.items():
             n = by_name.get(child, {})
@@ -454,7 +456,7 @@ class Advisor:
                     why = t("after a parent search requested with the button")
                 elif child in rebooted:
                     why = t("after the node rebooted")
-                elif old["parent"] not in by_name or old["parent"] in rebooted:
+                elif (old["parent"] not in by_name and old["parent"] not in online_brs) or old["parent"] in rebooted:
                     why = t("its old parent disappeared or rebooted")
                 else:
                     why = t("spontaneous change")

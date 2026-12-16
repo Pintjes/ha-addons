@@ -65,6 +65,7 @@ i18n.set_language(OPTIONS.get("language", "en"))
 from i18n import t, tn  # noqa: E402
 
 from advice import Advisor  # noqa: E402
+from answers import Answers  # noqa: E402
 from anchor import ANCHOR_AVAIL_TOPIC, ANCHOR_TOPIC, CHILDREN_TOPIC, DIAG_RESULT_TOPIC, READ_RESULT_TOPIC, Anchor  # noqa: E402
 from healer import Healer  # noqa: E402
 from labels import LabelSync  # noqa: E402
@@ -80,7 +81,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.21"
+VERSION = "2.41.22"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -92,6 +93,7 @@ MQTT_PASS = _MQ.get("password") or os.environ.get("MQTT_PASS") or None
 FABRIC = str(OPTIONS.get("matter_fabric", os.environ.get("MATTER_FABRIC", ""))).upper().strip()
 PROBE_INTERVAL = 60
 OFFLINE_AFTER = 2
+NODES_ASKED = 20   # nodes in doubt asked in mDNS per pass, the others at the next ones
 LOG_TO_FILE = bool(OPTIONS.get("log_events_to_file", True))
 ALL_NETWORKS = bool(OPTIONS.get("all_thread_networks", False))
 
@@ -108,6 +110,7 @@ LEADER_FILE = "/data/leader.json"   # Thread leader as last published: kept whil
 PREFIXES_FILE = "/data/prefixes.json"
 NETWORKS_FILE = "/data/thread_networks.json"   # extended PAN ids of the nodes: the filter works at once after a start
 PROXY_HOST = "mg-proxy-"   # host name of the announcements made in a node's place
+HOLDS_FILE = "/data/proxy_holds.json"   # those announcements, made again after a restart of the app
 PROXY_HOLD_S = 24 * 3600   # an announcement in a node's place kept until it announces itself, this long at most
 USB_LINK_TOPIC = "usbip_link/state"   # state published by the USB/IP Link add-on
 OMR_FIXED_GRACE_S = 60   # fixed OMR prefix off without an error: a restart of the border router, said after this time
@@ -118,7 +121,8 @@ BR_FIELDS = ("instance", "network", "ext_pan", "vendor", "model", "role", "inter
 BR_HEARD_S = 180   # a border router heard by a Matter node within this time is online
 ROLE_SETTLE_S = 60       # a border router role change is reported after this time
 SETTLE_S = 30            # partitions and leader change once the new state held this long
-BR_SILENT_S = 15 * 60   # a border router is offline after this time without any answer
+BR_SILENT_S = 5 * 60    # a border router is offline after this time without any answer (asked every PROBE_INTERVAL)
+BR_RETURN_S = 15 * 60   # a removed border router heard again after this silence is a return
 BR_MERGE_QUIET_S = 120   # a border router announced this recently is alive on its own: a new one is not merged with it
 STARTUP_QUIET = 150  # seconds without "appeared" events after start
 
@@ -357,6 +361,7 @@ class Watch:
         self._prefixes_dirty = False   # a node prefix changed: prefixes.json to write again
         self.proxies = {}              # node hex -> ServiceInfo announced in its place (proxy_announce)
         self.proxy_holds = {}          # node hex -> announcement kept until it announces itself (proxy_hold)
+        self.holds_saved = load_json(HOLDS_FILE, {})   # before the restart (restore_proxy_holds)
         self.usb_links = None          # last state of the USB/IP Link add-on (usbip_link/state), if any
         self.omr_fixed_off = None      # time the OMR prefix fixed by USB/IP Link was seen no longer in place
         self.omr_fixed_said = False    # its loss was said in the log (omr_fixed_lost)
@@ -365,6 +370,7 @@ class Watch:
         self.discovered_br = set()
         self.mqtt = None
         self.zc = None
+        self.answers = None   # Answers: packets really received (border routers, nodes), never the memory of zeroconf
         self.q = queue.Queue()
         self.stop = threading.Event()
         # mDNS removals waiting for confirmation: (type, name) -> time of removal.
@@ -463,14 +469,15 @@ class Watch:
     def _br_still_forgotten(self, key, role, now):
         """True while a border router removed by the user is announced as it was then (lock held).
         It comes back as a new border router once its announcement went away (withdrawn, or
-        nothing for BR_SILENT_S), or once its Thread role changes (its Thread turned on again)."""
+        nothing for BR_RETURN_S), or once its Thread role changes (its Thread turned on again).
+        now: time of its last packet, not of a copy from memory."""
         f = self.br_forgotten.get(key)
         if f is None:
             return False
-        if not f.get("ignore", True) or now - (f.get("seen") or 0) > BR_SILENT_S or role != f.get("role"):
+        if not f.get("ignore", True) or now - (f.get("seen") or 0) > BR_RETURN_S or role != f.get("role"):
             self._br_unforget(key)
             return False
-        f["seen"] = now
+        f["seen"] = max(now, f.get("seen") or 0)
         return True
 
     def _br_unforget(self, key):
@@ -586,8 +593,15 @@ class Watch:
 
     def br_label(self, b):
         """Name a user gave the border router in Home Assistant, else its confirmed name, else its
-        mDNS instance name."""
-        return b.get("user_name") or b.get("label") or b.get("instance", "?")
+        mDNS instance name. Two border routers with the same name get the end of their address after it,
+        as in the name they announce (#1A2B): the list and the entities are told apart by the name."""
+        def base(x):
+            return x.get("user_name") or x.get("label") or x.get("instance", "?")
+        name = base(b)
+        if isinstance(b.get("xa"), int) and any(x is not b and x.get("xa") != b["xa"] and base(x) == name
+                                                for x in list(getattr(self, "br", {}).values())):
+            return f"{name} #{b['xa'] & 0xFFFF:04X}"
+        return name
 
     def _refresh_user_names_safe(self):
         try:
@@ -897,8 +911,10 @@ class Watch:
             "addrs": sorted(info.parsed_addresses(IPVersion.All)),
             "port": info.port,
         }
+        # what zeroconf gives can come from its memory: only a packet received is a sign of life
+        answered = self.answers.last(name) if self.answers else None
         with self.lock:
-            if self._br_still_forgotten(key, role, time.time()):
+            if self._br_still_forgotten(key, role, answered or time.time()):
                 return   # removed by the user and announced as it was then: not news
             prev = self.br_by_name.get(name)
             self.br_by_name[name] = key
@@ -926,7 +942,7 @@ class Watch:
             old = self.br.get(key)
             now = time.time()
             if old is None:
-                b = {**new, "online": True, "since": now, "fails": 0, "last_seen": now, "mdns_seen": now}
+                b = {**new, "online": True, "since": now, "fails": 0, "last_seen": answered or now, "mdns_seen": answered}
                 self.br[key] = b
                 self.confirm_label(key, b)
                 if role == "detached":
@@ -943,6 +959,8 @@ class Watch:
             else:
                 b = old
                 was_online = b["online"]
+                if not was_online and (answered or 0) <= (b.get("since") or 0):
+                    return   # offline, and nothing received from it since: a copy from memory
                 # during a re-announcement, some border routers publish an empty OMR prefix
                 # or partition for a few seconds: keep the last known value
                 for field in ("omr", "partition"):
@@ -973,8 +991,9 @@ class Watch:
                 omr_was = old.get("omr") if old.get("omr") and old.get("omr") != new["omr"] else None
                 b.update(new)
                 b["fails"] = 0
-                b["last_seen"] = now
-                b["mdns_seen"] = now
+                if answered:
+                    b["mdns_seen"] = answered
+                    b["last_seen"] = max(answered, b.get("last_seen") or 0)
                 self.confirm_label(key, b)
                 label = self.br_label(b)
                 relevant = self.br_relevant(b)
@@ -1311,7 +1330,7 @@ class Watch:
         if getattr(self, "history", None):
             with self.history.lock:
                 self.history.data = {}
-            self.history._save()
+            self.history.save()
         with self.lock:
             for v in self.br_names.values():
                 v["detached"] = []
@@ -1373,8 +1392,8 @@ class Watch:
 
     def br_gone(self, key, reason):
         """A border router is only reported offline when nothing came from it for
-        BR_SILENT_S: no mDNS answer (probe or browse) and, for a router, no radio
-        contact seen by a Matter node."""
+        BR_SILENT_S: no mDNS packet (check_brs asks it every minute) and no radio contact
+        seen by a Matter node."""
         with self.lock:
             b = self.br.get(key)
             if not b or not b["online"]:
@@ -1600,6 +1619,37 @@ class Watch:
         node = str(node).upper().zfill(16)
         with self.lock:
             self.proxy_holds[node] = {"since": time.time(), "ips": list(ips), "name": name}
+        self._save_holds()
+
+    def _save_holds(self):
+        with self.lock:
+            data = {k: dict(v) for k, v in self.proxy_holds.items()}
+        try:
+            save_json(HOLDS_FILE, data, ensure_ascii=False)
+        except Exception as err:  # noqa: BLE001
+            LOG.warning(t("Cannot write {file}: {err}", file=HOLDS_FILE, err=err))
+
+    def restore_proxy_holds(self, now=None):
+        """Once the start is over: the announcements kept before a restart of the app are made again, with
+        their first date, unless the node announces itself since."""
+        now = time.time() if now is None else now
+        saved, self.holds_saved = self.holds_saved, None
+        for node, h in (saved if isinstance(saved, dict) else {}).items():
+            try:
+                since, ips, name = float(h["since"]), [str(x) for x in h["ips"]], str(h["name"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            with self.lock:
+                own = self.matter.get(node) or {}
+                skip = node in self.proxy_holds or now - since >= PROXY_HOLD_S
+                good = self.favored_omr() or next(iter(self._omr_now()), None)
+            if skip or (own.get("online") and own.get("prefix") and own.get("prefix") == good):
+                continue
+            if self.proxy_announce(node, ips):
+                with self.lock:
+                    self.proxy_holds[node] = {"since": since, "ips": ips, "name": name}
+        if saved:
+            self._save_holds()
 
     def check_proxy_holds(self, now=None):
         now = time.time() if now is None else now
@@ -1613,6 +1663,7 @@ class Watch:
                 continue
             with self.lock:
                 self.proxy_holds.pop(node, None)
+            self._save_holds()
             self.proxy_withdraw(node)
             if fixed:
                 self.emit("proxy_released", t("{node}: announces itself again on {prefix}, announcement in its place withdrawn",
@@ -1977,6 +2028,68 @@ class Watch:
     def prober(self):
         self._keep_running(self._prober, t("Active probes"))
 
+    def check_brs(self):
+        """Ask every border router if it is there, with a question it has to answer itself (a device
+        unplugged says no goodbye and stays in the memory of zeroconf for 75 minutes)."""
+        with self.lock:
+            known = list(self.br_by_name)
+            removed = {n for f in self.br_forgotten.values() for n in f.get("names") or []} - set(known)
+        answered = self.answers.ask(known + sorted(removed), self.stop)
+        if self.stop.is_set():
+            return
+        for name in known + sorted(removed):
+            if name in answered:
+                info = self.probe_one(T_MESHCOP, name)[2]   # the records just received
+                if info:
+                    self.handle_info(T_MESHCOP, name, info)
+                    continue
+                with self.lock:   # it answered, its other records (addresses) are missing
+                    b = self.br.get(self.br_by_name.get(name))
+                    if b and b["online"]:
+                        b["last_seen"] = b["mdns_seen"] = self.answers.last(name)
+            elif name not in removed:
+                self.br_gone(self.br_by_name.get(name), "no answer")
+
+    def check_nodes(self):
+        """Ask for the announcement of the nodes in doubt only: unavailable in Home Assistant, or no longer
+        announced. The others answer Matter, the memory of zeroconf is enough. Asked on the local network
+        (the border routers answer in their place), nothing goes over Thread. Returns every node in doubt:
+        the memory must not be read for them, it can be 75 minutes old."""
+        h, down = self.healer, set()
+        if h:
+            with h.lock:
+                down = {k for k, n in h.nodes.items() if not n.get("available")}
+        with self.lock:
+            doubt = sorted((k for k, n in self.matter.items() if k in down or not n["online"]),
+                           key=lambda k: self.matter[k].get("asked") or 0)
+            batch = doubt[:NODES_ASKED] if not h or time.time() >= h.mass_until else []
+            for k in batch:
+                self.matter[k]["asked"] = time.time()
+        names = [f"{FABRIC}-{k}.{T_MATTER}" for k in batch]
+        answered = self.answers.ask(names, self.stop, rounds=2) if names else set()
+        if not self.stop.is_set():
+            for name in names:
+                if name not in answered:
+                    self._no_answer(T_MATTER, name)
+                    continue
+                info = self.probe_one(T_MATTER, name)[2]   # the records just received
+                if info:
+                    self.handle_info(T_MATTER, name, info)
+        return set(doubt)
+
+    def _no_answer(self, type_, name):
+        with self.lock:
+            if type_ in COMPANIONS:
+                obj = self.cast.get(name)
+            else:
+                obj = self.matter.get(short(name, T_MATTER).split("-", 1)[1].upper())
+            if not obj:
+                return
+            obj["fails"] = obj.get("fails", 0) + 1
+            fails = obj["fails"]
+        if fails >= OFFLINE_AFTER:
+            self.handle_removed(type_, name, t("no answer to {n} probes", n=OFFLINE_AFTER))
+
     def _prober(self):
         """Actively query every known service: detects a disappearance even
         without a removal announcement (device unplugged, crashed, restarted)."""
@@ -1994,28 +2107,18 @@ class Watch:
                 self.browsers[T_MESHCOP] = ServiceBrowser(self.zc, T_MESHCOP, handlers=[self.on_change])
                 if old:
                     old.cancel()
+            self.check_brs()
+            doubt = self.check_nodes() if FABRIC else set()
             with self.lock:
-                targets = [(T_MESHCOP, n) for n in self.br_by_name]
-                targets += [(T_CAST if n.endswith(T_CAST) else T_AIRPLAY, n)
-                            for n in self.cast]
-                targets += [(T_MATTER, f"{FABRIC}-{node}.{T_MATTER}") for node in self.matter] if FABRIC else []
+                targets = [(T_CAST if n.endswith(T_CAST) else T_AIRPLAY, n)
+                           for n in self.cast]
+                targets += [(T_MATTER, f"{FABRIC}-{node}.{T_MATTER}") for node in self.matter
+                            if node not in doubt] if FABRIC else []
             for type_, name, info in pool.map(lambda t: self.probe_one(*t), targets):
                 if info:
                     self.handle_info(type_, name, info)
-                    continue
-                with self.lock:
-                    if type_ == T_MESHCOP:
-                        obj = self.br.get(self.br_by_name.get(name))
-                    elif type_ in COMPANIONS:
-                        obj = self.cast.get(name)
-                    else:
-                        obj = self.matter.get(short(name, T_MATTER).split("-", 1)[1].upper())
-                    if not obj:
-                        continue
-                    obj["fails"] = obj.get("fails", 0) + 1
-                    fails = obj["fails"]
-                if fails >= OFFLINE_AFTER:
-                    self.handle_removed(type_, name, t("no answer to {n} probes", n=OFFLINE_AFTER))
+                else:
+                    self._no_answer(type_, name)
             self.check_node_prefixes()
 
     # ---------------------------------------------------------------- MQTT
@@ -2256,6 +2359,10 @@ class Watch:
                 self.check_global()
                 self.check_node_prefixes()
                 self.cleanup_discovery()
+                try:
+                    self.restore_proxy_holds()
+                except Exception as err:  # noqa: BLE001
+                    LOG.warning("proxy holds: %s", err)
             if self.anchor:
                 # Thread Anchor and USB/IP Link publish on a change: grace times and takeover end here
                 try:
@@ -2510,6 +2617,7 @@ class Watch:
         self.mqtt = client
 
         self.zc = Zeroconf(ip_version=IPVersion.All)
+        self.answers = Answers(self.zc, T_MESHCOP, T_MATTER)   # before the browsers: hears the first announcements
         self.browsers = {ty: ServiceBrowser(self.zc, ty, handlers=[self.on_change])
                          for ty in (T_MESHCOP, T_MATTER, T_CAST, T_AIRPLAY)}
         threads = [threading.Thread(target=f, daemon=True, name=f.__name__)
@@ -2538,6 +2646,7 @@ class Watch:
         try:
             self.live.save_fresh()
             self.matterlog.save()
+            self.history.save()
         except Exception:  # noqa: BLE001
             pass
         for b in self.browsers.values():
