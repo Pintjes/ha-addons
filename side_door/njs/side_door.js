@@ -197,6 +197,24 @@ function movePaths(text, prefix, base, ingress) {
     return out.join('');
 }
 
+// The other ways a script reads the address bar, the routers of single-page
+// apps above all:
+// - "location.pathname" or "e.location.href", without "window." in front.
+//   "location" may also be a variable of the app: __sd_here (web/shim.js,
+//   web/worker.js) only replaces the address bar of the browser, and gives
+//   anything else back as it is. Only what shows or changes the path is
+//   touched. The new text starts with a name, never with "(": a line before it
+//   may have no semicolon.
+// - "window = document.defaultView" as a default value (React Router): the
+//   window then seen has the address bar of the app.
+function routerAddresses(text) {
+    return text
+        .replace(/(^|[^\w$.'"\/-])([A-Za-z_$][\w$]*\.)?location(?=\s*\??\.\s*(pathname|href|assign|replace)(?![\w$]))/g,
+            '$1globalThis.__sd_here($2location)')
+        .replace(/(\bwindow\s*(:\s*[\w$]+\s*)?=\s*)document\.defaultView(?![\w$.([])/g, '$1document.__sd_view')
+        .replace(/(\bvoid 0\s*(===?\s*[\w$.]+\s*)?\?\s*)document\.defaultView(?![\w$.([])/g, '$1document.__sd_view');
+}
+
 // The texts of an answer, with the addresses of the app moved
 function rewrite(r, a, type, text) {
     var ingress = (r.variables.sd_prefix || '') + a.path;
@@ -231,6 +249,9 @@ function rewrite(r, a, type, text) {
         text = text.replace(/\bwindow\.location(?![\w$])/g, 'window.__sd_loc')
             .replace(/\bdocument\.location(?![\w$])/g, 'document.__sd_loc')
             .replace(/\bwindow\.(top|parent)(?![\w$])/g, 'window.self');
+        if (type === 'js') {
+            text = routerAddresses(text);
+        }
         if (type === 'html') {
             // data-own: the address of the app itself, so that the script can
             // put it back in what the app sends (see web/shim.js)

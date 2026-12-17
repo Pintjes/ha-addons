@@ -130,6 +130,10 @@ class Live(unittest.TestCase):
         self.assertIn(b'content="script-src \'self\'">', body)
         self.assertLess(body.index(b"side_door_shim.js"), body.index(b"Content-Security-Policy"))
 
+    def test_routers_read_the_address_of_the_app(self):
+        self.assertEqual(get("/app/one/router.js")[2], b"let{window:i=document.__sd_view}=r;"
+                         b"a=globalThis.__sd_here(location).pathname+globalThis.__sd_here(e.location).href;")
+
     def test_scope_of_a_service_worker_stays_in_the_app(self):
         self.assertEqual(get("/app/one/sw.js")[1].get("Service-Worker-Allowed"), APP)
 

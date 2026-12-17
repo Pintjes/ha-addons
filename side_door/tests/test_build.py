@@ -843,6 +843,46 @@ class InTheWorkers(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+class HomeButton(unittest.TestCase):
+    """The button of the row of tabs that goes back to Home Assistant."""
+
+    def test_only_in_the_row_of_tabs(self):
+        shell = build({"apps": [A, B]})[2]
+        self.assertEqual(shell.count('class="home"'), 1)
+        self.assertLess(shell.index('class="home"'), shell.index('class="tabs"'))
+        self.assertIsNone(build({"apps": [A]})[2])
+
+    def leave(self, hass, old=None):
+        shell = build({"apps": [A, B]})[2]
+        code = shell[shell.index("  function leave(ha) {"):shell.index('  home.addEventListener("click"')]
+        code += """
+        const asked = %s, said = [];
+        leave({ document: { querySelector: () => asked.hass && { hass: asked.hass } },
+          localStorage: { getItem: () => asked.old },
+          history: { pushState: (state, title, url) => said.push(url) },
+          location: { assign: (url) => said.push("loads " + url) },
+          CustomEvent: class { constructor(name, more) { this.text = name + " " + JSON.stringify(more.detail); } },
+          dispatchEvent: (event) => said.push(event.text) });
+        console.log(JSON.stringify(said));""" % json.dumps({"hass": hass, "old": old})
+        done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        self.assertEqual(done.stderr, "")
+        return json.loads(done.stdout)
+
+    def test_goes_to_the_home_page_of_the_account(self):
+        panels = {"home": {}, "lovelace": {}, "dash-one": {}, "dash-two": {}}
+        moved = 'location-changed {"replace":false}'
+        for hass, old, page in (({"userData": {"default_panel": "dash-one"}, "systemData": {"default_panel": "dash-two"}}, None, "dash-one"),
+                                ({"systemData": {"default_panel": "dash-two"}}, None, "dash-two"),
+                                ({"userData": None}, '"lovelace"', "lovelace"),
+                                ({"userData": {"default_panel": "gone"}}, "not json", "home")):
+            self.assertEqual(self.leave(dict(hass, panels=panels), old), ["/" + page, moved], page)
+        # Another Home Assistant than expected: its address is opened
+        for hass in (None, {}, {"panels": {}}):
+            self.assertEqual(self.leave(hass), ["loads /"], hass)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
 class ServiceWorkers(unittest.TestCase):
     """What web/shim.js does with the workers and with what an app keeps in
     the browser (run with node)."""
@@ -867,6 +907,56 @@ class ServiceWorkers(unittest.TestCase):
         self.assertEqual(out["written"], ["__Secure-csrf=5; path=" + INGRESS + "/app/one/; Secure; SameSite=None",
                                           "side_door.__Host-id=6; path=" + INGRESS + "/app/one/; secure",
                                           "b=7; Secure"])
+
+    def router(self, code, path=""):
+        """A script of an app as nginx sends it, then run in its page."""
+        script = Answers.answer(Answers(), {"Content-Type": "text/javascript"}, [code], several=True)["body"]
+        return script, node("shim_harness.mjs", json.dumps({"flow": "router", "code": script, "path": path}))
+
+    def test_a_router_sees_the_address_of_the_app(self):
+        """A single-page app showed a blank page or its own "not found": its
+        router read the path of the ingress."""
+        # React Router, once minified: the window comes from the document
+        react = ("function h(r={}){let{window:i=document.defaultView,v5Compat:a=!1}=r,o=i.history;"
+                 "let{pathname:p}=i.location;i.addEventListener(`popstate`,h);o.pushState({},``,`/queue`);"
+                 "i.location.assign(`/login`);return [p,i.document===document,i.URL===URL]}\nreturn h();")
+        full = self.BASE
+        for path, shown in (("", "/"), ("archives/3", "/archives/3")):
+            script, out = self.router(react, path)
+            self.assertIn("window:i=document.__sd_view,", script)
+            self.assertEqual(out["result"], [shown, True, True])
+            self.assertEqual(out["moved"], ["listens popstate", full + "queue", "goes " + full + "login"])
+        older = "var o={},n=o.window,w=void 0===n?document.defaultView:n;return w.location.pathname"
+        self.assertEqual(self.router(older, "a")[1]["result"], "/a")
+        # Nano Stores, wouter, TanStack Router: "location" alone, or on a window given a name
+        for code, expected in (("return location.href", "https://ha.test/a/b"), ("return location.pathname+location.search", "/a/b"),
+                               ("let e=window;return `${e.location.pathname}!`", "/a/b!"),
+                               ("return self.location?.pathname", "/a/b"),
+                               # No semicolon before it: still two lines
+                               ("let f=String\nlocation.pathname\nreturn f(1)", "1")):
+            if "self." in code:
+                code = "let self=window;" + code
+            self.assertEqual(self.router(code, "a/b")[1]["result"], expected, code)
+        self.assertEqual(self.router("let u='/x',e=window;location.href=u;e.location.assign('/y')")[1]["moved"],
+                         ["goes " + full + "x", "goes " + full + "y"])
+
+    def test_a_location_of_the_app_itself_is_left_as_it_is(self):
+        for code, expected in (("let location={pathname:'/mine'};return location.pathname", "/mine"),
+                               ("let h={location:{href:'#z'}};return h.location.href", "#z"),
+                               ("let a={b:{location:{pathname:'/deep'}}};return a.b.location.pathname", "/deep"),
+                               ("let location='a-b';return location.replace('-','+')", "a+b"),
+                               ("let n;try{n.location.pathname}catch(e){return e instanceof TypeError}", True)):
+            self.assertEqual(self.router(code)[1]["result"], expected, code)
+        same = ('import a from"./location.href.js";x="location.pathname";y=my_location.href;z=$location.href;'
+                "w=geolocation.pathname;v={location:1};u=location.hash;t=location.hrefs;s=document.defaultView.getComputedStyle(q);"
+                "if(document.defaultView===r)k()")
+        self.assertEqual(Answers.answer(Answers(), {"Content-Type": "text/javascript"}, [same])["body"], same)
+        # A text shown in a page is not a script; without inject_script, nothing is touched
+        page = "<html><head></head><body><code>location.href</code></body></html>"
+        self.assertIn("<code>location.href</code>", Answers.answer(Answers(), chunks=[page])["body"])
+        code = "let{window:i=document.defaultView}=r;location.href"
+        self.assertEqual(Answers.answer(Answers(), {"Content-Type": "text/javascript"}, [code],
+                                        entry={"inject_script": False})["body"], code)
 
     def test_each_app_has_its_own_part_of_the_caches_and_databases(self):
         out = self.storage()

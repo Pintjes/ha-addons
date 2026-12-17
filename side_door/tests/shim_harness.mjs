@@ -3,7 +3,8 @@
 // reaches the browser and what the app gets back.
 // stdin: {"mark": mark of Side Door, "stored": mark kept by the browser,
 //         "installed": the app already has a worker, "off": service workers
-//         turned off for the app, "flow": "workers", "storage" or "cookies",
+//         turned off for the app, "flow": "workers", "storage", "cookies" or
+//         "router" ("code": a script of the app, run in the page),
 //         "protocol": of Home Assistant ("https:" if not said), "jar": the
 //         cookies the browser gives to the page, "write": cookies the app
 //         writes in JavaScript}
@@ -87,12 +88,14 @@ const revoked = [];
 class Worker { constructor(url, options) { started.push(["Worker", String(url), options || null]); } }
 class SharedWorker { constructor(url) { started.push(["SharedWorker", String(url)]); } }
 
+const moved = [];
 const attributes = { "data-base": BASE, "data-own": "http://app.test/", "data-sw": asked.off ? "off" : null };
 const page = {
   URL: PageURL, setTimeout, Element, Document, XMLHttpRequest, ServiceWorkerContainer, Blob, Worker, SharedWorker,
   ...storageOf(kept),
-  history: { pushState() {}, replaceState() {} },
-  location: { origin: ORIGIN, protocol: asked.protocol || "https:", host: "ha.test", pathname: BASE + "page", search: "", hash: "", reload() { reloads += 1; } },
+  history: { state: null, pushState(state, title, url) { moved.push(url); }, replaceState() {} },
+  addEventListener(name) { if (this !== page && this !== vm.runInContext("globalThis", page)) throw new TypeError("Illegal invocation"); moved.push("listens " + name); },
+  location: { origin: ORIGIN, protocol: asked.protocol || "https:", host: "ha.test", pathname: BASE + "page", search: "", hash: "", reload() { reloads += 1; }, assign(url) { moved.push("goes " + url); } },
   localStorage: storage(stored),
   sessionStorage: storage({}),
   document: {
@@ -104,6 +107,7 @@ page.caches = new page.CacheStorage();
 page.indexedDB = new page.IDBFactory();
 page.window = page;
 page.top = page;
+page.document.defaultView = page;
 vm.createContext(page);
 const source = fs.readFileSync(new URL("../web/shim.js", import.meta.url), "utf8");
 vm.runInContext(source.replace('var MARK = "";', "var MARK = " + JSON.stringify(asked.mark || "") + ";")
@@ -113,7 +117,11 @@ const run = (code) => vm.runInContext("(async function () {" + code + "})()", pa
 
 const container = page.navigator.serviceWorker;
 const out = {};
-if (asked.flow === "cookies") {
+if (asked.flow === "router") {
+  page.location.pathname = BASE + (asked.path || "");
+  out.result = await run(asked.code);
+  out.moved = moved;
+} else if (asked.flow === "cookies") {
   out.read = page.document.cookie;
   (asked.write || []).forEach((value) => { page.document.cookie = value; });
   out.written = written;

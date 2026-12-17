@@ -4,6 +4,17 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.12.0] - 2026-12-17
+
+### Added
+
+- Row of tabs: a home button goes back to Home Assistant in one click.
+
+### Fixed
+
+- A single-page app could open on a blank page or on its own "404" page
+  (Bambuddy, Beszel): its router now reads the address of the app.
+
 ## [2.11.1] - 2026-12-13
 
 ### Changed

@@ -79,7 +79,9 @@
     });
   }
 
-  // Where the worker believes it is
+  // Where the worker believes it is ("location" itself is replaced below: what
+  // njs/side_door.js asks about it is given back as it is)
+  self.__sd_here = function (value) { return value; };
   if (real.protocol !== "blob:" && real.protocol !== "data:") {
     try {
       var parts = new NativeURL(shownHref);

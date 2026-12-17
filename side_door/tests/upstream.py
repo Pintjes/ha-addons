@@ -52,6 +52,10 @@ class App(BaseHTTPRequestHandler):
         elif path == "/sw.js":
             self.answer(200, b"self.addEventListener('fetch', function () {});",
                         [("Content-Type", "text/javascript"), ("Service-Worker-Allowed", "/")])
+        elif path == "/router.js":
+            # How the routers of single-page apps read the address
+            self.answer(200, b"let{window:i=document.defaultView}=r;a=location.pathname+e.location.href;",
+                        [("Content-Type", "text/javascript")])
         elif path == "/gzip":
             # Compressed although nobody asked for it
             self.answer(200, gzip.compress(PAGE.encode()), html + [("Content-Encoding", "gzip")])

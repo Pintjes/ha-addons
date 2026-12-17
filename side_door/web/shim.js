@@ -128,6 +128,33 @@
     });
   });
 
+  // The address bar read another way (see routerAddresses in njs/side_door.js):
+  // what the app calls "location" is replaced when it is the one of the browser,
+  // and given back as it is when it is something of its own
+  Object.defineProperty(window, "__sd_here", {
+    value: function (value) { return value === real ? fake : value; }
+  });
+  // The window, with the address bar of the app. Its functions only work when
+  // called on the window itself; what is made with "new" is left as it is.
+  if (window.Proxy) {
+    var view = new Proxy({}, {
+      get: function (target, name) {
+        if (name === "location") return fake;
+        var value = window[name];
+        return typeof value === "function" && !value.prototype ? value.bind(window) : value;
+      },
+      set: function (target, name, value) {
+        if (name === "location") go("assign", value);
+        else window[name] = value;
+        return true;
+      },
+      has: function (target, name) { return name in window; }
+    });
+    Object.defineProperty(document, "__sd_view", { value: view });
+  } else {
+    Object.defineProperty(document, "__sd_view", { value: window });
+  }
+
   // Navigation inside the app
   ["pushState", "replaceState"].forEach(function (name) {
     var original = history[name];

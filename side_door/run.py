@@ -299,6 +299,7 @@ SHELL = """\
   nav button[hidden] { display: none; }
   nav .tabs { display: flex; gap: .25rem; flex: 1; }
   nav svg { width: 18px; height: 18px; fill: currentColor; vertical-align: -3px; }
+  nav button.home { padding: .5rem .6rem; }
   nav button.eye { padding: .5rem .6rem; margin-left: auto; }
   nav button.eye.on { border-bottom-color: transparent; color: #1f6feb; }
   nav button.info { padding: .5rem .6rem; }
@@ -344,7 +345,8 @@ SHELL = """\
 </style>
 </head>
 <body>
-<nav><div class="tabs">%(tabs)s</div><button type="button" class="eye"
+<nav><button type="button" class="home"
+  title="Back to Home Assistant / Retour à Home Assistant"></button><div class="tabs">%(tabs)s</div><button type="button" class="eye"
   title="Show or hide apps / Afficher ou masquer des applications"></button><button type="button" class="info"%(noinfo)s
   title="Detected settings / Réglages détectés">%(badge)s</button></nav>
 <main></main>
@@ -442,6 +444,27 @@ SHELL = """\
   function icon(path) {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>';
   }
+  // Back to Home Assistant in one click: its home page, the one of the account
+  // first (as Home Assistant itself chooses it), without loading it again
+  const HOME = "M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z";
+  const home = document.querySelector("nav button.home");
+  home.innerHTML = icon(HOME);
+  function leave(ha) {
+    try {
+      const hass = ha.document.querySelector("home-assistant").hass;
+      let old = null;
+      try { old = JSON.parse(ha.localStorage.getItem("defaultPanel")); } catch (error) { /* none */ }
+      const page = [(hass.userData || {}).default_panel, (hass.systemData || {}).default_panel, old, "home"]
+        .find((panel) => panel && hass.panels[panel]);
+      if (page) {
+        ha.history.pushState(null, "", "/" + page);
+        ha.dispatchEvent(new ha.CustomEvent("location-changed", { detail: { replace: false } }));
+        return;
+      }
+    } catch (error) { /* Home Assistant is not as expected: its address is opened */ }
+    ha.location.assign("/");
+  }
+  home.addEventListener("click", () => leave(window.parent));
   // The settings report: it takes the place of the apps, which stay loaded
   const INFO = "M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20"
     + "M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z";

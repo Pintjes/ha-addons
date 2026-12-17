@@ -205,7 +205,8 @@ Limits:
 - an answer that is compressed, partial or not in UTF-8 is relayed as it is;
 - a single-page app with its own router may need a base path setting on its
   side;
-- a script that reads `location` without `window.` in front is not caught;
+- a script that passes `location` on as a whole, without `window.` in front, is
+  not caught;
 - a script written inside the page and allowed by its fingerprint
   (`sha256-…`) is refused by the browser when Side Door rewrites it;
 - an app opened with `hide_proxy` works without an account and may hide what

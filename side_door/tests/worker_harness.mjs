@@ -103,7 +103,7 @@ vm.runInContext(source, worker);
 
 const out = {};
 const run = (code) => vm.runInContext("(async function () {" + code + "})()", worker);
-out.location = await run("return [location.href, location.pathname, registration.scope]");
+out.location = await run("return [location.href, globalThis.__sd_here(location).pathname, registration.scope]");
 await run("var quiet = function () {}; await fetch('/api/x').catch(quiet); await fetch('rel').catch(quiet);"
   + "await fetch(location.origin + '/computed').catch(quiet); await fetch('https://other.example/y').catch(quiet);"
   + "importScripts('/lib.js', 'rel.js'); new Request('/r');");
