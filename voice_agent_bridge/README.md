@@ -23,6 +23,7 @@ Assistant tools of ha-mcp. Formerly Voice Agent Bridge.
   instructions, behaviour and memories.
 - Keeps facts on request and searches past conversations.
 - Speaks first on a satellite, started by an automation (off by default).
+- Hands heavy requests to a stronger model, after a "yes" (advanced mode).
 - Asks for an explicit "yes" before unlocking, opening or disarming.
 
 ## Installation
@@ -45,6 +46,7 @@ Requires an Anthropic API key, billed per use.
 | `anthropic_api_key` | empty | Claude Console API key, billed per use. |
 | `language` | `en` | Language of the spoken answers: `en` or `fr`. |
 | `model` | `haiku` | `haiku`, `sonnet` or `opus`, or a full model name. |
+| `advanced_model` | `claude-opus-5-5` | Model of the heavy requests. Empty: advanced mode off. |
 | `read_only` | `false` | Read-only access to the home. |
 | `max_budget_usd` | `0.5` | Maximum cost of a request. |
 | `memory` | `true` | Facts kept on request and search in past conversations. |

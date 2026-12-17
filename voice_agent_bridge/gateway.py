@@ -59,6 +59,11 @@ def load_options() -> dict:
         "max_turns": 12,
         "max_budget_usd": 0.5,
         "timeout": 90,
+        "advanced_model": "claude-opus-5-5",
+        "advanced_effort": "medium",
+        "advanced_timeout": 180,
+        "advanced_max_turns": 30,
+        "advanced_max_budget_usd": 2,
         "gateway_api_key": "",
         "tool_search": True,
         "ha_tool_modules": "all",
@@ -163,9 +168,71 @@ def clear_yes(text: str) -> bool:
 def armed_by_yes(turns: list, resume: str | None) -> bool:
     """The request may unlock, open, disarm or administer: its message is a clear yes, and the
     turn before is a question of Domaestro. resume proves that turn is what Domaestro said (the
-    history matched the one it kept), not a text sent by the client."""
+    history matched the one it kept), not a text sent by the client. A yes to the advanced mode
+    never counts: it is the answer to another question."""
     return (bool(resume) and len(turns) >= 2 and turns[-2][0] == "assistant"
-            and turns[-2][1].rstrip().endswith("?") and clear_yes(turns[-1][1]))
+            and turns[-2][1].rstrip().endswith("?") and clear_yes(turns[-1][1])
+            and not offers_advanced(turns[-2][1], SESSIONS.advanced(turns[:-1])))
+
+
+# --------------------------------------------------------------------------
+# Advanced mode: a stronger model, with its own limits, for the heavy requests
+# --------------------------------------------------------------------------
+#
+# Domaestro offers it in one question (prompts: advanced_offer, err_unfinished_offer), or the user
+# asks for it ("in advanced mode, ..."). It stays on for the rest of the conversation. The yes to
+# that question lets the request change dashboards, automations and the like (mcp_proxy.CONFIG),
+# never unlock, open, disarm, remove or restart anything.
+
+_ADVANCED = r"(?:mode avance|advanced mode)"
+_ASKS_ADVANCED = re.compile(r"^(?:(?:ok|oui|yes|domaestro|please|alors)[ ,]+)*"
+                            r"(?:(?:passe|passer|vas-y|continue|switch|go|use|utilise)\s+)?"
+                            r"(?:(?:en|in|to|le|the)\s+)*" + _ADVANCED + r"\b(?P<rest>.*)$", re.S)
+
+
+def advanced_enabled() -> bool:
+    return bool(str(OPTIONS.get("advanced_model") or "").strip())
+
+
+def setting(name: str, advanced: bool = False):
+    """The value of model, effort, timeout, max_turns or max_budget_usd for the mode in use."""
+    return OPTIONS.get("advanced_" + name if advanced else name)
+
+
+def offers_advanced(text: str, advanced: bool = False) -> bool:
+    """The text is a question of Domaestro that offers the advanced mode. Outside that mode, one
+    mention is enough (a doubt is never a yes to open); in it, only the question itself counts."""
+    folded = memory.fold(text).strip()
+    if not folded.endswith("?"):
+        return False
+    if advanced:
+        folded = re.split(r"[.!?…]\s", folded)[-1]
+    return bool(re.search(_ADVANCED, folded))
+
+
+def asks_advanced(text: str) -> str | None:
+    """"all" when the message is only "advanced mode", "request" when a request follows, else None."""
+    m = _ASKS_ADVANCED.match(memory.fold(text).replace("’", "'").strip())
+    if not m:
+        return None
+    return "request" if re.search(r"\w", m.group("rest")) else "all"
+
+
+def choose_mode(turns: list) -> tuple[bool, object, str]:
+    """(advanced, grant, request) for the last message. grant: mcp_proxy.CONFIG when the message
+    asks for the advanced mode, else False. request: the earlier request to carry out, or ""."""
+    history, text = turns[:-1], turns[-1][1]
+    current = advanced_enabled() and SESSIONS.advanced(history)
+    if not advanced_enabled():
+        return False, False, ""
+    earlier = next((t for role, t in reversed(history) if role == "user"), "")
+    if (history and SESSIONS.known(history) and offers_advanced(history[-1][1], current)
+            and clear_yes(text)):
+        return True, mcp_proxy.CONFIG, earlier
+    asked = asks_advanced(text)
+    if asked:
+        return True, mcp_proxy.CONFIG, earlier if asked == "all" else ""
+    return current, False, ""
 
 
 def memory_enabled() -> bool:
@@ -254,7 +321,7 @@ def ensure_house_notes() -> Path:
 class Sessions:
     def __init__(self):
         self._lock = threading.Lock()
-        self._items: dict[str, tuple[str, float]] = {}
+        self._items: dict[str, tuple[str, float, str, bool]] = {}
 
     @staticmethod
     def key(turns: list[tuple[str, str]]) -> str:
@@ -266,7 +333,7 @@ class Sessions:
         system prompt of the first request when resuming."""
         now = time.time()
         with self._lock:
-            for k in [k for k, (_, ts, _p) in self._items.items() if now - ts > SESSION_TTL]:
+            for k in [k for k, v in self._items.items() if now - v[1] > SESSION_TTL]:
                 del self._items[k]
             item = self._items.get(self.key(turns))
         if not item:
@@ -276,9 +343,23 @@ class Sessions:
             return None
         return item[0]
 
-    def put(self, turns, session_id, prompt_id: str):
+    def put(self, turns, session_id, prompt_id: str, advanced: bool = False):
         with self._lock:
-            self._items[self.key(turns)] = (session_id, time.time(), prompt_id)
+            self._items[self.key(turns)] = (session_id, time.time(), prompt_id, advanced)
+
+    def _live(self, turns):
+        with self._lock:
+            item = self._items.get(self.key(turns))
+        return item if item and time.time() - item[1] <= SESSION_TTL else None
+
+    def known(self, turns) -> bool:
+        """This history is one Domaestro kept: its last turn is really what Domaestro said."""
+        return self._live(turns) is not None
+
+    def advanced(self, turns) -> bool:
+        """The last answer of this conversation came from the advanced mode."""
+        item = self._live(turns)
+        return bool(item and item[3])
 
     def clear(self):
         """Forget every Claude session: the next request of every conversation starts anew."""
@@ -330,7 +411,7 @@ class History:
         tmp.replace(self.path)
 
     def add(self, conv: str, source: str, place: str, user: str, assistant: str,
-            run: str | None = None, ts: float | None = None) -> dict | None:
+            run: str | None = None, ts: float | None = None, advanced: bool = False) -> dict | None:
         with self._lock:
             if run and any(i.get("run") == run for i in self.items):
                 return None
@@ -340,6 +421,8 @@ class History:
                     "place": place, "user": user.strip(), "assistant": assistant.strip()}
             if run:
                 item["run"] = run
+            if advanced:
+                item["advanced"] = True
             self.next_id += 1
             self.items.append(item)
             with self.path.open("a") as f:
@@ -497,24 +580,28 @@ def local_now_header(now: datetime | None = None) -> str:
 BLOCKED_IN_PROMPT = 100   # blocked entities named in the system prompt; the relay refuses the others as well
 
 
-def identity_rule() -> str:
+def identity_rule(advanced: bool = False) -> str:
     """Who Domaestro is, with the model and effort really configured (no effort set: none said)."""
-    effort = str(OPTIONS.get("effort") or "").strip()
-    return T["identity"].format(model=str(OPTIONS.get("model") or "").strip() or "claude",
+    effort = str(setting("effort", advanced) or "").strip()
+    return T["identity"].format(model=str(setting("model", advanced) or "").strip() or "claude",
                                 effort=T["identity_effort"].format(effort=effort) if effort else "")
 
 
-def system_prompt(with_memories: bool = True) -> str:
-    """The system prompt. Without the saved facts, it identifies the Claude session to resume:
+def system_prompt(with_memories: bool = True, advanced: bool = False, offer: bool = True) -> str:
+    """The system prompt (offer False: the advanced mode is not offered). Without the saved facts, it identifies the Claude session to resume:
     a fact saved during a conversation must not start a new session (Claude already knows it)."""
     notes = ""
     try:
         notes = notes_path().read_text().strip()
     except OSError:
         pass
-    parts = [T["system"], T["time_rule"].format(tz=home_time_zone()), identity_rule()]
+    parts = [T["system"], T["time_rule"].format(tz=home_time_zone()), identity_rule(advanced)]
     if OPTIONS["read_only"]:
         parts.append(T["read_only"])
+    if advanced:
+        parts.append(T["advanced_rules"])
+    elif offer and advanced_enabled():
+        parts.append(T["advanced_offer"])
     locked = blocked.STORE.all()
     if locked:
         # Claude knows what is blocked: it says so at once instead of asking for a yes the relay then refuses
@@ -544,9 +631,9 @@ def system_prompt(with_memories: bool = True) -> str:
 PANEL_REVISION = [0]  # bumped when the panel changes a preference: the next request starts a new session
 
 
-def session_prompt_id() -> str:
+def session_prompt_id(advanced: bool = False) -> str:
     """Identity of the system prompt for resuming a Claude session."""
-    return hashlib.sha256((system_prompt(with_memories=False)
+    return hashlib.sha256((system_prompt(with_memories=False, advanced=advanced)
                            + f"\n{PANEL_REVISION[0]}").encode()).hexdigest()
 
 
@@ -608,7 +695,8 @@ def build_prompt(text: str, ha_context: str, history: list[tuple[str, str]], whe
 
 
 def claude_command(prompt: str, resume: str | None, mcp_config: Path,
-                   read_only: bool = False) -> list[str]:
+                   read_only: bool = False, advanced: bool = False) -> list[str]:
+    offer = not read_only  # Speak first never offers the advanced mode
     if NO_GATE[0]:
         read_only = True  # no gate of the explicit yes: nothing may be changed
     builtin =["WebSearch", "WebFetch"] if OPTIONS["web_search"] else []
@@ -632,18 +720,18 @@ def claude_command(prompt: str, resume: str | None, mcp_config: Path,
     cmd = [
         CLAUDE_BIN, "-p", prompt,
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        "--model", OPTIONS["model"],
-        "--system-prompt", system_prompt(),
+        "--model", setting("model", advanced),
+        "--system-prompt", system_prompt(advanced=advanced, offer=offer),
         "--tools", ",".join(builtin),
         "--mcp-config", str(mcp_config), "--strict-mcp-config",
         "--allowedTools", *allowed,
         "--permission-mode", "dontAsk",
-        "--max-turns", str(OPTIONS["max_turns"]),
+        "--max-turns", str(setting("max_turns", advanced)),
     ]
-    if OPTIONS.get("effort"):
-        cmd += ["--effort", OPTIONS["effort"]]
-    if OPTIONS.get("max_budget_usd"):
-        cmd += ["--max-budget-usd", str(OPTIONS["max_budget_usd"])]
+    if setting("effort", advanced):
+        cmd += ["--effort", setting("effort", advanced)]
+    if setting("max_budget_usd", advanced):
+        cmd += ["--max-budget-usd", str(setting("max_budget_usd", advanced))]
     if resume:
         cmd += ["--resume", resume]
     return cmd
@@ -934,9 +1022,14 @@ class Run:
         return all(is_read_only_tool(t) for t in self.tools)
 
 
-def failure_message(run: Run) -> str:
-    if run.subtype in UNFINISHED_SUBTYPES:
-        return T["err_unfinished"]
+def failure_message(run: Run, advanced: bool = False, offer: bool = False) -> str:
+    """What is said after a failed run. offer: a request stopped by a limit (steps, budget, time)
+    ends with the question that offers the advanced mode."""
+    unfinished = run.subtype in UNFINISHED_SUBTYPES
+    if offer and (unfinished or run.killed):
+        return T["err_unfinished_offer"]
+    if unfinished:
+        return T["err_unfinished_advanced" if advanced else "err_unfinished"]
     return friendly_error(run.raw_error())
 
 
@@ -970,8 +1063,9 @@ class Finishing:
 FINISHING = Finishing()
 
 
-def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_only: bool = False) -> Run:
-    cmd = claude_command(prompt, resume, mcp_config, read_only=read_only)
+def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_only: bool = False,
+             advanced: bool = False) -> Run:
+    cmd = claude_command(prompt, resume, mcp_config, read_only=read_only, advanced=advanced)
     log.debug("Running: %s", " ".join(cmd[:3]) + " ...")
     if resume:
         FINISHING.wait(resume)
@@ -982,7 +1076,7 @@ def run_once(prompt: str, resume: str | None, mcp_config: Path, on_text, read_on
         cmd, cwd=workdir, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, bufsize=1, env=claude_env(),
     )
-    timer = threading.Timer(OPTIONS["timeout"], proc.kill)
+    timer = threading.Timer(setting("timeout", advanced), proc.kill)
     timer.start()
     state: dict = {}
     answered = False  # a successful result came: answer now, let the process end by itself
@@ -1046,17 +1140,20 @@ COSTS = Costs()
 
 
 def run_claude(prompt: str, resume: str | None, mcp_config: Path, on_text, runner=None,
-               status: dict | None = None, read_only: bool = False):
+               status: dict | None = None, read_only: bool = False, advanced: bool = False):
     """Run Claude, call on_text(delta) for streamed text. Return (text, session_id).
 
     A failed run is tried once more only when it streamed nothing and called no tool that
     can change the home (see Run.can_retry), so a device is never commanded twice.
     With status, status["failed"] tells whether the text is an error message.
     read_only gives Claude only the tools that read (no change possible in the home).
+    advanced uses the model and the limits of the advanced mode.
     """
     runner = runner or run_once
     if read_only:
         runner = functools.partial(runner, read_only=True)
+    if advanced:
+        runner = functools.partial(runner, advanced=True)
 
     def attempt() -> Run:
         one = runner(prompt, resume, mcp_config, on_text)
@@ -1068,7 +1165,7 @@ def run_claude(prompt: str, resume: str | None, mcp_config: Path, on_text, runne
     run = attempt()
     if run.failed:
         log.error("Claude error: %s", run.describe())
-        if run.can_retry() and time.monotonic() - started < OPTIONS["timeout"] / 2:
+        if run.can_retry() and time.monotonic() - started < setting("timeout", advanced) / 2:
             log.warning("Trying the request once more (nothing was changed in the home)")
             run = attempt()
             if run.failed:
@@ -1079,7 +1176,7 @@ def run_claude(prompt: str, resume: str | None, mcp_config: Path, on_text, runne
 
     if run.failed:
         log.info("Timing: %s", run.timing_text())
-        message = failure_message(run)
+        message = failure_message(run, advanced, offer=advanced_enabled() and not (advanced or read_only))
         if streamed:
             message = " " + message
         on_text(message)
@@ -1561,7 +1658,8 @@ class Handler(BaseHTTPRequestHandler):
         message = self._body(1_000_000)
         if message is None:
             return
-        answer = SCHEDULE_SERVER.handle(message, armed=armed)
+        # "is True": the yes to the advanced mode (mcp_proxy.CONFIG) plans no opening
+        answer = SCHEDULE_SERVER.handle(message, armed=armed is True)
         if answer is None:  # notifications only
             self.send_response(202)
             self.send_header("Content-Length", "0")
@@ -1752,17 +1850,22 @@ class Handler(BaseHTTPRequestHandler):
             return
         turns = drop_noise(turns[:-1]) + [turns[-1]]
         history = turns[:-1]
-        prompt_id = session_prompt_id()
-        resume = SESSIONS.get(history, prompt_id) if history else None
+        advanced, grant, earlier = choose_mode(turns)
+        prompt_id = session_prompt_id(advanced)
+        # Entering the advanced mode starts a new Claude session (another model), with the history
+        entering = advanced and not SESSIONS.advanced(history)
+        resume = SESSIONS.get(history, prompt_id) if history and not entering else None
         stream = bool(body.get("stream"))
-        log.info("Request: %s%s%s", turns[-1][1][:120], " (continued)" if resume else "",
-                 " (streamed answer)" if stream else " (answer in one block)")
+        log.info("Request: %s%s%s%s", turns[-1][1][:120], " (continued)" if resume else "",
+                 " (streamed answer)" if stream else " (answer in one block)",
+                 f" (advanced mode, {setting('model', True)})" if advanced else "")
         try:
             where, satellite_room = speaker_position(device_id)
         except Exception:  # noqa: BLE001 - the position is a help, never a reason to fail
             log.exception("Position failure")
             where, satellite_room = "", ""
-        prompt = build_prompt(turns[-1][1], ha_context, [] if resume else history, where)
+        words = T["advanced_go"].format(request=earlier) if earlier else turns[-1][1]
+        prompt = build_prompt(words, ha_context, [] if resume else history, where)
 
         model = body.get("model") or "claude"
         cid = "chatcmpl-" + secrets.token_hex(12)
@@ -1795,14 +1898,15 @@ class Handler(BaseHTTPRequestHandler):
 
         # The gate of the explicit yes (mcp_proxy): this request may unlock, open, disarm or
         # administer only when it answers a question of Domaestro with a clear yes
-        armed = armed_by_yes(turns, resume)
-        if armed:
+        armed = grant or armed_by_yes(turns, resume)
+        if armed is True:
             log.info("Explicit yes to a question: actions that need it are allowed in this request")
         token = mcp_proxy.GRANTS.open(armed)
         config = None
         try:
             config = request_mcp_config(token)
-            text, session_id = run_claude(prompt, resume, config, on_text)
+            text, session_id = run_claude(prompt, resume, config, on_text,
+                                          **({"advanced": True} if advanced else {}))
         except Exception as exc:  # noqa: BLE001 - always answer the speaker
             log.exception("Gateway failure")
             text, session_id = T["err_generic"], None
@@ -1814,10 +1918,10 @@ class Handler(BaseHTTPRequestHandler):
                 config.unlink(missing_ok=True)
 
         if session_id:
-            SESSIONS.put(turns + [("assistant", text)], session_id, prompt_id)
+            SESSIONS.put(turns + [("assistant", text)], session_id, prompt_id, advanced)
         log.info("Answer: %s", text.strip()[:500])
         HISTORY.add(session_id or cid, "assist", place_from_context(ha_context) or satellite_room,
-                    turns[-1][1], text)
+                    turns[-1][1], text, advanced=advanced)
         threading.Thread(target=write_logbook, args=(turns[-1][1], text), daemon=True).start()
 
         if stream:
@@ -1866,6 +1970,9 @@ def main():
     log.info("Speaks first: %s", "on" if spontaneous_enabled() else "off")
     log.info("Configuration files: %s", "readable (closed list, read only)" if config_access_enabled() else "off")
     log.info("Position of the person speaking: %s", "on" if position_enabled() else "off")
+    log.info("Advanced mode: %s", "%s, effort %s, %s s, %s steps, $%s" % tuple(
+        setting(n, True) for n in ("model", "effort", "timeout", "max_turns", "max_budget_usd"))
+        if advanced_enabled() else "off")
     if position_enabled():  # says in the log at once whether the device registry can be read
         threading.Thread(target=position.REGISTRY.get, daemon=True).start()
     threading.Thread(target=keep_hal_state, daemon=True).start()

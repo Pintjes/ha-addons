@@ -205,7 +205,7 @@ const T = {
         dirty: "Unsaved changes", lines: "lines", addsection: "Add a category", sectionname: "Category name", general: "General",
         sub: "Conversation history", placeholder: "Type a request", send: "Send", mic: "Talk",
         newconv: "New conversation", empty: "No conversation yet.",
-        local: "Home Assistant", assist: "Assist", thinking: "Claude is thinking", listening: "Listening…",
+        local: "Home Assistant", assist: "Assist", advanced: "Advanced", thinking: "Claude is thinking", listening: "Listening…",
         nohass: "Assist is available when this panel is opened from the Home Assistant sidebar.",
         nomic: "Microphone unavailable: HTTPS and the browser permission are required.",
         micframe: "Microphone access enabled, reloading the panel…", error: "Error", today: "Today", yesterday: "Yesterday",
@@ -242,7 +242,7 @@ const T = {
         dirty: "Modifications non enregistrées", lines: "lignes", addsection: "Ajouter une catégorie", sectionname: "Nom de la catégorie", general: "Général",
         sub: "Historique des conversations", placeholder: "Saisir une demande", send: "Envoyer", mic: "Parler",
         newconv: "Nouvelle conversation", empty: "Aucune conversation pour l'instant.",
-        local: "Home Assistant", assist: "Assist", thinking: "Claude réfléchit", listening: "Écoute en cours…",
+        local: "Home Assistant", assist: "Assist", advanced: "Avancé", thinking: "Claude réfléchit", listening: "Écoute en cours…",
         nohass: "Assist est disponible lorsque ce panneau est ouvert depuis la barre latérale de Home Assistant.",
         nomic: "Micro indisponible : connexion HTTPS et autorisation du navigateur requises.",
         micframe: "Accès au micro activé, rechargement du panneau…", error: "Erreur", today: "Aujourd'hui", yesterday: "Hier",
@@ -309,10 +309,10 @@ function fmtDay(ts) {
 }
 function fmtTime(ts) { return new Date(ts * 1000).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }); }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function row(who, text, ts, extra, home) {
+function row(who, text, ts, extra, home, tag) {
   const r = el("div", "row " + who + (extra ? " " + extra : ""));
   const b = el("div", "bubble", text);
-  if (who === "claude") { let a; if (home) { a = el("span", "avatar home", "🏠"); } else { a = el("img", "avatar"); a.src = "icon.png"; } r.append(a, b); if (ts) r.append(el("span", "time", fmtTime(ts))); }
+  if (who === "claude") { let a; if (home) { a = el("span", "avatar home", "🏠"); } else { a = el("img", "avatar"); a.src = "icon.png"; } r.append(a, b); if (ts) r.append(el("span", "time", fmtTime(ts) + (tag ? " · " + tag : ""))); }
   else { if (ts) r.append(el("span", "time", fmtTime(ts))); r.append(b); }
   return r;
 }
@@ -328,7 +328,7 @@ function renderItem(it) {
     const c = el("div", "conv"); c.append(el("span", null, sourceLabel(it) + " · " + fmtTime(it.ts)));
     list.append(c); lastConv = it.conv;
   }
-  list.append(row("user", it.user, null), row("claude", it.assistant, it.ts, null, it.source === "local"));
+  list.append(row("user", it.user, null), row("claude", it.assistant, it.ts, null, it.source === "local", it.advanced ? L.advanced : ""));
 }
 function resetFeed() {
   items = []; list.innerHTML = ""; lastDay = null; lastConv = null;

@@ -32,6 +32,21 @@ configuration:
   timeout:
     name: Timeout (seconds)
     description: Maximum time for one request.
+  advanced_model:
+    name: Advanced mode – model
+    description: "Model of the heavy requests. Empty: advanced mode off."
+  advanced_effort:
+    name: Advanced mode – effort
+    description: "Thinking effort in advanced mode."
+  advanced_max_turns:
+    name: Advanced mode – maximum steps
+    description: "Maximum number of tool steps per request in advanced mode."
+  advanced_max_budget_usd:
+    name: Advanced mode – budget per request (USD)
+    description: "Maximum cost of a request in advanced mode. 0 = no limit."
+  advanced_timeout:
+    name: Advanced mode – timeout (seconds)
+    description: "Maximum time for one request in advanced mode."
   gateway_api_key:
     name: Gateway key
     description: "API key required from clients. Empty: none."

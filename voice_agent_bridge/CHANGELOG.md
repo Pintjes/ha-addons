@@ -4,6 +4,18 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] - 2026-12-17
+
+### Added
+
+- Advanced mode: heavy requests go to a stronger model with its own limits, after a "yes" or with "in advanced mode, …".
+- Five options for the advanced mode: model, effort, steps, budget and timeout.
+
+### Changed
+
+- A request stopped by a limit ends with an offer of the advanced mode.
+- Disabled entities are searched before an answer says that something does not exist.
+
 ## [1.9.3] - 2026-12-13
 
 ### Fixed

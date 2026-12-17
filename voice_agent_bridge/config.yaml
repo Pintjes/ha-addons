@@ -1,5 +1,5 @@
 name: Domaestro
-version: "1.9.3"
+version: "1.10.0"
 slug: voice_agent_bridge
 url: https://github.com/Pintjes/ha-addons
 description: >-
@@ -39,6 +39,11 @@ options:
   max_turns: 12
   max_budget_usd: 0.5
   timeout: 90
+  advanced_model: claude-opus-5-5
+  advanced_effort: medium
+  advanced_max_turns: 30
+  advanced_max_budget_usd: 2
+  advanced_timeout: 180
   gateway_api_key: ""
   tool_search: true
   ha_tool_modules: all
@@ -66,6 +71,11 @@ schema:
   max_turns: int(1,50)
   max_budget_usd: float(0,10)
   timeout: int(10,600)
+  advanced_model: str?
+  advanced_effort: list(low|medium|high)
+  advanced_max_turns: int(1,50)
+  advanced_max_budget_usd: float(0,10)
+  advanced_timeout: int(10,600)
   gateway_api_key: password?
   tool_search: bool
   ha_tool_modules: str

@@ -14,6 +14,11 @@ to a question Domaestro asked just before. A tool call that unlocks, opens or di
 switch or button of a door, gate or garage, or changes the configuration of Home Assistant is
 refused here, in code, unless the request is armed: whatever the model decides, it never
 reaches Home Assistant without that yes. An unknown token is refused (404).
+
+The yes to the advanced mode opens less (CONFIG): changes to dashboards, automations, scripts,
+scenes, helpers and the registry, sent whole so that they can be read here. Anything that touches
+a lock, a cover, a valve, an alarm, a door or a gate, and every removal, restart, update or
+service call that needs the yes, still waits for a yes of its own.
 """
 
 import json
@@ -69,6 +74,69 @@ REFUSED = ("Refused by Domaestro, nothing was done: this action (unlocking, open
            "gate or garage, or a change to the configuration of Home Assistant) needs the explicit "
            "yes of the user. Ask one short question (\"Do you confirm that I ...?\") and stop; do it "
            "only in the next request, after a clear yes.")
+
+# --------------------------------------------------------------------------
+# The yes to the advanced mode
+# --------------------------------------------------------------------------
+
+CONFIG = "config"  # the grant of a request that answers yes to the advanced mode
+# Tools that write what Home Assistant runs later: only these arguments, the whole config among them
+# (a python_transform does not show what it changes; run_actions, run_sequence, activate... run now)
+RUNNABLE = {"ha_config_set_automation", "ha_config_set_script", "ha_config_set_scene"}
+RUNNABLE_ARGS = {"entity_id", "script_id", "scene_id", "config", "config_hash", "force_replace", "category",
+                 "enabled", "wait", "BestPracticeKey", "MandatoryBPS"}
+CONFIG_TOOLS = RUNNABLE | {
+    "ha_config_set_dashboard", "ha_config_set_helper", "ha_config_set_group", "ha_config_set_label",
+    "ha_config_set_category", "ha_set_area_or_floor", "ha_set_entity", "ha_set_device", "ha_manage_energy_prefs"}
+# Words that name an opening, between non-letters: open_cover, lock.front, domain: lock, alarm_disarm
+_TOUCHES = re.compile(r"(?<![a-z])(lock|unlock|unlocked|cover|valve|alarm_control_panel|disarm|disarmed)(?![a-z])")
+# Services that run anything, and a service whose name is a template (unknown here)
+_RUNS_ANYTHING = re.compile(r"(?<![a-z_])(shell_command|python_script|rest_command|hassio|pyscript)\.|"
+                            r"(?<![a-z_])homeassistant\.(?!turn_on|turn_off|toggle|update_entity)[a-z]")
+_SERVICE_KEYS = ("action", "service", "perform_action", "service_template")
+_DEVICE_ID = re.compile(r"\b[0-9a-f]{32}\b")
+
+REFUSED_ADVANCED = (
+    "Refused by Domaestro, nothing was done: the yes to the advanced mode does not cover this call. It covers "
+    "dashboards, automations, scripts, scenes, helpers, areas and entities, with the whole config in one call "
+    "(no python_transform, nothing run now). It does not cover what touches a lock, a cover, a valve, an alarm, a "
+    "door, a gate or a garage, nor a removal, a restart or an update. Finish the rest of the request, then "
+    "ask one short question for this part (\"Do you confirm that I ...?\"); do it only in the next request, after "
+    "a clear yes.")
+
+
+def _templated_service(value) -> bool:
+    if isinstance(value, dict):
+        return any((k in _SERVICE_KEYS and isinstance(v, str) and "{" in v) or _templated_service(v)
+                   for k, v in value.items())
+    if isinstance(value, list):
+        return any(_templated_service(v) for v in value)
+    return False
+
+
+def advanced_allows(tool: str, args) -> bool:
+    """True when the yes to the advanced mode is enough for this tool call."""
+    args = args if isinstance(args, dict) else {}
+    if tool not in CONFIG_TOOLS:
+        return False
+    if tool in ("ha_config_set_dashboard", "ha_manage_energy_prefs"):
+        return True  # what is shown, never what is run
+    if tool in RUNNABLE and any(v for k, v in args.items() if k not in RUNNABLE_ARGS):
+        return False
+    if tool == "ha_config_set_helper" and args.get("helper_type") == "config_subentry":
+        return False  # the settings of an integration
+    if tool == "ha_set_entity" and not args.get("entity_id"):
+        return False  # the settings of every entity
+    args = {k: v for k, v in args.items() if k not in ("BestPracticeKey", "config_hash")}  # not a config
+    text = memory.fold(json.dumps(args, ensure_ascii=False))
+    if _TOUCHES.search(text) or _RUNS_ANYTHING.search(text) or _templated_service(args):
+        return False
+    if "homeassistant." in text and _wide(args):
+        return False  # on every entity of an area or a device: may hold a lock or a garage
+    if "use_blueprint" in text and _DEVICE_ID.search(text):
+        return False  # a device given to a blueprint: what it does is unknown here
+    return not any(opening_entity(e) for e in blocked.entities_in(args))
+
 
 entity_name = lambda entity_id: ""  # noqa: E731 - set by the gateway: the friendly name, or ""
 
@@ -152,16 +220,17 @@ def needs_yes(tool: str, args) -> bool:
 
 
 class Grants:
-    """The addresses of the requests in progress: token -> armed (a clear yes was given)."""
+    """The addresses of the requests in progress: token -> armed: True (a clear yes was given),
+    CONFIG (a yes to the advanced mode) or False."""
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._items: dict[str, bool] = {}
+        self._items: dict[str, bool | str] = {}
 
-    def open(self, armed: bool) -> str:
+    def open(self, armed: bool | str) -> str:
         token = secrets.token_urlsafe(16)
         with self._lock:
-            self._items[token] = bool(armed)
+            self._items[token] = CONFIG if armed == CONFIG else armed is True
         return token
 
     def close(self, token: str):
@@ -169,7 +238,7 @@ class Grants:
             self._items.pop(token, None)
 
     def get(self, token: str):
-        """True (armed), False (not armed), or None (unknown token)."""
+        """True (armed), CONFIG (advanced mode), False (not armed), or None (unknown token)."""
         with self._lock:
             return self._items.get(token)
 
@@ -177,7 +246,7 @@ class Grants:
 GRANTS = Grants()
 
 
-def refusals(body: bytes, armed: bool):
+def refusals(body: bytes, armed: bool | str):
     """The answer that refuses the tool calls of this message, or None to let it through.
     A call on a blocked entity (Security tab) is refused even after the explicit yes."""
     if not body:
@@ -198,7 +267,11 @@ def refusals(body: bytes, armed: bool):
             log.warning("Refused, blocked entity: %s %s", name, ", ".join(hits))
             refused.append(m)
             text = blocked.REFUSED
-        elif not armed and needs_yes(name, params.get("arguments")):
+        elif armed is not True and needs_yes(name, params.get("arguments")):
+            if armed == CONFIG:
+                if advanced_allows(name, params.get("arguments")):
+                    continue
+                text = REFUSED_ADVANCED if text is REFUSED else text
             log.warning("Refused without an explicit yes: %s %s", name,
                         json.dumps(params.get("arguments"), ensure_ascii=False)[:200])
             refused.append(m)

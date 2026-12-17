@@ -32,6 +32,21 @@ configuration:
   timeout:
     name: Délai maximum (secondes)
     description: Durée maximum d'une demande.
+  advanced_model:
+    name: Mode avancé – modèle
+    description: "Modèle des demandes lourdes. Vide : mode avancé désactivé."
+  advanced_effort:
+    name: Mode avancé – effort
+    description: "Effort de réflexion en mode avancé."
+  advanced_max_turns:
+    name: Mode avancé – étapes maximum
+    description: "Nombre maximum d'étapes d'outils par demande en mode avancé."
+  advanced_max_budget_usd:
+    name: Mode avancé – budget par demande (USD)
+    description: "Coût maximal d'une demande en mode avancé. 0 = pas de limite."
+  advanced_timeout:
+    name: Mode avancé – délai maximum (secondes)
+    description: "Durée maximum d'une demande en mode avancé."
   gateway_api_key:
     name: Clé de la passerelle
     description: "Clé API exigée des clients. Vide : aucune."
