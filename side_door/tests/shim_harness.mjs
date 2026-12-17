@@ -119,6 +119,10 @@ const container = page.navigator.serviceWorker;
 const out = {};
 if (asked.flow === "router") {
   page.location.pathname = BASE + (asked.path || "");
+  Object.defineProperty(page.location, "href", {
+    get() { return ORIGIN + this.pathname; }, set(url) { moved.push("goes " + url); },
+  });
+  page.location.toString = function () { return this.href; };
   out.result = await run(asked.code);
   out.moved = moved;
 } else if (asked.flow === "cookies") {

@@ -4,6 +4,13 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.12.1] - 2026-12-17
+
+### Fixed
+
+- An app made with SvelteKit could load its page again without end (since 2.12.0).
+- An app made with Vue Router opens on its own page.
+
 ## [2.12.0] - 2026-12-17
 
 ### Added

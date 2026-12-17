@@ -908,9 +908,13 @@ class ServiceWorkers(unittest.TestCase):
                                           "side_door.__Host-id=6; path=" + INGRESS + "/app/one/; secure",
                                           "b=7; Secure"])
 
-    def router(self, code, path=""):
-        """A script of an app as nginx sends it, then run in its page."""
+    def router(self, code, path="", page=""):
+        """A script of an app as nginx sends it, then run in its page (after
+        the script written in the page itself)."""
         script = Answers.answer(Answers(), {"Content-Type": "text/javascript"}, [code], several=True)["body"]
+        if page:
+            html = Answers.answer(Answers(), chunks=[f"<html><head></head><script>{page}</script></html>"], several=True)["body"]
+            script = re.search(r"</script></head><script>(.*)</script></html>$", html, re.S).group(1) + "\n" + script
         return script, node("shim_harness.mjs", json.dumps({"flow": "router", "code": script, "path": path}))
 
     def test_a_router_sees_the_address_of_the_app(self):
@@ -940,16 +944,46 @@ class ServiceWorkers(unittest.TestCase):
         self.assertEqual(self.router("let u='/x',e=window;location.href=u;e.location.assign('/y')")[1]["moved"],
                          ["goes " + full + "x", "goes " + full + "y"])
 
+    def test_vue_router_sees_the_address_of_the_app(self):
+        # As Vue Router 4 and 5 write it once minified
+        vue = ("function I(e,t){let{pathname:n,search:r,hash:i}=t;return n+r+i}"
+               "function z(e){let{history:t,location:n}=window,r={value:I(e,n)};return[r.value,t===history]}"
+               "let c=({state:a})=>I(``,location);return[z(``),c({}),I(``,location)]")
+        script, out = self.router(vue, "a/b")
+        self.assertIn("{history:t,location:n}=document.__sd_view,", script)
+        self.assertEqual(out["result"], [["/a/b", True], "/a/b", "/a/b"])
+        for code, expected in (("const { history, location } = window;\nreturn location.pathname", "/a/b"),
+                               ("return new URL('c', location).href", "https://ha.test/a/c"),
+                               ("return new URL(`?x`,location).href", "https://ha.test/a/b?x")):
+            self.assertEqual(self.router(code, "a/b")[1]["result"], expected, code)
+
+    def test_an_app_is_not_loaded_again_without_end(self):
+        """2.12.0: SvelteKit compares two readings of its address when it starts."""
+        start = "if(document.URL!==location.href){location.href=location.href}return[new URL(location.href).pathname,globalThis.base]"
+        _, out = self.router(start, "photos", page='globalThis.base="";')
+        self.assertEqual((out["result"], out["moved"]), (["/photos", ""], []))
+        # A page that finds by itself the path it is served under keeps the real address
+        for where, page in (("photos", 'globalThis.base=new URL(".", location).pathname.slice(0, -1);'),
+                            ("photos/7", "globalThis.base=new URL('..', location).pathname.slice(0, -1);")):
+            _, out = self.router(start, where, page=page)
+            self.assertEqual((out["result"], out["moved"]),
+                             ([INGRESS + "/app/one/" + where, INGRESS + "/app/one"], []), page)
+        self.assertEqual(self.router("let{window:i=document.defaultView}={};return i.location.pathname", "photos",
+                                     page='new URL(".", location).pathname;')[1]["result"], INGRESS + "/app/one/photos")
+
     def test_a_location_of_the_app_itself_is_left_as_it_is(self):
         for code, expected in (("let location={pathname:'/mine'};return location.pathname", "/mine"),
                                ("let h={location:{href:'#z'}};return h.location.href", "#z"),
                                ("let a={b:{location:{pathname:'/deep'}}};return a.b.location.pathname", "/deep"),
                                ("let location='a-b';return location.replace('-','+')", "a+b"),
-                               ("let n;try{n.location.pathname}catch(e){return e instanceof TypeError}", True)):
+                               ("let n;try{n.location.pathname}catch(e){return e instanceof TypeError}", True),
+                               ("function f(a,location){return location}let g=(a,location)=>location;return f(1,2)+g(1,3)", 5),
+                               ("function f(location){return location}return f('x')", "x"),
+                               ("try{throw 1}catch(location){return location}", 1)):
             self.assertEqual(self.router(code)[1]["result"], expected, code)
         same = ('import a from"./location.href.js";x="location.pathname";y=my_location.href;z=$location.href;'
                 "w=geolocation.pathname;v={location:1};u=location.hash;t=location.hrefs;s=document.defaultView.getComputedStyle(q);"
-                "if(document.defaultView===r)k()")
+                "if(document.defaultView===r)k();l='Near (location)';m='a, location)';n={location:1};window=1;{location}=windows")
         self.assertEqual(Answers.answer(Answers(), {"Content-Type": "text/javascript"}, [same])["body"], same)
         # A text shown in a page is not a script; without inject_script, nothing is touched
         page = "<html><head></head><body><code>location.href</code></body></html>"

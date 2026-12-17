@@ -131,15 +131,29 @@
   // The address bar read another way (see routerAddresses in njs/side_door.js):
   // what the app calls "location" is replaced when it is the one of the browser,
   // and given back as it is when it is something of its own
+  var ownPath = false;
   Object.defineProperty(window, "__sd_here", {
-    value: function (value) { return value === real ? fake : value; }
+    value: function (value) { return value === real && !ownPath ? fake : value; }
+  });
+  // A page that works out by itself the path it is served under: from there on
+  // its scripts see the real address, which is the one they expect
+  Object.defineProperty(window, "__sd_own", {
+    value: function (value) { ownPath = true; return value; }
+  });
+  // The address of the page, as the address bar: an app that finds them
+  // different loads its page again, without end
+  ["URL", "documentURI"].forEach(function (name) {
+    Object.defineProperty(document, name, {
+      get: function () { return ownPath ? real.href : shownHref(); },
+      configurable: true
+    });
   });
   // The window, with the address bar of the app. Its functions only work when
   // called on the window itself; what is made with "new" is left as it is.
   if (window.Proxy) {
     var view = new Proxy({}, {
       get: function (target, name) {
-        if (name === "location") return fake;
+        if (name === "location") return ownPath ? real : fake;
         var value = window[name];
         return typeof value === "function" && !value.prototype ? value.bind(window) : value;
       },

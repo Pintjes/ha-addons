@@ -132,7 +132,8 @@ class Live(unittest.TestCase):
 
     def test_routers_read_the_address_of_the_app(self):
         self.assertEqual(get("/app/one/router.js")[2], b"let{window:i=document.__sd_view}=r;"
-                         b"a=globalThis.__sd_here(location).pathname+globalThis.__sd_here(e.location).href;")
+                         b"a=globalThis.__sd_here(location).pathname+globalThis.__sd_here(e.location).href;"
+                         b"let{history:t,location:n}=document.__sd_view;I(e,globalThis.__sd_here(location));")
 
     def test_scope_of_a_service_worker_stays_in_the_app(self):
         self.assertEqual(get("/app/one/sw.js")[1].get("Service-Worker-Allowed"), APP)

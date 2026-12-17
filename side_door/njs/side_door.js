@@ -206,9 +206,15 @@ function movePaths(text, prefix, base, ingress) {
 //   touched. The new text starts with a name, never with "(": a line before it
 //   may have no semicolon.
 // - "window = document.defaultView" as a default value (React Router): the
-//   window then seen has the address bar of the app.
+//   window then seen has the address bar of the app. The same for
+//   "{history, location} = window" (Vue Router).
+// - "read(base,location)": handed over whole, as the last argument of a call.
+//   What is followed by "{" or "=>" is the definition of a function.
 function routerAddresses(text) {
     return text
+        .replace(/([\w$]\(|,)location\)(?!\s*(\{|=>))/g, '$1globalThis.__sd_here(location))')
+        .replace(/(\bnew URL\([^()\n]{1,200},\s+)location(\s*\))/g, '$1globalThis.__sd_here(location)$2')
+        .replace(/(\{[\w$\s:,]{0,200}\blocation\b[\w$\s:,]{0,200}\}\s*=\s*)window(?![\w$.([])/g, '$1document.__sd_view')
         .replace(/(^|[^\w$.'"\/-])([A-Za-z_$][\w$]*\.)?location(?=\s*\??\.\s*(pathname|href|assign|replace)(?![\w$]))/g,
             '$1globalThis.__sd_here($2location)')
         .replace(/(\bwindow\s*(:\s*[\w$]+\s*)?=\s*)document\.defaultView(?![\w$.([])/g, '$1document.__sd_view')
@@ -253,6 +259,10 @@ function rewrite(r, a, type, text) {
             text = routerAddresses(text);
         }
         if (type === 'html') {
+            // A page that works out by itself the path it is served under
+            // (SvelteKit) needs no help: its scripts see the real address
+            text = text.replace(/(\bnew URL\(\s*("[^"\n]{0,200}"|'[^'\n]{0,200}')\s*,\s*)location(\s*\)\.pathname)/g,
+                '$1globalThis.__sd_own(location)$3');
             // data-own: the address of the app itself, so that the script can
             // put it back in what the app sends (see web/shim.js)
             var tag = '<script src="' + (r.variables.sd_prefix || '') + '/side_door_shim.js" data-base="'
