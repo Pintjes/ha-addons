@@ -6,6 +6,7 @@ python side_door/tests/upstream.py   (listens on 127.0.0.1:8000)
 """
 import gzip
 import json
+import pathlib
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -18,6 +19,12 @@ PAGE = (
     f'<img src="{OWN}i.png"><script integrity="sha256-abc" src="/s.js"></script>'
     '<script>r.resolveUrl("/web");e.baseHref="/";var h=window.location.href;</script></body></html>'
 )
+# The app of test_browser.py, and the page it ends on
+BROWSER = ('<!doctype html><html><head><script type="importmap">{"imports": {"mapped": "/module.js"}}</script></head>'
+           "<body><script src=/browser.js></script></body></html>")
+BROWSER_END = ('<!doctype html><html><body><pre id="seen"></pre><script>'
+               'document.getElementById("seen").textContent = sessionStorage.getItem("seen");</script></body></html>')
+POSTED = []
 LATIN1 = '<html><head></head><body>café crème <a href="/x">l</a></body></html>'.encode("latin-1")
 
 
@@ -31,6 +38,11 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        POSTED.append(body.decode("utf-8", "replace"))
+        self.answer(200, body, [("Content-Type", "text/plain")])
 
     def do_GET(self):
         path = self.path.split("?")[0]
@@ -52,6 +64,17 @@ class App(BaseHTTPRequestHandler):
         elif path == "/sw.js":
             self.answer(200, b"self.addEventListener('fetch', function () {});",
                         [("Content-Type", "text/javascript"), ("Service-Worker-Allowed", "/")])
+        elif path == "/speaks-for-the-address":
+            self.answer(200, b"ok", [("Content-Type", "text/plain"), ("Clear-Site-Data", '"*"'), ("Alt-Svc", 'h3=":443"'),
+                                     ("Strict-Transport-Security", "max-age=31536000; includeSubDomains")])
+        elif path in ("/browser", "/browser-end"):
+            self.answer(200, (BROWSER if path == "/browser" else BROWSER_END).encode(), html)
+        elif path in ("/browser.js", "/module.js"):
+            text = (pathlib.Path(__file__).with_name("browser.js").read_bytes() if path == "/browser.js"
+                    else b'export default "module";')
+            self.answer(200, text, [("Content-Type", "text/javascript; charset=utf-8")])
+        elif path == "/posted":
+            self.answer(200, json.dumps(POSTED).encode(), [("Content-Type", "application/json")])
         elif path == "/router.js":
             # How the routers of single-page apps read the address
             self.answer(200, b"let{window:i=document.defaultView}=r;a=location.pathname+e.location.href;"

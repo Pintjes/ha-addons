@@ -68,6 +68,13 @@
       return false;
     }
   }
+  function schemeOf(value) {
+    try {
+      return new URL(String(value), shownHref()).protocol;
+    } catch (error) {
+      return "http:";
+    }
+  }
   // An app that sends the browser to another site (a login service) tells it
   // where to come back. That address is the one the app sees; it becomes,
   // plain or encoded, the address of the panel followed by the page to open.
@@ -82,8 +89,13 @@
     return text;
   }
   // Going to a page. Another site is opened in the whole window, not in the
-  // panel: login pages refuse to be shown inside another page.
+  // panel: login pages refuse to be shown inside another page. What is not a
+  // page of a site (blob:, data:, mailto:) is opened by the app itself.
   function go(how, value) {
+    if (!/^https?:$/.test(schemeOf(value))) {
+      real[how](String(value));
+      return;
+    }
     if (!elsewhere(value)) {
       real[how](fix(value));
       return;
@@ -177,6 +189,19 @@
     };
   });
 
+  // What nothing above can catch ("location = '/x'" among others): the browser
+  // says where the page is about to go. The data of a form would be lost: left.
+  if (window.navigation && window.navigation.addEventListener) {
+    window.navigation.addEventListener("navigate", function (event) {
+      var to = event.destination && event.destination.url;
+      if (!to || !event.cancelable || event.hashChange || event.formData || event.downloadRequest !== null) return;
+      if (event.navigationType !== "push" && event.navigationType !== "replace") return;
+      if (elsewhere(to) || !/^https?:$/.test(schemeOf(to)) || under(new URL(to).pathname)) return;
+      event.preventDefault();
+      real[event.navigationType === "replace" ? "replace" : "assign"](fix(to));
+    });
+  }
+
   // What the app sends back. The add-on moved the addresses of the app in
   // what it received; when the app sends that text back (a page it edits, its
   // settings), the addresses are put back as the app wrote them, so that its
@@ -231,6 +256,33 @@
       return originalFetch.call(this, input, init);
     };
   }
+  // A request prepared before it is sent. Its address is corrected when it is
+  // made: made again later with its data, a browser refuses to send it over
+  // HTTP/1.1
+  if (window.Request && window.Proxy && window.Reflect) {
+    window.Request = new Proxy(window.Request, {
+      construct: function (target, args, made) {
+        if (typeof args[0] === "string" || args[0] instanceof URL) args[0] = fix(args[0]);
+        if (args[1] && args[1].body !== undefined && args[1].body !== null) {
+          var body = unfixBody(args[1].body);
+          if (body !== args[1].body) args[1] = Object.assign({}, args[1], { body: body });
+        }
+        return Reflect.construct(target, args, made);
+      }
+    });
+  }
+  // Calls that take an address first: a farewell message, the script of an
+  // audio or paint worklet
+  [[window.Navigator, "sendBeacon"], [window.Worklet, "addModule"]].forEach(function (pair) {
+    var proto = pair[0] && pair[0].prototype;
+    var original = proto && proto[pair[1]];
+    if (!original) return;
+    proto[pair[1]] = function (url) {
+      var args = Array.prototype.slice.call(arguments);
+      args[0] = fix(url);
+      return original.apply(this, args);
+    };
+  });
   var originalOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     var args = Array.prototype.slice.call(arguments);
@@ -436,6 +488,13 @@
     } catch (error) { /* kept as it is */ }
   });
 
+  // A list of pictures: "/a.png 1x, /b.png 2x"
+  function fixPictures(value) {
+    if (typeof value !== "string") return value;
+    return value.replace(/(^\s*|\s[\d.]+[wxh]\s*,\s*|,\s+)(\/(?!\/)[^\s,]*)/g, function (all, before, path) {
+      return before + (under(path.split(/[?#]/)[0]) ? path : base + path.slice(1));
+    });
+  }
   // Addresses the app puts on elements it creates
   [
     [window.HTMLScriptElement, "src"], [window.HTMLImageElement, "src"],
@@ -443,14 +502,17 @@
     [window.HTMLIFrameElement, "src"], [window.HTMLSourceElement, "src"],
     [window.HTMLMediaElement, "src"], [window.HTMLFormElement, "action"],
     [window.HTMLButtonElement, "formAction"], [window.HTMLInputElement, "formAction"],
-    [window.HTMLVideoElement, "poster"]
+    [window.HTMLVideoElement, "poster"], [window.HTMLObjectElement, "data"],
+    [window.HTMLEmbedElement, "src"], [window.HTMLTrackElement, "src"],
+    [window.HTMLAreaElement, "href"], [window.HTMLBaseElement, "href"],
+    [window.HTMLImageElement, "srcset", fixPictures], [window.HTMLSourceElement, "srcset", fixPictures]
   ].forEach(function (pair) {
     var proto = pair[0] && pair[0].prototype;
     var found = proto && Object.getOwnPropertyDescriptor(proto, pair[1]);
     if (!found || !found.set) return;
     Object.defineProperty(proto, pair[1], {
       get: found.get,
-      set: function (value) { found.set.call(this, fix(value)); },
+      set: function (value) { found.set.call(this, (pair[2] || fix)(value)); },
       configurable: true,
       enumerable: found.enumerable
     });
@@ -585,6 +647,29 @@
     }
   }
 
+  // The messages between pages go to everything at the address of Home
+  // Assistant too: each app has its own channels, shared with its workers
+  // (web/worker.js)
+  if (window.BroadcastChannel && window.Proxy && window.Reflect) {
+    var channelName = Object.getOwnPropertyDescriptor(BroadcastChannel.prototype, "name");
+    if (channelName && channelName.get) {
+      Object.defineProperty(BroadcastChannel.prototype, "name", {
+        get: function () {
+          var name = channelName.get.call(this);
+          return name.indexOf(part) === 0 ? name.slice(part.length) : name;
+        },
+        configurable: true,
+        enumerable: channelName.enumerable
+      });
+    }
+    window.BroadcastChannel = new Proxy(window.BroadcastChannel, {
+      construct: function (target, args, made) {
+        if (args.length) args[0] = part + args[0];
+        return Reflect.construct(target, args, made);
+      }
+    });
+  }
+
   // Side Door changed (its version or its configuration) since this app was
   // last opened in this browser: what the workers of the app kept was
   // rewritten another way, and would be served as it is. Its workers and its
@@ -660,10 +745,28 @@
     });
   }
 
+  // The address of a drawing (SVG): "#icon" is in the page itself and stays
+  function fixDrawing(value) {
+    return /^\/(?!\/)/.test(String(value)) ? fix(value) : value;
+  }
+  var DRAWN = /^(use|image|a|script)$/;
+  var originalSetAttributeNS = Element.prototype.setAttributeNS;
+  if (originalSetAttributeNS) {
+    Element.prototype.setAttributeNS = function (space, name, value) {
+      if (/^(xlink:)?href$/.test(String(name)) && DRAWN.test(this.tagName)) value = fixDrawing(value);
+      return originalSetAttributeNS.call(this, space, name, value);
+    };
+  }
   var originalSetAttribute = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function (name, value) {
     var lower = String(name).toLowerCase();
-    if (((lower === "src" || lower === "href") && /^(SCRIPT|IMG|LINK|A|IFRAME|SOURCE|VIDEO|AUDIO)$/.test(this.tagName)) ||
+    if (lower === "srcset" && /^(IMG|SOURCE)$/.test(this.tagName)) {
+      value = fixPictures(String(value));
+    } else if ((lower === "href" || lower === "xlink:href") && DRAWN.test(this.tagName)) {
+      value = fixDrawing(value);
+    } else if (((lower === "src" || lower === "href") &&
+         /^(SCRIPT|IMG|LINK|A|IFRAME|SOURCE|VIDEO|AUDIO|TRACK|EMBED|AREA|BASE)$/.test(this.tagName)) ||
+        (lower === "data" && this.tagName === "OBJECT") ||
         (lower === "action" && this.tagName === "FORM") ||
         (lower === "formaction" && /^(BUTTON|INPUT)$/.test(this.tagName)) ||
         (lower === "poster" && this.tagName === "VIDEO")) {
@@ -675,11 +778,14 @@
   // HTML the app inserts as a block (innerHTML, outerHTML, insertAdjacentHTML):
   // the paths starting with "/" in its address attributes are moved, as the
   // add-on does in the pages it relays
-  var IN_HTML = /(\s(?:href|src|action|formaction|poster)\s*=\s*)(["'])(\/(?!\/)[^"']*)/gi;
+  var IN_HTML = /(\s(?:href|xlink:href|src|action|formaction|poster|data)\s*=\s*)(["'])(\/(?!\/)[^"']*)/gi;
+  var PICTURES = /(\ssrcset\s*=\s*)("[^"]*"|'[^']*')/gi;
   function fixHtml(text) {
     if (typeof text !== "string" || text.indexOf("=") === -1) return text;
     return text.replace(IN_HTML, function (all, start, quote, path) {
       return start + quote + (under(path.split(/[?#]/)[0]) ? path : base + path.slice(1));
+    }).replace(PICTURES, function (all, start, list) {
+      return start + list.charAt(0) + fixPictures(list.slice(1, -1)) + list.charAt(0);
     });
   }
   ["innerHTML", "outerHTML"].forEach(function (name) {

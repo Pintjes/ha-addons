@@ -139,6 +139,8 @@ jobs:
           docker run -d --name sd-live --network host -v /tmp/sd-live:/data sd-test
           sleep 4
           python3 side_door/tests/test_live.py -v || { docker logs sd-live; exit 1; }
+          CHROME="$(command -v google-chrome)" && [ -n "$CHROME" ] || exit 1
+          CHROME="$CHROME" python3 side_door/tests/test_browser.py -v || { docker logs sd-live; exit 1; }
           docker logs sd-live
           # A stop must be quick and clean: 0, not killed after the timeout
           for sig in TERM QUIT; do

@@ -48,7 +48,7 @@ PREFIXES = [
     'srcset="', "srcset='", "url(", 'url("', "url('",
     'fetch("', "fetch('", ";url=",
     # Scripts that load other scripts (JavaScript modules)
-    'from"', "from'", 'from "', "from '", 'import"', "import'", 'import "', "import '", 'import("', "import('",
+    'from"', "from'", 'from "', "from '", 'import"', "import'", 'import "', "import '", 'import("', "import('", "import(`",
 ]
 
 HEAD = """\
@@ -210,6 +210,12 @@ APP_LOCATION = """\
             proxy_buffering off;
             # The page is shown inside the Home Assistant panel
             proxy_hide_header X-Frame-Options;
+            # These speak for a whole address, the one of Home Assistant here:
+            # they would empty its storage (and log out), force HTTPS on it and
+            # its subdomains, or move it to another server
+            proxy_hide_header Clear-Site-Data;
+            proxy_hide_header Strict-Transport-Security;
+            proxy_hide_header Alt-Svc;
             js_header_filter sd.headers;
             js_body_filter sd.body buffer_type=buffer;
 %(rewrite)s        }
@@ -1449,11 +1455,18 @@ def main():
 
 # What follows "?" in an address: it may hold a token of the app
 PARAMETERS = re.compile(r"\?[^\s\"']*")
+# The address of Home Assistant: a log is often shown in public to get help
+HOME_ADDRESS = re.compile(r', (?:host|referrer): "[^"]*"')
+
+
+def discreet_line(line):
+    """A line of nginx as the log may show it."""
+    return PARAMETERS.sub("?...", HOME_ADDRESS.sub("", line))
 
 
 def run_nginx():
-    """Runs nginx and relays what it says, without the parameters of the
-    addresses: nginx writes whole addresses in its error messages."""
+    """Runs nginx and relays what it says (see discreet_line): nginx writes
+    whole addresses in its error messages."""
     child = subprocess.Popen(["nginx", "-c", CONF], stderr=subprocess.PIPE, text=True, errors="replace")
 
     def stop(signum, frame):
@@ -1465,7 +1478,7 @@ def run_nginx():
     for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGQUIT):
         signal.signal(signum, stop)
     for line in child.stderr:
-        sys.stderr.write(PARAMETERS.sub("?...", line))
+        sys.stderr.write(discreet_line(line))
         sys.stderr.flush()
     return child.wait()
 

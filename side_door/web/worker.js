@@ -138,6 +138,20 @@
   }
   ["WebSocket", "EventSource"].forEach(function (name) { wrapAddress(name, function (value) { return fix(value); }); });
 
+  // The channels of the app: its own part, as in its pages
+  var channelName = self.BroadcastChannel && Object.getOwnPropertyDescriptor(self.BroadcastChannel.prototype, "name");
+  if (channelName && channelName.get) {
+    Object.defineProperty(self.BroadcastChannel.prototype, "name", {
+      get: function () {
+        var name = channelName.get.call(this);
+        return name.indexOf(PART) === 0 ? name.slice(PART.length) : name;
+      },
+      configurable: true,
+      enumerable: channelName.enumerable
+    });
+  }
+  wrapAddress("BroadcastChannel", function (name) { return PART + name; });
+
   // A worker made inside this one: the same as in the pages (web/shim.js)
   function marked(address, kind) {
     var url;

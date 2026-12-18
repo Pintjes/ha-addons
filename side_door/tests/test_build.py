@@ -373,10 +373,16 @@ class Build(unittest.TestCase):
 
     def test_log_of_nginx_loses_the_parameters_of_addresses(self):
         line = '[error] connect() failed, request: "GET /app/p/hubs?type=2&X-Plex-Token=SECRET HTTP/1.1", ' \
-               'upstream: "https://[2606::1]:443/hubs?X-Plex-Token=SECRET", referrer: "http://ha/x?app=Plex"'
-        clean = run.PARAMETERS.sub("?...", line)
+               'upstream: "https://[2606::1]:443/hubs?X-Plex-Token=SECRET", host: "ha.example.org:8123", ' \
+               'referrer: "https://ha.example.org:8123/api/hassio_ingress/TOKEN/x?app=Plex"\n'
+        clean = run.discreet_line(line)
         self.assertNotIn("SECRET", clean)
-        self.assertEqual(clean.count("?..."), 3)
+        self.assertEqual(clean.count("?..."), 2)
+        # A log is shown in public to get help: not the address of Home Assistant
+        self.assertNotIn("ha.example.org", clean)
+        self.assertNotIn("TOKEN", clean)
+        self.assertIn("2606::1", clean)
+        self.assertTrue(clean.endswith('"\n'))
 
     def test_way_back_from_a_login_never_leaves_the_app(self):
         shell = build({"apps": [A, B]})[2]
@@ -550,6 +556,46 @@ class Answers(unittest.TestCase):
                                   options={"rewrite_prefixes": extra} if extra else None)
                 self.assertNotEqual(expected, text)
                 self.assertEqual(out["body"], expected, (seed, base, extra))
+
+    def test_the_script_comes_first_in_every_page(self):
+        tag = re.escape(f'<script src="{INGRESS}/side_door_shim.js"') + "[^>]*></script>"
+        for before, after in (("<html><head>", "<title>a</title></head></html>"), ("<!doctype html><HEAD lang=a>", "<p>"),
+                              ("<!doctype html>\n<html>", "<body><p>"), ("<!DOCTYPE html>", "<title>a</title>"),
+                              ("<!-- <head> --><html><!-- <p> -->", "<script>a</script>"), ("<p></p><head>", "</head>"),
+                              ("<!doctype html><!--\n<head>\n-->", "<meta charset=utf-8>")):
+            for chunks in ([before + after], (before + after).splitlines(True)):
+                out = self.answer(chunks=chunks)["body"]
+                self.assertRegex(out, "^" + re.escape(before) + tag + re.escape(after) + "$")
+        # A piece of a page, asked by the app itself
+        for text in ("<tr><td>1</td></tr>", "<header>a</header>", "plain"):
+            self.assertEqual(self.answer(chunks=[text])["body"], text)
+
+    def test_every_way_to_write_a_path_in_a_page_is_moved(self):
+        one = INGRESS + "/"
+        for text, expected in (
+                ("<a href=/x>", "<a href=~x>"), ("<script src=/a.js></script>", "<script src=~a.js></script>"),
+                ('<a class="b" HREF = "/x">', '<a class="b" HREF = "~x">'), ("<a href=/>", "<a href=~>"),
+                ('<object data="/x.pdf">', '<object data="~x.pdf">'),
+                ('<meta http-equiv="refresh" content="0; url=/x">', '<meta http-equiv="refresh" content="0; url=~x">'),
+                ("<meta http-equiv=refresh content=\"5;URL='/x'\">", "<meta http-equiv=refresh content=\"5;URL='~x'\">"),
+                ('<img srcset="/a.png 1x, /b.png 2x">', '<img srcset="~a.png 1x, ~b.png 2x">'),
+                ("<img srcset='a.png 1x,/b.png 2x, //cdn.test/c.png 3x'>", "<img srcset='a.png 1x,~b.png 2x, //cdn.test/c.png 3x'>"),
+                ('<script type="importmap">{"imports": {"a": "/a.js", "/b/": "/b/", "c": "./c.js"}}</script>',
+                 '<script type="importmap">{"imports": {"a": "~a.js", "~b/": "~b/", "c": "./c.js"}}</script>')):
+            out = self.answer(chunks=["<html><head></head><body>" + text + "</body></html>"])["body"]
+            self.assertIn("<body>" + expected.replace("~", one) + "</body>", out, text)
+        # Not a path of the app, or not in a tag: left as it is
+        for text in ("<a href=//cdn.test/x>", "<a href=x/y>", '<a title="a data=1">', "<script>var data = /x/g, src=/y/;</script>"):
+            self.assertIn("<body>" + text + "</body>", self.answer(chunks=["<html><head></head><body>" + text + "</body></html>"])["body"])
+        # Cut in pieces, in a script and in an import map
+        out = self.answer(chunks=['<script type="importmap">\n{"imports": {\n', '"a": "/a.js"}}\n</script>\n<script>\n',
+                                  "data = /x/;\n</script>\n", "<a href=/x>\n"])["body"]
+        self.assertIn(f'"a": "{one}a.js"', out)
+        self.assertIn("data = /x/;", out)
+        self.assertIn(f"<a href={one}x>", out)
+        # An app under a folder of its server; moved once
+        out = self.answer(chunks=['<a href=/app/x><a href="/app/y"><a href=/other>'], entry={"url": "http://192.168.1.10/app/"})["body"]
+        self.assertEqual(out, f'<a href={one}x><a href="{one}y"><a href=/other>')
 
     def test_a_long_line_in_many_pieces_is_rewritten_without_being_copied_again_and_again(self):
         """A script on one line (16 MB in pieces of 4 KB): each piece was
@@ -970,6 +1016,20 @@ class ServiceWorkers(unittest.TestCase):
                              ([INGRESS + "/app/one/" + where, INGRESS + "/app/one"], []), page)
         self.assertEqual(self.router("let{window:i=document.defaultView}={};return i.location.pathname", "photos",
                                      page='new URL(".", location).pathname;')[1]["result"], INGRESS + "/app/one/photos")
+
+    def test_what_is_not_a_page_is_opened_by_the_app_itself(self):
+        for address in ("blob:https://ha.test/1234", "mailto:a@b.test", "data:text/plain,x"):
+            out = self.router(f"window.top={{location:{{assign:()=>{{throw 1}}}}}};let u='{address}';location.href=u")[1]
+            self.assertEqual(out["moved"], ["goes " + address])
+
+    def test_a_page_about_to_leave_the_app_is_brought_back(self):
+        """"location = '/x'" cannot be caught in the script itself."""
+        code = ("let stopped=0,go=(url,more)=>leaves(Object.assign({cancelable:true,downloadRequest:null,formData:null,"
+                "navigationType:'push',destination:{url:url},preventDefault(){stopped++}},more));"
+                "go('https://ha.test/login');go('%sx');go('https://other.test/y');go('https://ha.test/f',{formData:{}});"
+                "go('https://ha.test/d',{downloadRequest:'d'});go('https://ha.test/t',{navigationType:'traverse'});return stopped") % self.BASE
+        out = self.router(code)[1]
+        self.assertEqual((out["result"], out["moved"]), (1, ["goes " + self.BASE + "login"]))
 
     def test_a_location_of_the_app_itself_is_left_as_it_is(self):
         for code, expected in (("let location={pathname:'/mine'};return location.pathname", "/mine"),

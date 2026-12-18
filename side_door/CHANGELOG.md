@@ -4,6 +4,23 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.13.0] - 2026-12-18
+
+### Added
+
+- Each app has its own message channels (BroadcastChannel), as for its storage.
+
+### Fixed
+
+- Saving failed in apps that send their data with a `Request` object.
+- An app can no longer log out of Home Assistant or force HTTPS on its address
+  (`Clear-Site-Data`, `Strict-Transport-Security`, `Alt-Svc`).
+- Paths without quotes, page refreshes, import maps, picture lists, documents,
+  subtitles and SVG icons are moved under the path of the app.
+- `location = "/page"` stays in the app; a file made by the app opens.
+- A page without a `<head>` tag is adapted like any other.
+- The address of Home Assistant no longer appears in the errors of the log.
+
 ## [2.12.1] - 2026-12-17
 
 ### Fixed

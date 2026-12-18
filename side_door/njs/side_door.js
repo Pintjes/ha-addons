@@ -47,7 +47,11 @@ var kind = null;
 var chunks = [];
 var size = 0;
 var injected = false;
+var isPage = false;
+var inComment = false;
 var prefixed = false;
+// Where the page is: '' in its tags, 'code' in a script, 'map' in an import map
+var inScript = '';
 
 function app(r) {
     return APPS[r.variables.sd_app];
@@ -197,6 +201,93 @@ function movePaths(text, prefix, base, ingress) {
     return out.join('');
 }
 
+// The paths of a page that the prefixes miss: attributes without quotes, in
+// capitals or with spaces, every picture of a "srcset", the page a "refresh"
+// goes to, the addresses of an import map. A path already moved stays as it
+// is. Scripts are left alone: "data=/x/" is a regular expression there.
+function pageAddresses(text, base, ingress) {
+    var moved = ingress.indexOf(base) === 0 ? escapeRegExp(ingress.slice(base.length)) : '';
+    var not = [base === '/' ? '\\/' : '', moved].filter(function (each) { return each; }).join('|');
+    var path = escapeRegExp(base) + (not ? '(?!' + not + ')' : '');
+    var to = '$1' + ingress.replace(/\$/g, '$$$$');
+    var attribute = new RegExp('(\\s(?:href|src|action|formaction|poster|data)\\s*=\\s*["\']?)' + path, 'gi');
+    var refresh = new RegExp('(\\scontent\\s*=\\s*["\']?\\s*[\\d.]+\\s*[;,]\\s*url\\s*=\\s*["\']?)' + path, 'gi');
+    var picture = new RegExp('(^\\s*|\\s[\\d.]+[wxh]\\s*,\\s*|,\\s+)' + path, 'g');
+    var quoted = new RegExp('(")' + path, 'g');
+
+    function pictures(html) {
+        if (!/srcset/i.test(html)) {
+            return html;
+        }
+        var find = /\s(?:image)?srcset\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+        var out = [];
+        var from = 0;
+        for (var found = find.exec(html); found; found = find.exec(html)) {
+            var list = found[1] || found[2] || '';
+            var start = found.index + found[0].length - 1 - list.length;
+            out.push(html.slice(from, start), list.replace(picture, to));
+            from = start + list.length;
+        }
+        return out.join('') + html.slice(from);
+    }
+
+    var parts = [];
+    while (text) {
+        if (inScript) {
+            var end = text.search(/<\/script/i);
+            var inside = end === -1 ? text : text.slice(0, end);
+            parts.push(inScript === 'map' ? inside.replace(quoted, to) : inside);
+            if (end === -1) {
+                break;
+            }
+            text = text.slice(end);
+            inScript = '';
+        }
+        var open = /<script\b[^>]*>/i.exec(text);
+        var cut = open ? open.index + open[0].length : text.length;
+        parts.push(pictures(text.slice(0, cut).replace(attribute, to).replace(refresh, to)));
+        text = text.slice(cut);
+        if (open) {
+            inScript = /\stype\s*=\s*["']?importmap/i.test(open[0]) ? 'map' : 'code';
+        }
+    }
+    return parts.join('');
+}
+
+// The script of Side Door, put before anything of the app: first in <head>, or
+// before the first tag of a page that has no <head>. A piece of HTML an app
+// asks for itself (no doctype, no <html>) only gets it in a <head>.
+function withScript(text, tag) {
+    var from = 0;
+    if (inComment) {
+        from = text.indexOf('-->');
+        if (from === -1) {
+            return text;
+        }
+        inComment = false;
+    }
+    var find = /<!--|<!doctype\b|<([a-z][a-z0-9]*)\b[^>]*>/gi;
+    find.lastIndex = from;
+    for (var found = find.exec(text); found; found = find.exec(text)) {
+        var name = (found[1] || '').toLowerCase();
+        if (found[0] === '<!--') {
+            var end = text.indexOf('-->', found.index + 4);
+            if (end === -1) {
+                inComment = true;
+                return text;
+            }
+            find.lastIndex = end;
+        } else if (!name || name === 'html') {
+            isPage = true;
+        } else if (name === 'head' || isPage) {
+            var at = found.index + (name === 'head' ? found[0].length : 0);
+            injected = true;
+            return text.slice(0, at) + tag + text.slice(at);
+        }
+    }
+    return text;
+}
+
 // The other ways a script reads the address bar, the routers of single-page
 // apps above all:
 // - "location.pathname" or "e.location.href", without "window." in front.
@@ -231,6 +322,9 @@ function rewrite(r, a, type, text) {
         a.prefixes.forEach(function (prefix) {
             text = movePaths(text, prefix, a.base, ingress);
         });
+        if (type === 'html') {
+            text = pageAddresses(text, a.base, ingress);
+        }
         // Full addresses of the app itself, as some apps write them in their
         // answers. They stay full addresses: an app may refuse a bare path.
         var full = (r.variables.sd_public || '') + ingress;
@@ -271,7 +365,7 @@ function rewrite(r, a, type, text) {
                 + (nonce ? ' nonce="' + nonce + '"' : '') + '></script>';
             // Once per page: the page may come in several pieces
             if (!injected) {
-                text = text.replace(/<head(\s[^>]*)?>/i, function (head) { injected = true; return head + tag; });
+                text = withScript(text, tag);
             }
         }
         // The script of a worker: web/worker.js comes first (once: the script

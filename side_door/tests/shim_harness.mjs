@@ -94,6 +94,7 @@ const page = {
   URL: PageURL, setTimeout, Element, Document, XMLHttpRequest, ServiceWorkerContainer, Blob, Worker, SharedWorker,
   ...storageOf(kept),
   history: { state: null, pushState(state, title, url) { moved.push(url); }, replaceState() {} },
+  navigation: { addEventListener(name, listener) { page.leaves = listener; } },
   addEventListener(name) { if (this !== page && this !== vm.runInContext("globalThis", page)) throw new TypeError("Illegal invocation"); moved.push("listens " + name); },
   location: { origin: ORIGIN, protocol: asked.protocol || "https:", host: "ha.test", pathname: BASE + "page", search: "", hash: "", reload() { reloads += 1; }, assign(url) { moved.push("goes " + url); } },
   localStorage: storage(stored),
