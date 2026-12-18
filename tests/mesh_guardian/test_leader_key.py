@@ -46,7 +46,7 @@ wsrc = open(os.path.join(MG, "watcher.py"), encoding="utf-8").read()
 cls = next(n for n in ast.parse(wsrc).body if isinstance(n, ast.ClassDef) and n.name == "Watch")
 body = [m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name in ("_settle", "check_global", "_check_global")]
 assert len(body) == 3
-ns = {"time": time, "t": lambda s, **k: s.format(**k) if k else s, "SETTLE_S": 60}
+ns = {"time": time, "t": lambda s, **k: s.format(**k) if k else s, "SETTLE_S": 60, "part_key": lambda p: p}
 exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(name="W", bases=[], keywords=[], body=body,
                                                                        decorator_list=[])], type_ignores=[])), "w", "exec"), ns)
 w = ns["W"]()

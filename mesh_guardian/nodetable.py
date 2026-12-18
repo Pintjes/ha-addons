@@ -34,6 +34,17 @@ THRESHOLDS = {"rssi_good": -80, "rssi_bad": -90, "lqi_good": 3, "lqi_bad": 1}
 NEW_PARENT_S = 30 * 60
 
 
+def part_key(partition):
+    """One key for a Thread partition id whatever the byte order of its announcement: some border
+    routers announce the 4 bytes in reverse order, and the same partition was counted twice.
+    The id itself is kept as announced; this key only serves to compare."""
+    try:
+        raw = bytes.fromhex(partition)
+    except (ValueError, TypeError):
+        return partition
+    return min(raw, raw[::-1]).hex()
+
+
 def counter_deltas(cur, old, own, cur_reboots, old_reboots):
     """Thread counters (detaches...) given since an older snapshot, the same way for the node table
     and the radio survey. cur, old: {name: value}; own(name): the old value was already the node's
@@ -1009,9 +1020,9 @@ class NodeTable:
         latest = {}
         for x in brs:
             if x["primary"]:
-                latest[x["partition"]] = max(latest.get(x["partition"], 0), x["_seen"])
+                latest[part_key(x["partition"])] = max(latest.get(part_key(x["partition"]), 0), x["_seen"])
         for x in brs:
-            x["primary"] = x["primary"] and x["_seen"] == latest.get(x["partition"])
+            x["primary"] = x["primary"] and x["_seen"] == latest.get(part_key(x["partition"]))
             del x["_seen"]
         brs.sort(key=lambda x: (not x["online"], x["name"].lower()))
         # USB/IP Link: latency of the link that carries the radio, shown on the border router of

@@ -21,7 +21,7 @@ assert len(body) == len(want), [m.name for m in body]
 mod = ast.Module(body=[ast.ClassDef(name="W", bases=[], keywords=[], body=body, decorator_list=[])], type_ignores=[])
 store = {}
 LF = os.path.join(tempfile.mkdtemp(), "leader.json")
-ns = {"time": time, "t": lambda s, **k: s.format(**k) if k else s, "SETTLE_S": 30, "LEADER_FILE": LF,
+ns = {"time": time, "t": lambda s, **k: s.format(**k) if k else s, "SETTLE_S": 30, "LEADER_FILE": LF, "part_key": lambda p: p,
       "now_iso": lambda: "x", "OMR_LEFT_KEEP_S": 1, "LOG": types.SimpleNamespace(warning=lambda *a, **k: None),
       "load_json": lambda f: store.get(f), "save_json": lambda f, v, **k: store.__setitem__(f, dict(v))}
 exec(compile(ast.fix_missing_locations(mod), "watcher_extrait", "exec"), ns)

@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.23] - 2026-12-18
+
+### Fixed
+
+- A partition announced in the other byte order by a border router is no longer counted as a second partition.
+
 ## [2.41.22] - 2026-12-16
 
 ### Fixed

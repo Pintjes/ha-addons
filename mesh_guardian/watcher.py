@@ -70,7 +70,7 @@ from anchor import ANCHOR_AVAIL_TOPIC, ANCHOR_TOPIC, CHILDREN_TOPIC, DIAG_RESULT
 from healer import Healer  # noqa: E402
 from labels import LabelSync  # noqa: E402
 from matterlive import MatterLive  # noqa: E402
-from nodetable import NodeTable, is_thread  # noqa: E402
+from nodetable import NodeTable, is_thread, part_key  # noqa: E402
 from quality import Quality  # noqa: E402
 from reattach import Reattach  # noqa: E402
 from history import History  # noqa: E402
@@ -81,7 +81,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.22"
+VERSION = "2.41.23"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -1743,13 +1743,14 @@ class Watch:
                 for b in online:
                     if (b["partition"] and b["interface"] == "active" and b["role"] != "detached"
                             and self.br_network(b) is not None):
-                        by_net.setdefault(self.br_network(b), set()).add(b["partition"])
+                        by_net.setdefault(self.br_network(b), set()).add(part_key(b["partition"]))
                 partitions = sorted(max(by_net.values(), key=len)) if by_net else []
                 counted, leader_keys = {}, []
             else:
                 leader_keys = sorted(k for k, b in counted.items() if b["online"] and b["role"] == "leader")
                 # a detached border router is in no partition: the id it still announces is its last one
-                partitions = sorted({b["partition"] for b in counted.values()
+                # (part_key: the same id announced in the other byte order is the same partition)
+                partitions = sorted({part_key(b["partition"]) for b in counted.values()
                                      if b["online"] and b["partition"] and b["interface"] == "active"
                                      and b["role"] != "detached"})
             leaders = sorted(self.br_label(self.br[k]) for k in leader_keys)
@@ -1877,7 +1878,7 @@ class Watch:
         elif u["raw"] != raw:
             u["raw"], u["raw_t"] = raw, now
         for k, b in mine.items():
-            if b["online"] and b["partition"] and b["role"] != "detached" and b["partition"] not in st["parts"]:
+            if b["online"] and b["partition"] and b["role"] != "detached" and part_key(b["partition"]) not in st["parts"]:
                 u["brs"][k] = self.br_label(b)
         if now - u["raw_t"] >= SETTLE_S:
             self._settled, self._unsettled = raw, None

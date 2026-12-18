@@ -25,6 +25,7 @@ except ImportError:
 from i18n import t  # noqa: E402
 import advice  # noqa: E402
 import radio  # noqa: E402
+from nodetable import part_key  # noqa: E402
 
 src = open(os.path.join(MG, "watcher.py"), encoding="utf-8").read()
 cls = next(n for n in ast.parse(src).body if isinstance(n, ast.ClassDef) and n.name == "Watch")
@@ -34,7 +35,7 @@ body = [m for m in cls.body if isinstance(m, ast.FunctionDef) and m.name in want
 assert len(body) == len(want), [m.name for m in body]
 store, logs = {}, []
 NF = os.path.join(tempfile.mkdtemp(), "thread_networks.json")
-ns = {"time": time, "t": t, "SETTLE_S": 30, "NETWORKS_FILE": NF, "ALL_NETWORKS": False, "now_iso": lambda: "x",
+ns = {"time": time, "t": t, "SETTLE_S": 30, "part_key": part_key, "NETWORKS_FILE": NF, "ALL_NETWORKS": False, "now_iso": lambda: "x",
       "LOG": types.SimpleNamespace(info=lambda m, *a: logs.append(m), warning=lambda m, *a: logs.append(m)),
       "load_json": lambda f, d=None: store.get(f, d), "save_json": lambda f, v, **k: store.__setitem__(f, dict(v))}
 exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(
@@ -90,6 +91,24 @@ for nets in (None, {NET_A}):
     w._settled = None
     s = w.summary()
     assert s["partitions"] == 2 and s["partitioned"] == "ON", s
+
+# 2.41.23: a partition id announced in the other byte order is the same partition (made-up ids)
+assert part_key("a1b2c3d4") == part_key("d4c3b2a1") and part_key("a1b2c3d4") != part_key("a1b2c3d5")
+assert part_key("p-a") == "p-a" and part_key("") == "" and part_key(None) is None
+for nets in (None, {NET_A}):
+    w = watch(nets)
+    w.br[HUB] = br(NET_A, "leader", "a1b2c3d4")
+    w.br["k-hub2"] = br(NET_A, "router", "d4c3b2a1")
+    s = w.summary()
+    assert s["partitions"] == 1 and s["partitioned"] == "OFF", s
+    if not nets:
+        continue
+    # only a really different id is a short detach, never the other byte order
+    w.br["k-hub3"] = br(NET_A, "router", "0badcafe")
+    s = w.summary()                                  # not settled yet: the published state is kept
+    assert s["partitions"] == 1 and list(w._unsettled["brs"]) == ["k-hub3"], w._unsettled
+    w._settled = None
+    assert w.summary()["partitions"] == 2            # a really different id still counts
 
 # (a) the network of the nodes known: the other network is hidden and counted nowhere
 w = watch()

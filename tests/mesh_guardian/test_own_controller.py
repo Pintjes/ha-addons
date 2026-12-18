@@ -22,7 +22,7 @@ mod = ast.Module(body=funcs + [ast.ClassDef(name="W", bases=[], keywords=[], bod
                  type_ignores=[])
 HOST, THREAD, LAN = "fd00:eeee:ffff:1::5", "fd00:aaaa:bbbb:1::/64", "fd00:eeee:ffff:1::/64"
 saved = []
-ns = {"time": time, "t": lambda s, **k: s.format(**k) if k else s, "local_addresses": lambda: {HOST},
+ns = {"time": time, "t": lambda s, **k: s.format(**k) if k else s, "local_addresses": lambda: {HOST}, "part_key": lambda p: p,
       "now_iso": lambda: "x", "KNOWN_FILE": "known.json", "save_json": lambda f, v, **k: saved.append(list(v)),
       "LOG": types.SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None)}
 exec(compile(ast.fix_missing_locations(mod), "watcher_extrait", "exec"), ns)
