@@ -78,10 +78,10 @@ from radio import Radio  # noqa: E402
 from storm import Storm  # noqa: E402
 from matterlog import MatterLog  # noqa: E402
 from suplog import SupervisorLog  # noqa: E402
-from store import load_json, save_json  # noqa: E402
+from store import load_json, note_write, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.23"
+VERSION = "2.41.24"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -531,8 +531,10 @@ class Watch:
                 os.makedirs(EVENT_DIR, exist_ok=True)
                 if os.path.exists(EVENT_FILE) and os.path.getsize(EVENT_FILE) > EVENT_FILE_MAX:
                     os.replace(EVENT_FILE, EVENT_FILE + ".1")
+                line = json.dumps(evt, ensure_ascii=False) + "\n"
                 with open(EVENT_FILE, "a") as f:
-                    f.write(json.dumps(evt, ensure_ascii=False) + "\n")
+                    f.write(line)
+                note_write(EVENT_FILE, len(line.encode("utf-8")))
             except Exception as err:  # noqa: BLE001
                 LOG.warning(t("Cannot write the event log: {err}", err=err))
 
@@ -1462,6 +1464,7 @@ class Watch:
                 n["since"] = now
             n["seen"] = True
             n["fails"] = 0
+            n["fabric"] = fabric.upper()   # while the fabric of Home Assistant is not known, every fabric is listened to
             n["addrs"] = addrs
             # what the announcement says, kept to identify a node unknown to the Matter Server
             # (host name: often the extended address of a Thread device), first and last seen since start
@@ -1507,23 +1510,23 @@ class Watch:
             try:
                 self.zc.update_service(info)
             except Exception as err:  # noqa: BLE001
-                LOG.warning("announcement in the place of %s, update: %s", self.node_disp(node), err)
+                LOG.warning(t("Announcement in the place of {node}, update: {err}", node=self.node_disp(node), err=err))
                 return False
             with self.lock:
                 self.proxies[node] = info
-            LOG.info("announcement in the place of %s moved to %s", self.node_disp(node), ", ".join(ips))
+            LOG.info(t("Announcement in the place of {node} moved to {ips}", node=self.node_disp(node), ips=", ".join(ips)))
             return True
         try:
             self.zc.register_service(info, allow_name_change=False)
         except NonUniqueNameException:
-            LOG.info("not announced in the place of %s: the name is announced already", self.node_disp(node))
+            LOG.info(t("Not announced in the place of {node}: the name is announced already", node=self.node_disp(node)))
             return False
         except Exception as err:  # noqa: BLE001
-            LOG.warning("announcement in the place of %s: %s", self.node_disp(node), err)
+            LOG.warning(t("Announcement in the place of {node}: {err}", node=self.node_disp(node), err=err))
             return False
         with self.lock:
             self.proxies[node] = info   # kept only once published: proxy_withdraw can always find it
-        LOG.info("announced in the place of %s on %s", self.node_disp(node), ", ".join(ips))
+        LOG.info(t("Announced in the place of {node} on {ips}", node=self.node_disp(node), ips=", ".join(ips)))
         return True
 
     def proxy_withdraw(self, node):
@@ -1656,8 +1659,9 @@ class Watch:
         with self.lock:
             holds = dict(self.proxy_holds)
         for node, h in holds.items():
-            own = self.matter.get(node) or {}
-            good = self.favored_omr() or next(iter(self._omr_now()), None)
+            with self.lock:   # the border routers and the nodes change from other threads
+                own = dict(self.matter.get(node) or {})
+                good = self.favored_omr() or next(iter(self._omr_now()), None)
             fixed = own.get("online") and own.get("prefix") and own.get("prefix") == good
             if not fixed and now - h["since"] < PROXY_HOLD_S:
                 continue
@@ -2029,6 +2033,28 @@ class Watch:
     def prober(self):
         self._keep_running(self._prober, t("Active probes"))
 
+    def find_fabric(self, now=None):
+        """The fabric of Home Assistant, asked of the Matter Server again (once a minute) while it is not
+        known: at a start of the machine the Matter Server may not answer yet, and the add-on used to
+        go on without it for good. Once known, the nodes of other fabrics heard meanwhile are forgotten."""
+        global FABRIC
+        now = time.time() if now is None else now
+        if FABRIC or not self.healer or now - getattr(self, "_fabric_t", 0) < 60:
+            return bool(FABRIC)
+        self._fabric_t = now
+        found = self.healer.fabric_id() or ""
+        if not found:
+            return False
+        FABRIC = found
+        with self.lock:
+            others = [k for k, n in self.matter.items() if n.get("fabric") and n["fabric"] != FABRIC]
+            for k in others:
+                del self.matter[k]
+            self.dirty = True
+        self._save_known()
+        LOG.info(t("Home Assistant Matter fabric detected: {fabric}", fabric=FABRIC))
+        return True
+
     def check_brs(self):
         """Ask every border router if it is there, with a question it has to answer itself (a device
         unplugged says no goodbye and stays in the memory of zeroconf for 75 minutes)."""
@@ -2109,6 +2135,7 @@ class Watch:
                 if old:
                     old.cancel()
             self.check_brs()
+            self.find_fabric()
             doubt = self.check_nodes() if FABRIC else set()
             with self.lock:
                 targets = [(T_CAST if n.endswith(T_CAST) else T_AIRPLAY, n)
@@ -2359,11 +2386,19 @@ class Watch:
                 startup_reported = self._startup_reported = True
                 self.check_global()
                 self.check_node_prefixes()
-                self.cleanup_discovery()
                 try:
                     self.restore_proxy_holds()
                 except Exception as err:  # noqa: BLE001
                     LOG.warning("proxy holds: %s", err)
+            if startup_reported and not getattr(self, "_cleaned", False) and self.mqtt.is_connected() \
+                    and time.time() - getattr(self, "_connected_t", time.time()) >= 30:
+                # once, and only when the broker had the time to send what it keeps: with MQTT not
+                # connected yet at the end of the start, nothing was found and nothing was ever removed
+                self._cleaned = True
+                try:
+                    self.cleanup_discovery()
+                except Exception as err:  # noqa: BLE001
+                    LOG.warning(t("Cannot publish to MQTT: {err}", err=err))
             if self.anchor:
                 # Thread Anchor and USB/IP Link publish on a change: grace times and takeover end here
                 try:
@@ -2454,6 +2489,7 @@ class Watch:
 
     def _on_connect(self, client, reason_code):
         LOG.info(t("Connected to MQTT", code=reason_code))
+        self._connected_t = getattr(self, "_connected_t", None) or time.time()   # first connection: cleanup_discovery waits for it
         client.publish(f"{BASE}/status", "online", retain=True)
         client.subscribe(f"{BASE}/healer/set")
         client.subscribe(f"{BASE}/ping_all/set")

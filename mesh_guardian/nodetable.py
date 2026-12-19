@@ -45,6 +45,13 @@ def part_key(partition):
     return min(raw, raw[::-1]).hex()
 
 
+def num(v):
+    """A value a device gave where a number is expected: the number, else None. Whatever a device
+    sends (text, a list) is never shown nor counted as it is: one faulty or hostile node must not
+    break the table nor put text of its own in the page."""
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
 def counter_deltas(cur, old, own, cur_reboots, old_reboots):
     """Thread counters (detaches...) given since an older snapshot, the same way for the node table
     and the radio survey. cur, old: {name: value}; own(name): the old value was already the node's
@@ -53,10 +60,11 @@ def counter_deltas(cur, old, own, cur_reboots, old_reboots):
     stale, smaller than the old one without any restart, and then every counter since the boot of
     the node (e.g. 275 detaches over weeks) was counted as the last 24 h.
     Returns ({name: count or None when unknown}, restarts)."""
+    cur_reboots, old_reboots = num(cur_reboots), num(old_reboots)
     restarts = max(0, cur_reboots - old_reboots) if cur_reboots is not None and old_reboots is not None else 0
     out = {}
     for name, a in cur.items():
-        b = (old or {}).get(name)
+        a, b = num(a), num((old or {}).get(name))
         if a is None or b is None or not own(name):
             out[name] = None
         else:
@@ -128,7 +136,7 @@ def heard_of(hm, ext):
 def nb_rssi(nb):
     """Signal of a neighbor entry: average RSSI (field 6), or the last RSSI (field 7) when
     the average is implausible — some firmwares report e.g. -21dBm for a link heard at -77."""
-    avg, last = nb.get("6"), nb.get("7")
+    avg, last = num(nb.get("6")), num(nb.get("7"))
     if avg is None or avg > RSSI_PLAUSIBLE_MAX:
         return last if last is not None and last <= RSSI_PLAUSIBLE_MAX else None
     return avg
@@ -740,7 +748,7 @@ class NodeTable:
             via_alt = alt_cost(a, alt, labels, br_names, by_name_all, routes) if alt else None
             # instability over 24h (difference with the survey of about 24h ago)
             old = ref.get(nid)
-            uptime, reboots = a.get("0/51/2"), a.get("0/51/1")
+            uptime, reboots = a.get("0/51/2"), num(a.get("0/51/1"))
 
             def own(key, nid=nid):
                 # the value of 24h ago must be the node's own too: one taken from the Matter Server
@@ -750,7 +758,7 @@ class NodeTable:
             diff, _ = counter_deltas({key: a.get(path) for key, path in COUNTERS.items()}, (old or {}).get("c"),
                                      own, reboots, (old or {}).get("r"))
             reb_24 = None
-            if old and reboots is not None and old.get("r") is not None:
+            if old and reboots is not None and num(old.get("r")) is not None:
                 reb_24 = max(0, reboots - old["r"])
             d24, d7, down7 = self.h.node_outages(nid)
             src = self.live.source(nid)
@@ -799,7 +807,7 @@ class NodeTable:
                 "partition_changes_24h": diff["partition_changes"],
                 "outages_24h": d24, "outages_7d": d7, "downtime_7d_min": int(down7 // 60),
                 "reboots": reboots, "reboots_24h": reb_24,
-                "boot_reason": BOOT_REASON.get(a.get("0/51/4"), a.get("0/51/4")),
+                "boot_reason": BOOT_REASON.get(num(a.get("0/51/4")), num(a.get("0/51/4"))),
                 "uptime_h": round(uptime / 3600, 1) if isinstance(uptime, (int, float)) else None,
                 "uptime_s": round(uptime) if isinstance(uptime, (int, float)) else None,
                 "battery_pct": bat[0], "battery_level": bat[1],
@@ -937,10 +945,10 @@ class NodeTable:
         """Row of a Matter node on Wi-Fi or Ethernet: no mesh, its own link only."""
         a, m = v["attrs"], v["meta"]
         wifi = v["net"] == "wifi"
-        ch = a.get("0/54/3")
+        ch, rssi = num(a.get("0/54/3")), num(a.get("0/54/4"))
         bssid, ap = self._access_point(a.get("0/54/0")) if wifi else (None, None)
         link = (ap or t("Wi-Fi")) + (f" · ch {ch}" if ch else "") if wifi else t("Ethernet")
-        uptime, reboots = a.get("0/51/2"), a.get("0/51/1")
+        uptime, reboots = a.get("0/51/2"), num(a.get("0/51/1"))
         q = getattr(self, "quality", None)
         up_read = q.uptime(nid) if q else None
         if up_read is not None:
@@ -964,7 +972,7 @@ class NodeTable:
         return {
             "server": ml.node(nid, now) if ml else None,
             "ping_ok": (self.h.nodes.get(nid) or {}).get("last_ping_ok") if self.h else None,
-            "link_t": link_t, "link_old": wifi and a.get("0/54/4") is not None and old(link_t),
+            "link_t": link_t, "link_old": wifi and rssi is not None and old(link_t),
             "counters_t": None, "counters_old": False,
             "uptime_t": up_t, "uptime_old": uptime is not None and old(up_t),
             "rtt_t": rtt_t, "rtt_old": rtt_last is not None and old(rtt_t),
@@ -972,7 +980,7 @@ class NodeTable:
             "area": m.get("area") or "", "floor": m.get("floor") or "", "model": m.get("model") or "",
             "battery": bool(m.get("battery")), "available": bool(avail), "added": v["node"].get("date_commissioned"), **identity_of(a),
             "since": m.get("since") if not avail else None, "role": None,
-            "parent": link, "rssi": a.get("0/54/4") if wifi else None, "lqi": None, "new_parent": None,
+            "parent": link, "rssi": rssi if wifi else None, "lqi": None, "new_parent": None,
             "rloc16": None, "best_link": None, "best_rssi": None, "best_lqi": None, "best_dirs": None,
             "hop_alts": None, "hop_alt_cost": None, "route": None,
             "neighbors": None, "weak": None,
@@ -980,7 +988,7 @@ class NodeTable:
             "partition_changes_24h": None,
             "outages_24h": d24, "outages_7d": d7, "downtime_7d_min": int(down7 // 60),
             "reboots": reboots, "reboots_24h": None,
-            "boot_reason": BOOT_REASON.get(a.get("0/51/4"), a.get("0/51/4")),
+            "boot_reason": BOOT_REASON.get(num(a.get("0/51/4")), num(a.get("0/51/4"))),
             "uptime_h": round(uptime / 3600, 1) if isinstance(uptime, (int, float)) else None,
             "uptime_s": round(uptime) if isinstance(uptime, (int, float)) else None,
             "battery_pct": bat[0], "battery_level": bat[1],

@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+import store
 from i18n import t
 from pairing import Pairing, identity
 
@@ -160,7 +161,7 @@ class WebUI:
                 if origin and fwd:
                     hosts = {h.strip().lower() for h in fwd.split(",")}
                     if urlsplit(origin).netloc.lower() not in hosts:
-                        LOG.warning("request refused: origin %s, Home Assistant %s", origin, fwd)
+                        LOG.warning("request refused: it comes from another site")   # no address in the log
                         self._send(403, '{"error": "other site"}')
                         return False
                 return True
@@ -230,7 +231,8 @@ class WebUI:
                     sup = getattr(ui.w, "suplog", None)
                     ml = getattr(ui.w, "matterlog", None)
                     self._send(200, json.dumps({**(sup.summary() if sup else {}),
-                                                "matter_log": ml.summary() if ml else {}}, ensure_ascii=False))
+                                                "matter_log": ml.summary() if ml else {},
+                                                "writes": store.writes()}, ensure_ascii=False))
                 elif path == "/api/report":
                     try:
                         import report

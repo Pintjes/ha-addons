@@ -27,9 +27,26 @@ def save_json(path, data, **kw):
     # temporary file (they renamed each other's: "No such file")
     with _lock_of(path):
         _write(path, text)
+    note_write(path, len(text.encode("utf-8")))
+
+
+def note_write(path, size):
+    """One write of `size` bytes to a file, counted for the diagnostics (/api/supervisor): which
+    file is written how much. Also called for the files written elsewhere (event log, topology)."""
+    with _LOCKS_LOCK:
+        w = WRITES.setdefault(os.path.basename(path), [0, 0])
+        w[0], w[1] = w[0] + 1, w[1] + size
 
 
 _LOCKS, _LOCKS_LOCK = {}, threading.Lock()
+WRITES, WRITES_SINCE = {}, time.time()   # file name -> [writes, bytes] since the start of the add-on
+
+
+def writes():
+    """Files written since the start: {"since", "files": {name: {"writes", "bytes"}}}, the largest first."""
+    with _LOCKS_LOCK:
+        files = {k: {"writes": v[0], "bytes": v[1]} for k, v in sorted(WRITES.items(), key=lambda kv: -kv[1][1])}
+    return {"since": WRITES_SINCE, "files": files}
 
 
 def _lock_of(path):

@@ -4,6 +4,18 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.24] - 2026-12-19
+
+### Fixed
+
+- Log: the lines about an announcement made in the place of a node follow the language of the log; a node without an area is no longer named "Name (?)".
+- Page: text sent by a device where a number is expected (Wi-Fi signal, reboot counter) is no longer shown as it is, and no longer breaks the table.
+- The Matter fabric of Home Assistant is asked again when the Matter Server was not ready at the start.
+- The 7-day history is asked again when Home Assistant was not ready at the first start.
+- Recovery attempt: a refused connect command ends the attempt at once.
+- Obsolete entities are removed also when MQTT connects late.
+- Pairing code: a malformed 11-digit code is refused.
+
 ## [2.41.23] - 2026-12-18
 
 ### Fixed

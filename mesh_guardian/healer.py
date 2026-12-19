@@ -51,6 +51,8 @@ SLOW_RETRY_S = 1800
 # that the return followed the action, not that the action caused it
 AFTER_ACTION_S = 180
 ACTION_KINDS = ("auto", "manual", "attempt")
+BACKFILL_RETRY_S = 600   # the 7-day history could not be read (Home Assistant still starting): asked again this often
+BACKFILL_TRIES = 6       # ...this many times in all
 
 NODES_TEMPLATE = (
     "{% set ns = namespace(out=[]) %}"
@@ -165,7 +167,7 @@ class Healer:
             self.pings_saved = {k: v for k, v in (st.get("ping_counts") or {}).items()
                                 if v and v[1] and time.time() - v[1] < 86400}
         except Exception as err:  # noqa: BLE001 - a value of an unexpected type: the rest is kept
-            LOG.warning(t("Cannot save state: {err}", err=err))
+            LOG.warning(t("Cannot read {file}: {err}", file=self.state_file, err=err))
 
     def _save_state(self):
         try:
@@ -207,17 +209,24 @@ class Healer:
             LOG.warning(t("Cannot save statistics: {err}", err=err))
 
     def backfill(self, data):
-        """On first start: rebuild 7 days of outages from the Home Assistant history."""
-        if self.outages or self.history_done:
-            return
-        self.history_done = True
-        self._save_state()
-        if not self.rebuild_history:
-            LOG.info(t("Statistics start from zero"))
-            return
+        """On first start: rebuild 7 days of outages from the Home Assistant history. Returns False
+        when the history could not be read: it is asked again later (BACKFILL_RETRY_S, BACKFILL_TRIES
+        times), and only marked as taken over once read, or it was lost for good at the first failure."""
+        if self.history_done:
+            return True
+        tries = self.__dict__.get("_backfill_tries", 0)
+        if (self.outages and not tries) or not self.rebuild_history:
+            # outages already kept from before (not a first start), or the option is off
+            self.history_done = True
+            self._save_state()
+            if not self.rebuild_history:
+                LOG.info(t("Statistics start from zero"))
+            return True
         probes = {item["probe"]: item["node"].upper() for item in data if item.get("probe")}
         if not probes or not self.token:
-            return
+            self.history_done = True
+            self._save_state()
+            return True
         start = datetime.fromtimestamp(time.time() - 7 * 86400, timezone.utc).isoformat()
         url = ("http://supervisor/core/api/history/period/" + urllib.parse.quote(start)
                + "?minimal_response&no_attributes&filter_entity_id=" + ",".join(probes))
@@ -226,8 +235,14 @@ class Healer:
             with urllib.request.urlopen(req, timeout=60) as resp:
                 hist = json.loads(resp.read().decode())
         except Exception as err:  # noqa: BLE001
+            self._backfill_tries = tries + 1
+            if self._backfill_tries >= BACKFILL_TRIES:
+                self.history_done = True
+                self._save_state()
             LOG.warning(t("Cannot read the history: {err}", err=err))
-            return
+            return False
+        self.history_done = True
+        self._save_state()
         periods = []
         for series in hist:
             if not series:
@@ -247,13 +262,19 @@ class Healer:
         # global outages: many nodes dropping within the same 3-minute window
         starts = sorted(p[1] for p in periods)
         threshold = self.mass_threshold(len(probes))
-        for node, a, b in periods:
-            mass = sum(1 for x in starts if abs(x - a) <= 180) >= threshold
-            self.outages.setdefault(node, []).append([a, b, mass])
+        with self.lock:
+            for node, a, b in periods:
+                if a >= self.started - 60:
+                    continue   # read at a later try: the add-on noted this outage itself since its start
+                mass = sum(1 for x in starts if abs(x - a) <= 180) >= threshold
+                self.outages.setdefault(node, []).append([a, b, mass])
+            for lst in self.outages.values():
+                lst.sort(key=lambda o: o[0])
         self._save_outages()
         n = sum(1 for p in periods)
         self.w.emit("statistics", t("7-day history: {n} outages", n=n),
                     count=n)
+        return True
 
     def reset_stats(self):
         """Every counter and the outage history back to zero (the switch state is kept)."""
@@ -547,7 +568,8 @@ class Healer:
         n = self.nodes.get(str(node_hex).upper().zfill(16))
         if not n or not n.get("name"):
             return None
-        return f"{n['name']} ({n['area']})" if n.get("area") else n["name"]
+        # "?": the device has no area in Home Assistant (never shown as "Name (?)")
+        return f"{n['name']} ({n['area']})" if n.get("area") not in (None, "", "?") else n["name"]
 
     def fabric_id(self):
         """Compressed fabric id of Home Assistant, read from the Matter Server."""
@@ -826,11 +848,12 @@ class Healer:
             # removed by the user): taken after SHORT_LIST_S, or the recovery would stop for good
             self.ha_down_t = time.time()
             return
-        if not self._backfilled:
-            self._backfilled = True
+        if not self._backfilled and time.time() - self.__dict__.get("_backfill_t", 0) >= BACKFILL_RETRY_S:
+            self._backfill_t = time.time()
             try:
-                self.backfill(data)
+                self._backfilled = self.backfill(data) is not False
             except Exception as err:  # noqa: BLE001
+                self._backfilled = True
                 LOG.warning(t("Cannot rebuild statistics: {err}", err=err))
         signs = self._signs()   # read before taking the lock
         now = time.time()

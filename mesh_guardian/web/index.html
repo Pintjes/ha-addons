@@ -687,8 +687,8 @@ const status = r => r.available && r.silent_s ? `<span class="st warn" title="${
 function signal(r) {
   const v = linkRssi(r), q = linkLqi(r), l = sigLevel(r);
   if (l == null) return net(r) === "thread" ? "" : `<span class="mut">—</span>`;
-  if (r.link_old) return `<span class="sig old" title="${esc(oldTip(r.link_t))}">${v != null ? `<span class="num">${v} dBm</span> ` : ""}<small>${q != null ? `LQI ${q} · ` : ""}${esc(oldShort(r.link_t))}</small></span>`;
-  return `<span class="sig ${sigCls(l)}" title="${esc(net(r) === "thread" ? L("sig_tip") : "")}">${bars(sigBars(l))}${v != null ? `<span class="num">${v} dBm</span> ` : ""}<small>${sigWord(l)}${q != null ? ` · <span title="${esc(L("d_lqi"))}">LQI ${q}</span>` : ""}</small></span>`;
+  if (r.link_old) return `<span class="sig old" title="${esc(oldTip(r.link_t))}">${v != null ? `<span class="num">${esc(v)} dBm</span> ` : ""}<small>${q != null ? `LQI ${esc(q)} · ` : ""}${esc(oldShort(r.link_t))}</small></span>`;
+  return `<span class="sig ${sigCls(l)}" title="${esc(net(r) === "thread" ? L("sig_tip") : "")}">${bars(sigBars(l))}${v != null ? `<span class="num">${esc(v)} dBm</span> ` : ""}<small>${sigWord(l)}${q != null ? ` · <span title="${esc(L("d_lqi"))}">LQI ${esc(q)}</span>` : ""}</small></span>`;
 }
 // battery drawn with its charge: green > 50 %, orange 20–50 %, red < 20 % (the percentage is always written too)
 function batIcon(pct) {
@@ -960,6 +960,8 @@ const SORT = {
   adv: r => r.advice ? sev(r) : null,
 };
 // columns: main ones (shown by default, also used by the phone cards) and extra ones (desktop only)
+// a figure of the table: never text of a device shown as it is (a number is written, anything else escaped)
+const fig = v => v == null ? "—" : typeof v === "number" ? v : esc(v);
 const n0 = v => v == null ? `<span class="mut">—</span>` : v;
 const COLS = [
   {k:"node", lab:"h_node", w:"minmax(160px, 2fr)", fixed:true},
@@ -973,14 +975,14 @@ const COLS = [
   {k:"adv", lab:"h_adv", w:"minmax(130px, 1.8fr)"},
   {k:"act", lab:"h_act", w:"72px", h:r => actions(r), s:null},
   {k:"route", lab:"to_ha", w:"minmax(170px, 1.5fr)", x:true, h:r => aged(r.link_old && r.route, r.link_t, esc(route(r) || "—")), s:r => r.route ? r.route.cost : null},
-  {k:"nb", lab:"t_nb", w:"80px", r:true, x:true, h:r => n0(r.neighbors), s:r => r.neighbors},
-  {k:"weak", lab:"t_weak", w:"90px", r:true, x:true, h:r => n0(r.weak), s:r => r.weak},
+  {k:"nb", lab:"t_nb", w:"80px", r:true, x:true, h:r => n0(r.neighbors == null ? null : fig(r.neighbors)), s:r => r.neighbors},
+  {k:"weak", lab:"t_weak", w:"90px", r:true, x:true, h:r => n0(r.weak == null ? null : fig(r.weak)), s:r => r.weak},
   {k:"srv", lab:"t_srv", w:"96px", r:true, x:true, h:r => r.server ? `<span title="${esc(L("srv_tip"))}">${n0(r.server.sub + r.server.session)}</span>` : n0(null), s:r => r.server ? r.server.sub + r.server.session : null},
-  {k:"det", lab:"t_det", w:"100px", r:true, x:true, h:r => aged(r.counters_old && r.detaches_24h != null, r.counters_t, n0(r.detaches_24h)), s:r => r.detaches_24h},
-  {k:"pch", lab:"t_pch", w:"110px", r:true, x:true, h:r => aged(r.counters_old && r.parent_changes_24h != null, r.counters_t, n0(r.parent_changes_24h)), s:r => r.parent_changes_24h},
-  {k:"out", lab:"t_out", w:"120px", r:true, x:true, h:r => `${r.outages_24h ?? "—"} · ${r.outages_7d ?? "—"}`, s:r => (r.outages_24h || 0) * 1000 + (r.outages_7d || 0)},
+  {k:"det", lab:"t_det", w:"100px", r:true, x:true, h:r => aged(r.counters_old && r.detaches_24h != null, r.counters_t, n0(r.detaches_24h == null ? null : fig(r.detaches_24h))), s:r => r.detaches_24h},
+  {k:"pch", lab:"t_pch", w:"110px", r:true, x:true, h:r => aged(r.counters_old && r.parent_changes_24h != null, r.counters_t, n0(r.parent_changes_24h == null ? null : fig(r.parent_changes_24h))), s:r => r.parent_changes_24h},
+  {k:"out", lab:"t_out", w:"120px", r:true, x:true, h:r => `${fig(r.outages_24h)} · ${fig(r.outages_7d)}`, s:r => (r.outages_24h || 0) * 1000 + (r.outages_7d || 0)},
   {k:"down7", lab:"t_down", w:"105px", r:true, x:true, h:r => dur(r.downtime_7d_min), s:r => r.downtime_7d_min},
-  {k:"reb", lab:"t_reb", w:"120px", r:true, x:true, h:r => `${r.reboots ?? "—"} · ${r.reboots_24h ?? "—"}`, s:r => r.reboots_24h},
+  {k:"reb", lab:"t_reb", w:"120px", r:true, x:true, h:r => `${fig(r.reboots)} · ${fig(r.reboots_24h)}`, s:r => r.reboots_24h},
   {k:"up", lab:"t_up", w:"105px", r:true, x:true, h:r => r.uptime_h == null ? n0(null) : aged(r.uptime_old, r.uptime_t, dur(Math.round(r.uptime_h * 60))), s:r => r.uptime_h},
   {k:"rloc", lab:"t_rloc", w:"90px", x:true, h:r => n0(r.rloc16 ? esc(r.rloc16) : null), s:r => r.rloc16 || null},
 ];
@@ -1344,7 +1346,7 @@ async function openNode(id, again) {
   if (!r) return;
   const thread = net(r) === "thread", best = !r.parent && isRouter(r);
   const power = r.battery ? L("battery") + (r.battery_pct != null ? " " + r.battery_pct + " %" : r.battery_level != null ? " · " + L("bat_level")[r.battery_level] : "") : L("mains");
-  const c = v => v == null ? "—" : v;
+  const c = fig;
   const cap = x => x.replace(/^./, y => y.toUpperCase());
   const lines = list => `<div class="krs">${list.map(([l, v]) => `<div class="kr"><span>${l}</span><span>${v}</span></div>`).join("")}</div>`;
   const sec = (key, title, body, open, tip) => `<details class="sec" data-sec="${key}"${secOpen(key, open) ? " open" : ""}><summary${tip ? ` title="${esc(tip)}"` : ""}>${title}</summary>${body}</details>`;

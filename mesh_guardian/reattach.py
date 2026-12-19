@@ -1302,9 +1302,14 @@ class Reattach:
             return False
         try:
             res = self._command(node_id, 49, "ConnectNetwork", {"networkID": network, "breadcrumb": 2})
-        except Exception as err:  # noqa: BLE001 - silence is not a refusal: the node may be attaching
-            LOG.debug("recovery of %s, no answer to ConnectNetwork: %s", name, err)
-            return True
+        except Exception as err:  # noqa: BLE001
+            if isinstance(err, TimeoutError) or any(w in str(err).lower() for w in ("abort", "timeout", "timed out")):
+                # silence is not a refusal: the node may be attaching
+                LOG.debug("recovery of %s, no answer to ConnectNetwork: %s", name, err)
+                return True
+            # an error the node or the Matter Server gave: a refusal, as in the parent search. The
+            # fail-safe is disarmed now rather than left armed for FAILSAFE_S
+            res = {"networkingStatus": str(err)}
         if _field(res, "networkingStatus", "0") != 0:
             LOG.info(t("Recovery of {node}: ConnectNetwork refused ({res})", node=name, res=res))
             try:

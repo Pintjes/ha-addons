@@ -114,7 +114,9 @@ def parse(text):
         raise ValueError("format")
     if verhoeff(digits[:-1]) != digits[-1]:
         raise ValueError("check")
-    if int(digits[0]) > 7:   # first digit: 3 bits
+    # first digit: 3 bits, and its bit 2 says "vendor and product follow" (21 digits), so 0-3 for an
+    # 11-digit code and 4-7 for a 21-digit one
+    if (int(digits[0]) >= 4) != (len(digits) == 21):
         raise ValueError("format")
     _check_passcode((int(digits[6:10]) << 14) | (int(digits[1:6]) & 0x3FFF))
     out = {"qr": None, "manual": digits, "vid": None, "pid": None}

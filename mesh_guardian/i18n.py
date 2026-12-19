@@ -289,6 +289,13 @@ FR = {
     'Node table ready': 'Tableau des nodes prêt',
     "Node table unavailable: port {port} in use": "Tableau des nodes indisponible : port {port} occupé",
     "Live link to the Matter Server: {n} nodes": "Lien direct avec le Matter Server : {n} nodes",
+    # announcement in the place of a node
+    "Announced in the place of {node} on {ips}": "Annonce à la place de {node} sur {ips}",
+    "Announcement in the place of {node} moved to {ips}": "Annonce à la place de {node} déplacée vers {ips}",
+    "Not announced in the place of {node}: the name is announced already":
+        "Pas d'annonce à la place de {node} : le nom est déjà annoncé",
+    "Announcement in the place of {node}: {err}": "Annonce à la place de {node} : {err}",
+    "Announcement in the place of {node}, update: {err}": "Annonce à la place de {node}, mise à jour : {err}",
     # start / stop / switch
     'Mesh Guardian {v} starting': 'Démarrage de Mesh Guardian {v}',
     'Monitoring ready: {br} border routers, leader {leader}, automatic recovery {auto}': 'Surveillance prête : {br} border routers, leader {leader}, récupération automatique {auto}',
