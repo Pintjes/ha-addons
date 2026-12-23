@@ -180,7 +180,8 @@ class Healer:
                         "recent": list(self.recent), "history_done": self.history_done, "mass": self.mass,
                         "gave_up_nodes": {k: n.get("gave_up_t") or time.time() for k, n in self.nodes.items()
                                           if n.get("gave_up") and not n.get("available")},
-                        "ping_counts": {k: [n["pings"], n.get("last_ping")] for k, n in self.nodes.items()
+                        "ping_counts": {k: [n["pings"], n.get("last_ping"), bool(n.get("ping_answered"))]
+                                        for k, n in self.nodes.items()
                                         if n.get("pings") and not n.get("gave_up") and not n.get("available")}}
                 save_json(self.state_file, data)
         except Exception as err:  # noqa: BLE001
@@ -757,6 +758,8 @@ class Healer:
         ok = [ip for ip, v in (result or {}).items() if v]
         ko = [ip for ip, v in (result or {}).items() if not v]
         n["last_ping_ok"] = bool(ok)
+        if ok and not slow:
+            n["ping_answered"] = True   # one of its pings was answered: giving up is not "no answer"
         txt = t("answers") if ok else t("does not answer")
         if slow:
             self.last_result = f"{hhmm(time.time())} {n['name']}: {txt} (ping {t('every 30 min')})"
@@ -880,7 +883,8 @@ class Healer:
                         n.update({"gave_up": True, "gave_up_t": saved, "pings": 0})
                     sent = getattr(self, "pings_saved", {}).get(node)
                     if sent and not avail and not n["gave_up"]:   # same outage: go on counting
-                        n.update({"pings": min(int(sent[0]), self.max_attempts), "last_ping": sent[1]})
+                        n.update({"pings": min(int(sent[0]), self.max_attempts), "last_ping": sent[1],
+                                  "ping_answered": bool(sent[2]) if len(sent) > 2 else False})
                     self.nodes[node] = n
                     first = True
                     # an outage left open (the node came back while the add-on was stopped, or
@@ -929,7 +933,7 @@ class Healer:
                                            dict(node=short_id(node), name=n["name"], area=n["area"],
                                                 offline_s=int(down)), "up"))
                         n.update({"pings": 0, "last_ping": None, "gave_up": False, "last_ping_ok": None,
-                                  "action_t": None, "action": None})
+                                  "ping_answered": False, "action_t": None, "action": None})
                         self._save_state()
                     else:
                         n["action_t"] = n["action"] = None   # an action before this outage is not one on it
@@ -952,7 +956,7 @@ class Healer:
                     # zero); else one slow ping every SLOW_RETRY_S. The limits below still apply
                     why = self.sign_of_life(n, signs.get(node) or [])
                     if why:
-                        n.update({"gave_up": False, "pings": 0, "last_ping": None})
+                        n.update({"gave_up": False, "pings": 0, "last_ping": None, "ping_answered": False})
                         events.append(("ping_rearmed", t("{name}: sign of life ({why}), pings again", name=n["name"],
                                                          why=why, area=n["area"]),
                                        dict(node=short_id(node), name=n["name"], area=n["area"], why=why), "info"))
@@ -972,7 +976,8 @@ class Healer:
                     self.failures += 1
                     self.tally("gave_up")
                     self.w.emit("ping_gave_up",
-                                t("{name}: no answer after {max} pings",
+                                t("{name}: still unavailable after {max} pings" if n.get("ping_answered")
+                                  else "{name}: no answer after {max} pings",
                                   name=n["name"], area=n["area"], max=self.max_attempts),
                                 node=short_id(node), name=n["name"], area=n["area"])
                     self._save_state()
@@ -1060,7 +1065,7 @@ class Healer:
         with self.lock:
             todo = [k for k in nodes if k in self.nodes and not self.nodes[k]["available"]]
             for k in todo:
-                self.nodes[k].update({"pings": 0, "last_ping": None, "gave_up": False})
+                self.nodes[k].update({"pings": 0, "last_ping": None, "gave_up": False, "ping_answered": False})
         if not todo:
             self.w.emit("recovery_catchup", t("Catch-up after the cut: every node that dropped is back"), total=0, back=len(nodes))
             return

@@ -14,7 +14,7 @@ CODES_EN = {
     "detached": "detached", "child": "end device", "router": "router", "leader": "leader router",
     "unspecified": "unspecified", "unassigned": "unassigned", "sleepy_end_device": "sleepy end device",
     "end_device": "end device", "reed": "end device", "not_initialized": "not initialized", "inactive": "inactive",
-    "active": "active", "unknown": "not read", "offline": "offline",
+    "active": "active", "unknown": "not read", "offline": "offline", "not_announced": "role not announced",
 }
 
 FR = {
@@ -23,6 +23,7 @@ FR = {
     "unspecified": "non précisé", "unassigned": "non attribué", "sleepy_end_device": "appareil final dormant",
     "end_device": "appareil final", "reed": "appareil final", "not_initialized": "non initialisée", "inactive": "inactive",
     "active": "active", "unknown": "non lu", "offline": "hors ligne",
+    "not_announced": "rôle non annoncé",
     # restart of the Matter Server / Home Assistant
     'The Matter Server restarted at {t}': 'Le Matter Server a redémarré à {t}',
     'Home Assistant restarted at {t}': 'Home Assistant a redémarré à {t}',
@@ -161,6 +162,7 @@ FR = {
     "Radio survey: parents not found ({err})": "Relevé radio : parents non trouvés ({err})",
     "{node}: recovery attempt not started ({err})": "{node} : tentative de récupération non lancée ({err})",
     '{name}: no answer after {max} pings': '{name} : aucune réponse après {max} pings',
+    '{name}: still unavailable after {max} pings': '{name} : toujours indisponible après {max} pings',
     "Recovery cycle failed: {err}": "Cycle de récupération en erreur : {err}",
     '{name} unavailable': '{name} indisponible',
     '{name} back after ping {i} ({m}min)': "{name} de nouveau disponible après le ping {i} ({m} min)",

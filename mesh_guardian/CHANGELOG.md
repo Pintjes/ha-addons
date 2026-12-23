@@ -4,6 +4,13 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.27] - 2026-12-23
+
+### Fixed
+
+- A border router that does not announce its Thread role is no longer shown as detached.
+- A node that answers its pings but stays unavailable is no longer reported as not answering.
+
 ## [2.41.26] - 2026-12-23
 
 ### Fixed

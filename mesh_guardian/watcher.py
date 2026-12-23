@@ -81,7 +81,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, note_write, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.26"
+VERSION = "2.41.27"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -134,6 +134,15 @@ COMPANIONS = (T_CAST, T_AIRPLAY)
 
 ROLES = {0: "detached", 1: "child", 2: "router", 3: "leader"}
 IF_STATUS = {0: "not_initialized", 1: "inactive", 2: "active", 3: "unknown"}
+
+
+def thread_state(sb):
+    """(role, Thread interface) of the state bitmap a border router announces. The interface is only
+    "active" while attached (child, router or leader): active with the role bits at zero is an older
+    Thread stack that does not announce its role, not a detached border router."""
+    role, interface = ROLES[(sb >> 9) & 0b11], IF_STATUS[(sb >> 3) & 0b11]
+    return ("not_announced" if role == "detached" and interface == "active" else role), interface
+
 
 # --------------------------------------------------------------------------
 # Readable log in the UI (ANSI colors + icons)
@@ -474,6 +483,8 @@ class Watch:
         f = self.br_forgotten.get(key)
         if f is None:
             return False
+        if f.get("role") == "detached" and role == "not_announced":
+            f["role"] = role   # removed before 2.41.27, which read this same announcement as detached
         if not f.get("ignore", True) or now - (f.get("seen") or 0) > BR_RETURN_S or role != f.get("role"):
             self._br_unforget(key)
             return False
@@ -893,8 +904,7 @@ class Watch:
         key = txt_bytes(props, "id").hex() or short(name, T_MESHCOP)
         sb_raw = txt_bytes(props, "sb")
         sb = int.from_bytes(sb_raw, "big") if sb_raw else None
-        role = ROLES.get((sb >> 9) & 0b11) if sb is not None else "?"
-        ifst = IF_STATUS.get((sb >> 3) & 0b11) if sb is not None else "?"
+        role, ifst = thread_state(sb) if sb is not None else ("?", "?")
         pt_raw = txt_bytes(props, "pt")
         new = {
             "instance": short(name, T_MESHCOP),
