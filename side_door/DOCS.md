@@ -53,6 +53,9 @@ computer that runs the app, and the rules between your networks (VLANs).
 | `max_body_mb` | `100` | Largest upload, in MB. |
 | `timeout` | `120` | Seconds to wait for an answer of the app. A WebSocket with no traffic for that long is closed. |
 
+Home Assistant first shows `apps` alone. The other options appear with **Show
+unused optional configuration options**.
+
 The panel title and icon are fixed. An app set with `target_url` takes the
 default settings.
 
@@ -71,6 +74,20 @@ is loaded the first time its tab is opened and keeps its page when you switch
 tabs; the panel opens on the tab used last. With a single entry, the app fills
 the panel. The sidebar keeps one entry, named Side Door. Moving from one app to
 several (or back) changes the path of the apps: you log in to them once more.
+
+### Folders and icons
+
+The gear at the end of the row of tabs opens the settings of the row, for
+administrators only.
+
+- **Folders:** add a folder, then choose the folder of each app. A folder takes
+  one place in the row and opens a list of its apps. An app without a folder
+  stays in the row. Deleting a folder puts its apps back in the row.
+- **App icons:** shows the icon of each app in front of its name. Off by
+  default.
+
+A change applies to every account the next time the panel is opened, without a
+restart. An app that is renamed leaves its folder.
 
 ### Settings of an app
 

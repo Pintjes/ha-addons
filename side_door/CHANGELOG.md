@@ -4,6 +4,17 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.14.0] - 2026-12-23
+
+### Added
+
+- Row of tabs: apps can be grouped in folders.
+- Settings page in the panel: folders, and icons of the apps.
+
+### Changed
+
+- The rare options are shown with the unused optional options of Home Assistant.
+
 ## [2.13.0] - 2026-12-18
 
 ### Added

@@ -17,20 +17,26 @@ import hashlib
 import hmac
 import html
 import http.client
+import http.server
 import ipaddress
 import json
 import os
 import re
 import signal
+import socketserver
 import ssl
 import subprocess
 import sys
+import threading
 import time
 from urllib.parse import urljoin, urlsplit
 
 OPTIONS = "/data/options.json"
 DETECTED = "/data/detected.json"
 MARK_KEY = "/data/mark_key"
+# Folders of the row of tabs and icons (see clean_tabs)
+TABS = "/data/tabs.json"
+TABS_SOCKET = "/tmp/side_door_tabs.sock"
 CONF = "/tmp/side_door.conf"
 SHELL_DIR = "/tmp/side_door_web"
 NJS_SOURCE = "/njs/side_door.js"
@@ -175,6 +181,22 @@ SHELL_LOCATION = """\
         }
 """
 
+# The settings of the row of tabs, saved by run.py (see serve_tabs). No app has
+# the number 0: only the administrators are let in
+TABS_LOCATION = """\
+
+        location = /side_door_tabs {
+            set $sd_app 0;
+            if ($sd_allowed != "1") {
+                return 403;
+            }
+            client_max_body_size 64k;
+            proxy_ignore_headers X-Accel-Redirect;
+            proxy_set_header Cookie "";
+            proxy_pass http://unix:%(socket)s:/;
+        }
+"""
+
 APP_LOCATION = """\
 
         location %(path)s {
@@ -312,8 +334,8 @@ SHELL = """\
   nav button.info.on { border-bottom-color: transparent; color: #1f6feb; }
   nav .badge { margin-left: .25rem; padding: 0 .4rem; border-radius: 9px; font-size: .75rem; background: #d29922;
                color: #fff; vertical-align: 2px; }
-  main[hidden], #report[hidden] { display: none; }
-  #report { flex: 1; overflow: auto; padding: .5rem 1rem 1.5rem; }
+  main[hidden], #report[hidden], #settings[hidden] { display: none; }
+  #report, #settings { flex: 1; overflow: auto; padding: .5rem 1rem 1.5rem; }
   #report h2 { margin: .6rem 0 .4rem; font-size: 1.15rem; }
   #report h3 { margin: 0 0 .5rem; font-size: 1rem; }
   #report p { margin: .4rem 0; max-width: 60rem; }
@@ -326,6 +348,41 @@ SHELL = """\
   #report td:first-child { min-width: 8rem; }
   #report .tip { margin: .6rem 0 .2rem; padding: .5rem .7rem; border-left: 3px solid #d29922;
                  background: rgba(210, 153, 34, .12); }
+  nav button.cog { padding: .5rem .6rem; }
+  nav button.cog.on { border-bottom-color: transparent; color: #1f6feb; }
+  nav .folders { display: flex; gap: .25rem; flex: none; }
+  nav .folders svg:first-child { margin-right: .35rem; }
+  nav .folders svg:last-child { margin-left: .1rem; }
+  .logo { width: 18px; height: 18px; margin-right: .45rem; vertical-align: -4px; object-fit: contain; }
+  .shade { position: fixed; inset: 0; z-index: 7; }
+  .menu { position: fixed; z-index: 8; min-width: 11rem; max-width: calc(100vw - 1rem); box-sizing: border-box;
+          overflow: auto; padding: .35rem; border-radius: 12px; background: #fff; border: 1px solid #d5dbe1;
+          box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
+  .menu button { display: block; width: 100%%; font: inherit; color: inherit; background: none; border: 0;
+                 border-radius: 8px; padding: .6rem .8rem; text-align: left; cursor: pointer; }
+  .menu button:hover, .menu button:focus-visible { background: rgba(31, 111, 235, .12); }
+  .menu button.on { font-weight: 600; color: #1f6feb; }
+  #settings h2 { margin: 1rem 0 .4rem; font-size: 1rem; }
+  #settings .card { max-width: 44rem; padding: .2rem 1rem .8rem; border-radius: 12px; background: #fff;
+                    border: 1px solid #d5dbe1; }
+  #settings .line { display: flex; align-items: center; gap: .6rem; padding: .55rem 0; border-bottom: 1px solid #d5dbe1; }
+  #settings .card > .line:last-child { border-bottom: 0; }
+  #settings .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  #settings small { display: block; opacity: .75; }
+  #settings svg { width: 20px; height: 20px; fill: currentColor; vertical-align: -5px; flex: none; }
+  #settings .logo { margin-right: 0; flex: none; }
+  #settings .count { min-width: 1.4rem; padding: .05rem .4rem; box-sizing: border-box; border-radius: 1rem; text-align: center;
+                     font-size: .8rem; background: rgba(31, 111, 235, .14); color: #1f6feb; }
+  #settings input[type=text], #settings select { font: inherit; color: inherit; background: #f4f6f8; min-width: 0;
+                     border: 1px solid #b4bec8; border-radius: 6px; padding: .45rem .6rem; }
+  #settings select { width: 13rem; max-width: 50%%; }
+  #settings input[type=checkbox] { width: 1.3rem; height: 1.3rem; flex: none; }
+  #settings button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px;
+                     padding: .4rem .5rem; cursor: pointer; }
+  #settings button:hover { background: rgba(31, 111, 235, .12); }
+  #settings button.add { border-color: #b4bec8; padding: .45rem .9rem; }
+  #settings .new { display: flex; gap: .6rem; margin-top: .8rem; }
+  #settings .error { min-height: 1.2rem; margin: .4rem 0 0; font-size: .9rem; color: #c62f2f; }
   nav button .vis, nav button .link { display: none; margin-left: .4rem; }
   body.editing nav .tabs button .vis, body.editing nav .tabs button .link { display: inline; }
   nav button .link:hover { color: #1f6feb; }
@@ -346,19 +403,26 @@ SHELL = """\
     body { background: #111a22; color: #e3e8ee; }
     nav { background: #1c2733; border-bottom-color: #2b3947; }
     nav button.on { color: #6ea8ff; border-bottom-color: #6ea8ff; }
-    #report .app { background: #1c2733; border-color: #2b3947; }
+    #report .app, #settings .card, .menu { background: #1c2733; border-color: #2b3947; }
+    .menu button.on, #settings .count { color: #6ea8ff; }
+    #settings .line { border-color: #2b3947; }
+    #settings input[type=text], #settings select { background: #111a22; border-color: #44566a; }
+    #settings button.add { border-color: #44566a; }
+    #settings .error { color: #ff8a8a; }
+    #settings { color-scheme: dark; }
   }
 </style>
 </head>
 <body>
 <nav><button type="button" class="home"
-  title="Back to Home Assistant / Retour à Home Assistant"></button><div class="tabs">%(tabs)s</div><button type="button" class="eye"
+  title="Back to Home Assistant / Retour à Home Assistant"></button><div class="folders"></div><div class="tabs">%(tabs)s</div><button type="button" class="eye"
   title="Show or hide apps / Afficher ou masquer des applications"></button><button type="button" class="info"%(noinfo)s
-  title="Detected settings / Réglages détectés">%(badge)s</button></nav>
+  title="Detected settings / Réglages détectés">%(badge)s</button><button type="button" class="cog"%(noinfo)s></button></nav>
 <main></main>
 <section id="report" hidden>
 %(report)s
 </section>
+<section id="settings" hidden></section>
 <script>
   // One frame per app, created the first time its tab is opened: an app keeps
   // its page when you come back to it.
@@ -367,6 +431,17 @@ SHELL = """\
   const main = document.querySelector("main");
   const frames = {};
   tabs.forEach((t) => { t.dataset.name = t.textContent.trim(); });
+  // Folders and icons, set by an administrator for everyone:
+  // { icons, folders: [name], apps: { <id>: <name of its folder> } }
+  let settings = %(settings)s;
+  function folderOf(id) { return Object.hasOwn(settings.apps, id) ? settings.apps[id] : ""; }
+  // The language of Home Assistant, else the one of the browser
+  function french() {
+    let language = navigator.language;
+    try { language = window.parent.document.querySelector("home-assistant").hass.language || language; } catch (error) { /* not the same site */ }
+    return /^fr/i.test(language || "");
+  }
+  function say(en, fr) { return french() ? fr : en; }
   function find(key) {
     key = (key || "").trim().toLowerCase();
     return tabs.find((t) => t.dataset.app === key || t.dataset.name.toLowerCase() === key);
@@ -477,12 +552,35 @@ SHELL = """\
   const info = document.querySelector("nav button.info");
   const report = document.querySelector("#report");
   info.insertAdjacentHTML("afterbegin", icon(INFO));
-  function showReport(on) {
-    report.hidden = !on;
-    main.hidden = on;
-    info.classList.toggle("on", on);
+  const COG = "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97"
+    + "C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27"
+    + "C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10"
+    + "C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73"
+    + "C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63"
+    + "C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 "
+    + "9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 "
+    + "16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z";
+  const FOLDER = "M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z";
+  const DOWN = "M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z";
+  const PENCIL = "M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87"
+    + "M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z";
+  const TRASH = "M19,4H15.5L14.5,3H9.5L8.5,4H5V6H19M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19Z";
+  const CHECK = "M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z";
+  const cog = document.querySelector("nav button.cog");
+  const board = document.querySelector("#settings");
+  cog.innerHTML = icon(COG);
+  cog.title = say("Settings", "Réglages");
+  // The report or the settings take the place of the apps, which stay loaded
+  function showView(view) {
+    report.hidden = view !== report;
+    board.hidden = view !== board;
+    main.hidden = !!view;
+    info.classList.toggle("on", view === report);
+    cog.classList.toggle("on", view === board);
+    if (view === board) drawSettings();
   }
-  info.addEventListener("click", () => showReport(report.hidden));
+  info.addEventListener("click", () => showView(report.hidden ? report : null));
+  cog.addEventListener("click", () => showView(board.hidden ? board : null));
   let hiddenApps = [];
   try { hiddenApps = JSON.parse(localStorage.getItem("side_door_hidden") || "[]"); } catch (error) { /* none */ }
   let editing = false;
@@ -506,6 +604,299 @@ SHELL = """\
   function alone() { return !!find(asked()) && /^(1|true|yes)$/i.test(param("only") || ""); }
   function placeRow() {
     document.querySelector("nav").style.display = tabs.length < 2 || alone() ? "none" : "";
+  }
+  // Icon of an app: the one its page declares, else its favicon.ico. Read by the
+  // browser through Side Door, as the account that looks, and kept a week
+  const WEEK = 7 * 24 * 3600 * 1000;
+  let icons = {};
+  try { icons = JSON.parse(localStorage.getItem("side_door_icons") || "{}") || {}; } catch (error) { /* none */ }
+  const asking = {};
+  function keepIcon(id, src) {
+    const old = icons[id] || {};
+    icons[id] = { src: src, at: Date.now() };
+    // An icon written in the page itself may be too long to be kept
+    const kept = {};
+    for (const key in icons) if (icons[key].src.length < 20000) kept[key] = icons[key];
+    try { localStorage.setItem("side_door_icons", JSON.stringify(kept)); } catch (error) { /* private window */ }
+    if (old.src === src) return;
+    // An open menu, or a name being written, is left alone
+    if (menu) late = true;
+    else redraw();
+  }
+  // Addresses are kept from the path of the app on: nothing outside it is asked
+  function iconIn(page, address, id) {
+    const home = new URL("app/" + id + "/", location.href);
+    let from = address;
+    const base = page.querySelector("base[href]");
+    try { if (base) from = new URL(base.getAttribute("href"), address).href; } catch (error) { /* not an address */ }
+    const found = [...page.querySelectorAll("link[rel][href]")].map((link) => {
+      const rel = link.rel.toLowerCase().split(" ");
+      const href = link.getAttribute("href");
+      const size = parseInt(link.getAttribute("sizes"), 10) || 0;
+      let rank = rel.includes("icon") ? (/[.]svg|image[/]svg/i.test(href + link.type) ? 3 : size >= 32 ? 2 : 1) : 0;
+      if (!rank && rel.includes("apple-touch-icon")) rank = 1.5;
+      let src = "";
+      try {
+        const full = new URL(href, from);
+        if (full.protocol === "data:") src = /^data:image[/]/i.test(href) ? href : "";
+        else if (full.origin === home.origin && full.pathname.startsWith(home.pathname)) src = full.href.slice(home.href.length);
+      } catch (error) { /* not an address */ }
+      return { rank: src ? rank : 0, src: src };
+    }).filter((each) => each.rank).sort((a, b) => b.rank - a.rank);
+    return found.length ? found[0].src : "favicon.ico";
+  }
+  async function learnIcon(id) {
+    const known = icons[id];
+    if (asking[id] || (known && Date.now() - known.at < WEEK)) return;
+    asking[id] = true;
+    let src = "";
+    try {
+      const answer = await fetch("app/" + id + "/" + (find(id).dataset.start || ""), { headers: { Accept: "text/html" } });
+      if (answer.ok) src = iconIn(new DOMParser().parseFromString(await answer.text(), "text/html"), answer.url, id);
+    } catch (error) { /* the app does not answer, or its login is on another site */ }
+    keepIcon(id, src);
+  }
+  function addLogo(to, id) {
+    if (!settings.icons) return;
+    const src = (icons[id] || {}).src;
+    if (!src) return;
+    const image = document.createElement("img");
+    image.className = "logo";
+    image.alt = "";
+    // Not an image after all (many apps answer with their page): no icon
+    image.addEventListener("error", () => { if ((icons[id] || {}).src === src) keepIcon(id, ""); });
+    image.src = /^data:/i.test(src) ? src : "app/" + id + "/" + src;
+    to.append(image);
+  }
+  // A folder of the row: its apps are in a menu under its button
+  const folders = document.querySelector("nav .folders");
+  let menu = null;
+  let late = false;
+  function redraw() {
+    late = false;
+    draw();
+    if (!renamed) drawSettings();
+  }
+  function closeMenu() {
+    if (!menu) return;
+    menu.shade.remove();
+    menu.box.remove();
+    menu.button.setAttribute("aria-expanded", "false");
+    menu = null;
+    if (late) redraw();
+  }
+  function openMenu(button, inside) {
+    closeMenu();
+    const shade = document.createElement("div");
+    shade.className = "shade";
+    shade.addEventListener("click", closeMenu);
+    const box = document.createElement("div");
+    box.className = "menu";
+    inside.forEach((tab) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.classList.toggle("on", tab.dataset.app === current);
+      addLogo(item, tab.dataset.app);
+      item.append(tab.dataset.name);
+      item.addEventListener("click", () => { closeMenu(); show(tab.dataset.app); });
+      box.append(item);
+    });
+    document.body.append(shade, box);
+    const place = button.getBoundingClientRect();
+    box.style.top = place.bottom + 4 + "px";
+    box.style.maxHeight = "calc(100vh - " + (place.bottom + 12) + "px)";
+    box.style.left = Math.max(8, Math.min(place.left, window.innerWidth - box.offsetWidth - 8)) + "px";
+    button.setAttribute("aria-expanded", "true");
+    menu = { shade: shade, box: box, button: button };
+    box.querySelector("button").focus();
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menu) return;
+    const button = menu.button;
+    closeMenu();
+    button.focus();
+  });
+  window.addEventListener("resize", closeMenu);
+  function drawFolders() {
+    closeMenu();
+    folders.textContent = "";
+    // While choosing the apps to hide, every app is in the row
+    if (editing) return;
+    settings.folders.forEach((name) => {
+      const inside = tabs.filter((t) => folderOf(t.dataset.app) === name && (!isHidden(t.dataset.app) || t.dataset.app === current));
+      if (!inside.length) return;
+      const open = inside.find((t) => t.dataset.app === current);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.classList.toggle("on", !!open);
+      button.setAttribute("aria-expanded", "false");
+      button.insertAdjacentHTML("beforeend", icon(FOLDER));
+      button.append(name + (open ? say(": ", " : ") + open.dataset.name : ""));
+      button.insertAdjacentHTML("beforeend", icon(DOWN));
+      button.addEventListener("click", () => openMenu(button, inside));
+      folders.append(button);
+    });
+  }
+  // The settings page (administrators): each change is saved at once, for everyone
+  let saved = settings;
+  let saving = Promise.resolve();
+  let renamed = null;
+  let problem = "";
+  function save(change) {
+    const next = Object.assign({}, settings, change);
+    settings = next;
+    problem = "";
+    draw();
+    drawSettings();
+    saving = saving.then(async () => {
+      try {
+        const answer = await fetch("side_door_tabs", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(next) });
+        if (!answer.ok) throw new Error(answer.status);
+        saved = next;
+      } catch (error) {
+        settings = saved;
+        problem = say("Settings not saved.", "Réglages non enregistrés.");
+        draw();
+        drawSettings();
+      }
+    });
+  }
+  function clash(name, own) {
+    const same = (each) => each !== own && each.toLowerCase() === name.toLowerCase();
+    return !name ? say("Folder name missing.", "Nom du dossier manquant.")
+      : settings.folders.some(same) ? say("This folder already exists.", "Ce dossier existe déjà.") : "";
+  }
+  function part(tag, name, text) {
+    const made = document.createElement(tag);
+    if (name) made.className = name;
+    if (text) made.textContent = text;
+    return made;
+  }
+  function tool(path, label, key, action) {
+    const made = part("button");
+    made.type = "button";
+    made.innerHTML = icon(path);
+    made.title = label;
+    made.setAttribute("aria-label", label);
+    made.dataset.key = key;
+    made.addEventListener("click", action);
+    return made;
+  }
+  function nameField(value, key) {
+    const made = part("input", "grow");
+    made.type = "text";
+    made.maxLength = 40;
+    made.value = value;
+    made.dataset.key = key;
+    made.setAttribute("aria-label", say("Folder name", "Nom du dossier"));
+    return made;
+  }
+  function drawSettings() {
+    if (board.hidden) return;
+    // Drawn again at each change: what was in use stays in use
+    const used = board.contains(document.activeElement) ? document.activeElement.dataset.key : "";
+    const typed = (board.querySelector('[data-key="new"]') || {}).value || "";
+    board.textContent = "";
+    const title = (text) => board.append(part("h2", "", text));
+    const card = () => { const made = part("div", "card"); board.append(made); return made; };
+    title(say("Folders", "Dossiers"));
+    const first = card();
+    const error = part("p", "error", problem);
+    error.setAttribute("role", "alert");
+    const refuse = (text) => { error.textContent = text; };
+    settings.folders.forEach((name, n) => {
+      const line = part("div", "line");
+      line.insertAdjacentHTML("beforeend", icon(FOLDER));
+      if (renamed === name) {
+        const field = nameField(name, "name" + n);
+        const accept = () => {
+          const wanted = field.value.trim();
+          const why = clash(wanted, name);
+          if (why) { refuse(why); return; }
+          renamed = null;
+          const apps = {};
+          for (const id in settings.apps) apps[id] = settings.apps[id] === name ? wanted : settings.apps[id];
+          save({ folders: settings.folders.map((each) => each === name ? wanted : each), apps: apps });
+        };
+        field.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") accept();
+          if (event.key === "Escape") { renamed = null; drawSettings(); }
+        });
+        line.append(field, tool(CHECK, say("Save", "Enregistrer"), "edit" + n, accept));
+      } else {
+        const count = tabs.filter((t) => folderOf(t.dataset.app) === name).length;
+        const badge = part("span", "count", String(count));
+        badge.title = count + " " + (count > 1 ? say("apps", "applications") : say("app", "application"));
+        line.append(part("span", "grow", name), badge,
+          tool(PENCIL, say("Rename", "Renommer") + " " + name, "edit" + n, () => {
+            renamed = name;
+            drawSettings();
+            board.querySelector('[data-key="name' + n + '"]').select();
+          }),
+          tool(TRASH, say("Delete", "Supprimer") + " " + name, "trash" + n, () => {
+            const apps = {};
+            for (const id in settings.apps) if (settings.apps[id] !== name) apps[id] = settings.apps[id];
+            save({ folders: settings.folders.filter((each) => each !== name), apps: apps });
+          }));
+      }
+      first.append(line);
+    });
+    const row = part("div", "new");
+    const field = nameField(typed, "new");
+    field.placeholder = say("Folder name", "Nom du dossier");
+    const create = () => {
+      const wanted = field.value.trim();
+      const why = clash(wanted);
+      if (why) { refuse(why); return; }
+      field.value = "";
+      save({ folders: settings.folders.concat(wanted) });
+    };
+    field.addEventListener("keydown", (event) => { if (event.key === "Enter") create(); });
+    field.addEventListener("input", () => refuse(""));
+    const add = part("button", "add", say("Add", "Ajouter"));
+    add.type = "button";
+    add.dataset.key = "add";
+    add.addEventListener("click", create);
+    row.append(field, add);
+    first.append(row, error);
+    title("Applications");
+    const second = card();
+    tabs.forEach((t) => {
+      const id = t.dataset.app;
+      const line = part("div", "line");
+      addLogo(line, id);
+      const choice = part("select");
+      choice.dataset.key = "app-" + id;
+      choice.setAttribute("aria-label", say("Folder of ", "Dossier de ") + t.dataset.name);
+      [""].concat(settings.folders).forEach((name) => {
+        const option = part("option", "", name || say("No folder", "Aucun dossier"));
+        option.value = name;
+        choice.append(option);
+      });
+      choice.value = folderOf(id);
+      choice.addEventListener("change", () => {
+        const apps = Object.assign({}, settings.apps);
+        delete apps[id];
+        if (choice.value) apps[id] = choice.value;
+        save({ apps: apps });
+      });
+      line.append(part("span", "grow", t.dataset.name), choice);
+      second.append(line);
+    });
+    title(say("Display", "Affichage"));
+    const line = part("label", "line");
+    const words = part("span", "grow", say("App icons", "Icônes des applications"));
+    words.append(part("small", "", say("Icon shown in front of the name of each app.", "Icône affichée devant le nom de chaque application.")));
+    const box = part("input");
+    box.type = "checkbox";
+    box.checked = settings.icons;
+    box.dataset.key = "icons";
+    box.addEventListener("change", () => save({ icons: box.checked }));
+    line.append(words, box);
+    card().append(line);
+    const again = [...board.querySelectorAll("[data-key]")].find((each) => used && each.dataset.key === used);
+    if (again) again.focus();
   }
   // Between two pages of an app the frame shows its own background: it takes
   // the colour of the page, so that a dark app does not flash white.
@@ -540,7 +931,7 @@ SHELL = """\
   }
   // "force": an app asked by a dashboard button opens even when hidden here
   function show(key, page, force) {
-    showReport(false);
+    showView(null);
     let tab = find(key);
     if (!tab || (isHidden(tab.dataset.app) && !force)) tab = tabs.find((t) => !isHidden(t.dataset.app));
     const empty = main.querySelector(".none");
@@ -554,6 +945,7 @@ SHELL = """\
       note.textContent = "Every app is hidden: click the eye to show one. / Toutes les applications sont masquées : "
         + "cliquez sur l'œil pour en afficher une.";
       main.appendChild(note);
+      drawFolders();
       return;
     }
     const id = tab.dataset.app;
@@ -568,6 +960,7 @@ SHELL = """\
     }
     for (const key in frames) frames[key].hidden = key !== id;
     try { localStorage.setItem("side_door_app", id); } catch (error) { /* private window */ }
+    drawFolders();
   }
   // The row as it must look: a hidden app has no tab, except while choosing
   function draw() {
@@ -576,9 +969,10 @@ SHELL = """\
     eye.innerHTML = icon(EYE);
     tabs.forEach((t) => {
       const off = isHidden(t.dataset.app);
-      t.hidden = off && !editing && t.dataset.app !== current;
+      t.hidden = !editing && (!!folderOf(t.dataset.app) || (off && t.dataset.app !== current));
       t.classList.toggle("off", off);
       t.innerHTML = "";
+      addLogo(t, t.dataset.app);
       t.append(t.dataset.name);
       const mark = document.createElement("span");
       mark.className = "vis";
@@ -590,7 +984,9 @@ SHELL = """\
       link.innerHTML = icon(LINK);
       link.addEventListener("click", (event) => { event.stopPropagation(); copyLink(t); });
       t.append(link);
+      if (settings.icons && !off) learnIcon(t.dataset.app);
     });
+    drawFolders();
   }
   // A hidden app is not loaded: its frame goes away
   function setHidden(id, off) {
@@ -897,20 +1293,69 @@ def report_page(report):
     return "\n".join(out)
 
 
-def shell_page(apps, report=None, admin=True):
+MAX_FOLDERS = 50
+
+
+def clean_tabs(data, ids):
+    """The settings of the row of tabs, as they are used: {"icons": yes or no,
+    "folders": [name], "apps": {id of an app: name of its folder}}. Raises
+    ValueError when they do not have that shape. An app that is no longer in
+    the configuration, or whose folder is gone, is left out."""
+    if not isinstance(data, dict):
+        raise ValueError("not an object")
+    icons, names, apps = data.get("icons", False), data.get("folders", []), data.get("apps", {})
+    if not isinstance(icons, bool) or not isinstance(names, list) or not isinstance(apps, dict):
+        raise ValueError("wrong type")
+    folders = []
+    for name in names:
+        name = name.strip() if isinstance(name, str) else ""
+        if not 0 < len(name) <= 40 or not name.isprintable():
+            raise ValueError("wrong folder name")
+        if name.lower() in [each.lower() for each in folders]:
+            raise ValueError("folder written twice")
+        folders.append(name)
+    if len(folders) > MAX_FOLDERS:
+        raise ValueError("too many folders")
+    return {"icons": icons, "folders": folders,
+            "apps": {key: apps[key] for key in ids if isinstance(apps.get(key), str) and apps[key] in folders}}
+
+
+def load_tabs(ids, path=TABS):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return clean_tabs(json.load(handle), ids)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as error:
+        log(f"folders of the tabs not readable ({error}): none is used")
+    return clean_tabs({}, ids)
+
+
+def in_page(tabs):
+    """The settings of the row of tabs as a value of the script of the page: no
+    text of theirs can end the script."""
+    return json.dumps(tabs, ensure_ascii=True).replace("<", "\\u003c")
+
+
+def shell_page(apps, report=None, admin=True, tabs_settings=None):
     """The page with the row of tabs (and, for an administrator only, the
     settings report, behind the button at the end of the row)."""
+    tabs_settings = tabs_settings or clean_tabs({}, [])
     tabs = "".join(
         f'<button type="button" data-app="{app["id"]}" data-start="{html.escape(app["start"])}">'
         f'{html.escape(app["name"])}</button>' for app in apps
     )
     if not admin:
         # The report says addresses and settings of every app: not in this page
-        return SHELL % {"tabs": tabs, "report": "", "badge": "", "noinfo": " hidden"}
+        # nor the folders of the apps the account does not have
+        own = {app["id"]: tabs_settings["apps"][app["id"]] for app in apps if app["id"] in tabs_settings["apps"]}
+        seen = dict(tabs_settings, apps=own, folders=[name for name in tabs_settings["folders"] if name in own.values()])
+        return SHELL % {"tabs": tabs, "report": "", "badge": "", "noinfo": " hidden", "settings": in_page(seen)}
     report = report or {"state": "none", "apps": []}
     count = suggestions(report)
     badge = f'<span class="badge">{count}</span>' if count else ""
-    return SHELL % {"tabs": tabs, "report": report_page(report), "badge": badge, "noinfo": ""}
+    return SHELL % {"tabs": tabs, "report": report_page(report), "badge": badge, "noinfo": "",
+                    "settings": in_page(tabs_settings)}
 
 
 def read_users(label, text):
@@ -962,13 +1407,15 @@ def by_name(origin):
         return True
 
 
-def build(options, mark="sd0", dns=None, probe=None, pages=None):
+def build(options, mark="sd0", dns=None, probe=None, pages=None, row=None):
     """Returns (nginx configuration, apps for njs/side_door.js, tabs page of
     the administrators or None, message for the log). 'dns': the DNS servers
     (read from the system when not given). 'probe': what looks at the apps to
     find out their start page (see detect); it gets the apps and returns
     ({address: start page}, lines for the log, what the report of the tabs page
-    says). 'pages': filled with {file: tabs page} of the other accounts."""
+    says). 'pages': filled with {file: tabs page} of the other accounts. 'row':
+    filled with "ids", the ids of the apps, and "draw", which gives {file: tabs
+    page} of every account for the settings of the row of tabs it gets."""
     if dns is None:
         dns = name_servers()
     apps = read_apps(options)
@@ -1036,7 +1483,7 @@ def build(options, mark="sd0", dns=None, probe=None, pages=None):
     conf = HEAD % {"port": PORT, "web": WEB, "njs": NJS, "mark": mark, "maps": maps}
     conf += SERVER % {"max_body_mb": int(options.get("max_body_mb", 100)), "generated": GENERATED}
     if several:
-        conf += SHELL_LOCATION % {"shell_dir": SHELL_DIR} + NO_APP_LOCATION
+        conf += SHELL_LOCATION % {"shell_dir": SHELL_DIR} + NO_APP_LOCATION + TABS_LOCATION % {"socket": TABS_SOCKET}
     conf += locations + "    }\n}\n"
     listed = ", ".join(f"{app['name']} -> {app['target']}{settings(app)}" for app in shown)
     hidden = [app["name"] for app in apps if app["hidden"]]
@@ -1055,15 +1502,27 @@ def build(options, mark="sd0", dns=None, probe=None, pages=None):
                         "their requests carry the headers of this app too")
     for note in notes:
         message += f"\n[side_door] {note}"
-    if several and pages is not None:
-        for user, file in user_pages(script_apps).items():
-            pages[file] = shell_page([app for app in shown if user in app["users"]], admin=False)
     report = {"state": facts["state"], "apps": []}
     for app in shown:
         fact = facts["apps"].get(app["target"]) or {
             "verdict": "not looked at (auto_settings: off)" if facts["state"] == "off" else "not looked at", "hints": []}
         report["apps"].append({"name": app["name"], "settings": effective(app), **fact})
-    return conf, script_apps, shell_page(shown, report) if several else None, message
+    if not several:
+        return conf, script_apps, None, message
+
+    def draw(tabs):
+        every = {file: shell_page([app for app in shown if user in app["users"]], admin=False, tabs_settings=tabs)
+                 for user, file in user_pages(script_apps).items()}
+        every["index.html"] = shell_page(shown, report, tabs_settings=tabs)
+        return every
+
+    if row is not None:
+        row.update(ids=[app["id"] for app in apps], draw=draw)
+    every = draw(None)
+    admin = every.pop("index.html")
+    if pages is not None:
+        pages.update(every)
+    return conf, script_apps, admin, message
 
 
 def settings(app):
@@ -1404,6 +1863,80 @@ def make_mark(options, source, key):
     return "sd" + hmac.new(key, seed, hashlib.sha256).hexdigest()[:10]
 
 
+def write_pages(pages, folder=SHELL_DIR):
+    """The tabs pages nginx serves, each replaced at once."""
+    os.makedirs(folder, exist_ok=True)
+    os.chmod(folder, 0o755)
+    for file, page in pages.items():
+        path = os.path.join(folder, file)
+        with open(path + ".tmp", "w", encoding="utf-8") as handle:
+            handle.write(page)
+        os.chmod(path + ".tmp", 0o644)
+        os.replace(path + ".tmp", path)
+
+
+def save_tabs(body, row, path=TABS, folder=SHELL_DIR):
+    """Keeps the settings of the row of tabs sent by the page and draws the
+    pages again. Raises ValueError when they are refused."""
+    tabs = clean_tabs(json.loads(body), row["ids"])
+    with open(path + ".tmp", "w", encoding="utf-8") as handle:
+        json.dump(tabs, handle, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
+    write_pages(row["draw"](tabs), folder)
+    return tabs
+
+
+def tabs_handler(row, path=TABS, folder=SHELL_DIR):
+    """What answers behind /side_door_tabs. nginx only lets the administrators
+    in (see TABS_LOCATION)."""
+    lock = threading.Lock()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        timeout = 10
+
+        def do_POST(self):
+            try:
+                # A page of another site cannot send this type without being asked first
+                if self.headers.get_content_type() != "application/json":
+                    raise ValueError("not JSON")
+                length = int(self.headers.get("Content-Length") or 0)
+                if not 0 < length <= 65536:
+                    raise ValueError("wrong length")
+                body = self.rfile.read(length)
+                with lock:
+                    answer, status = save_tabs(body, row, path, folder), 200
+            except ValueError as error:
+                answer, status = {"error": str(error)}, 400
+            except OSError as error:
+                log(f"folders of the tabs not saved ({error})")
+                answer, status = {"error": "not saved"}, 500
+            data = json.dumps(answer).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+def serve_tabs(row, address=TABS_SOCKET):
+    """Listens on a socket file only nginx, in this container, can reach."""
+    class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+
+    if os.path.exists(address):
+        os.remove(address)
+    server = Server(address, tabs_handler(row))
+    # nginx answers from another account of the container
+    os.chmod(address, 0o666)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
 def leave(signum, frame):
     os._exit(0)
 
@@ -1429,8 +1962,8 @@ def main():
     # dropped when one of them changes (see web/shim.js)
     mark = make_mark(options, source + worker + shim, mark_key())
     mode = auto_mode(options)
-    pages = {}
-    conf, script_apps, shell, message = build(options, mark, probe=lambda apps: detect(apps, mode), pages=pages)
+    row = {}
+    conf, script_apps, shell, message = build(options, mark, probe=lambda apps: detect(apps, mode), row=row)
     with open(CONF, "w", encoding="utf-8") as handle:
         handle.write(conf)
     with open(NJS, "w", encoding="utf-8") as handle:
@@ -1441,15 +1974,12 @@ def main():
     os.chmod(GENERATED, 0o755)
     os.chmod(os.path.join(GENERATED, "shim.js"), 0o644)
     if shell:
-        os.makedirs(SHELL_DIR, exist_ok=True)
-        for file, page in dict(pages, **{"index.html": shell}).items():
-            with open(os.path.join(SHELL_DIR, file), "w", encoding="utf-8") as handle:
-                handle.write(page)
-            os.chmod(os.path.join(SHELL_DIR, file), 0o644)
-        os.chmod(SHELL_DIR, 0o755)
+        write_pages(row["draw"](load_tabs(row["ids"])))
     log(message)
     if "--check" in sys.argv:
         os.execvp("nginx", ["nginx", "-t", "-c", CONF])
+    if shell:
+        serve_tabs(row)
     sys.exit(run_nginx())
 
 

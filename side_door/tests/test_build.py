@@ -4,6 +4,7 @@
 Run from the repository: python -m unittest discover -s side_door/tests -p "test_build.py"
 """
 import contextlib
+import http.client
 import http.server
 import importlib.util
 import io
@@ -926,6 +927,116 @@ class HomeButton(unittest.TestCase):
         # Another Home Assistant than expected: its address is opened
         for hass in (None, {}, {"panels": {}}):
             self.assertEqual(self.leave(hass), ["loads /"], hass)
+
+
+class Folders(unittest.TestCase):
+    """The settings of the row of tabs: folders and icons."""
+    IDS = ["immo", "plex", "gone"]
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = pathlib.Path(folder.name)
+        self.file = str(self.folder / "tabs.json")
+        self.web = str(self.folder / "web")
+        self.row = {}
+        options = {"apps": [dict(A, users="alice"), dict(B, users="alice, bob"), dict(A, name="Gone", hidden=True)]}
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, self.apps, _, _ = run.build(options, "sdtest", [], row=self.row)
+
+    def settings(self, page):
+        return json.loads(re.search(r"^  let settings = (.*);$", page, re.M).group(1))
+
+    def test_what_is_kept(self):
+        self.assertEqual(self.row["ids"], self.IDS)
+        kept = run.clean_tabs({"icons": True, "folders": [" Home ", "Net"], "other": 1,
+                               "apps": {"immo": "Home", "plex": "No such", "unknown": "Net", "gone": "Net"}}, self.IDS)
+        # A hidden app keeps its folder
+        self.assertEqual(kept, {"icons": True, "folders": ["Home", "Net"], "apps": {"immo": "Home", "gone": "Net"}})
+        self.assertEqual(run.clean_tabs({}, self.IDS), {"icons": False, "folders": [], "apps": {}})
+
+    def test_what_is_refused(self):
+        for data in ([], None, {"icons": 1}, {"folders": "Home"}, {"apps": []}, {"folders": [""]}, {"folders": ["a\nb"]},
+                     {"folders": ["x" * 41]}, {"folders": [3]}, {"folders": ["Home", "home"]},
+                     {"folders": [str(n) for n in range(run.MAX_FOLDERS + 1)]}):
+            with self.assertRaises(ValueError, msg=str(data)):
+                run.clean_tabs(data, self.IDS)
+
+    def test_a_file_that_cannot_be_read_gives_no_folder(self):
+        self.assertEqual(run.load_tabs(self.IDS, self.file)["folders"], [])
+        pathlib.Path(self.file).write_text("{", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(run.load_tabs(self.IDS, self.file)["folders"], [])
+        self.assertIn("not readable", said.getvalue())
+
+    def test_an_account_sees_the_folders_of_its_own_apps_alone(self):
+        pages = self.row["draw"]({"icons": True, "folders": ["Secret", "Films"], "apps": {"immo": "Secret", "plex": "Films"}})
+        users = run.user_pages(self.apps)
+        self.assertEqual(sorted(pages), sorted(["index.html"] + list(users.values())))
+        self.assertEqual(self.settings(pages[users["bob"]]), {"icons": True, "folders": ["Films"], "apps": {"plex": "Films"}})
+        self.assertNotIn("Secret", pages[users["bob"]])
+        self.assertEqual(self.settings(pages["index.html"])["folders"], ["Secret", "Films"])
+        self.assertIn('class="cog" hidden', pages[users["bob"]])
+        self.assertNotIn('class="cog" hidden', pages["index.html"])
+
+    def test_a_name_cannot_end_the_script_of_the_page(self):
+        name = "</script><b>\"'&"
+        page = self.row["draw"](run.clean_tabs({"folders": [name], "apps": {"immo": name}}, self.IDS))["index.html"]
+        self.assertNotIn(name, page)
+        self.assertEqual(self.settings(page)["folders"], [name])
+
+    def test_only_the_administrators_reach_the_settings(self):
+        conf = build({"apps": [A, B]})[0]
+        block = conf[conf.index("location = /side_door_tabs {"):]
+        block = block[:block.index("\n        }\n")]
+        # No app has the number 0: nothing can be shared under it
+        self.assertLess(block.index("set $sd_app 0;"), block.index('if ($sd_allowed != "1") {'))
+        self.assertLess(block.index("return 403;"), block.index("proxy_pass http://unix:"))
+        self.assertNotIn("side_door_tabs", build({"apps": [A]})[0])
+
+    def ask(self, body, kind="application/json"):
+        """(status, answer) of the real handler, over HTTP."""
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), run.tabs_handler(self.row, self.file, self.web))
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        try:
+            connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
+            connection.request("POST", "/", body, {"Content-Type": kind})
+            answer = connection.getresponse()
+            data = answer.status, json.loads(answer.read())
+            connection.close()
+            return data
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_a_change_is_kept_and_shown_at_once(self):
+        wanted = {"icons": True, "folders": ["Été"], "apps": {"plex": "Été"}}
+        self.assertEqual(self.ask(json.dumps(wanted)), (200, wanted))
+        self.assertEqual(run.load_tabs(self.IDS, self.file), wanted)
+        for file in self.row["draw"](None):
+            page = pathlib.Path(self.web, file).read_text(encoding="utf-8")
+            self.assertEqual(self.settings(page)["folders"], ["Été"], file)
+
+    def test_a_refused_change_changes_nothing(self):
+        good = {"icons": False, "folders": ["Home"], "apps": {}}
+        self.assertEqual(self.ask(json.dumps(good))[0], 200)
+        self.assertEqual(self.ask("{")[0], 400)
+        self.assertEqual(self.ask("")[0], 400)
+        self.assertEqual(self.ask(json.dumps({"folders": [""]}))[0], 400)
+        # What a page of another site could send without being asked first
+        self.assertEqual(self.ask(json.dumps({"folders": ["Other"]}), "text/plain")[0], 400)
+        self.assertEqual(run.load_tabs(self.IDS, self.file), good)
+
+    def test_the_rare_options_are_not_shown_first(self):
+        config = (HERE.parent / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn("\noptions:\n  apps: []\nschema:\n", config)
+        # Each can be left out: the start gives the same configuration
+        for line in ("auto_settings: list(off|report|apply)?", "max_body_mb: int(1,10000)?", "timeout: int(10,3600)?",
+                     "target_url: str?", "    - str?\n"):
+            self.assertIn(line, config)
+        full = {"apps": [A, B], "target_url": "", "rewrite_prefixes": [], "auto_settings": "apply", "max_body_mb": 100,
+                "timeout": 120}
+        self.assertEqual(build({"apps": [A, B]})[0], build(full)[0])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")

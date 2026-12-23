@@ -1,5 +1,5 @@
 name: Side Door
-version: "2.13.0"
+version: "2.14.0"
 slug: side_door
 url: https://github.com/Pintjes/ha-addons
 description: >-
@@ -18,30 +18,27 @@ panel_title: Side Door
 # Every account sees the panel: Side Door decides what each one reaches
 # (administrators everything, the others the apps shared with them by "users")
 panel_admin: false
+# The options left out here are the rare ones: Home Assistant shows them only
+# when asked ("unused optional configuration options"). Defaults in run.py
 options:
-  target_url: ""
   apps: []
-  rewrite_prefixes: []
-  auto_settings: apply
-  max_body_mb: 100
-  timeout: 120
 schema:
-  target_url: str?
   apps:
     - name: str
       url: str
-      start: str?
-      headers: password?
+      users: str?
       hidden: bool?
+      start: str?
+      hide_proxy: bool?
+      headers: password?
+      verify_tls: list(auto|on|off)?
+      device: list(auto|desktop|mobile)?
+      service_worker: list(auto|off)?
       rewrite: bool?
       inject_script: bool?
-      hide_proxy: bool?
-      service_worker: list(auto|off)?
-      device: list(auto|desktop|mobile)?
-      verify_tls: list(auto|on|off)?
-      users: str?
   rewrite_prefixes:
-    - str
+    - str?
   auto_settings: list(off|report|apply)?
-  max_body_mb: int(1,10000)
-  timeout: int(10,3600)
+  max_body_mb: int(1,10000)?
+  timeout: int(10,3600)?
+  target_url: str?

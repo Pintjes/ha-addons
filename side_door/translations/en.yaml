@@ -4,7 +4,7 @@ configuration:
     name: Address of the app
     description: "Address of the single app, for example http://192.168.1.10:8000."
   apps:
-    name: Several apps
+    name: Apps
     description: "List of the apps, one per tab."
     fields:
       name:

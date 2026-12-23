@@ -4,7 +4,7 @@ configuration:
     name: "Adresse de l'application"
     description: "Adresse de l'application unique, par exemple http://192.168.1.10:8000."
   apps:
-    name: "Plusieurs applications"
+    name: "Applications"
     description: "Liste des applications, une par onglet."
     fields:
       name:

@@ -366,6 +366,24 @@ class Live(unittest.TestCase):
         for path in ("/index.html", "/user-1.html", "/user-2.html"):
             self.assertEqual(ask(path, "alice")[0], 404, path)
 
+    def test_only_an_administrator_changes_the_folders(self):
+        def save(user, groups):
+            connection = http.client.HTTPConnection("127.0.0.1", 8792, timeout=10)
+            connection.request("POST", "/side_door_tabs", json.dumps({"icons": False, "folders": ["Work"], "apps": {"one": "Work"}}),
+                               dict(RELAY, **{"Content-Type": "application/json", "X-Remote-User-Name": user,
+                                              "X-Remote-User-Groups": groups}))
+            answer = connection.getresponse()
+            body = answer.read()
+            connection.close()
+            return answer.status, body
+        self.assertEqual(save("alice", "system-users")[0], 403)
+        self.assertNotIn(b'"Work"', get("/")[2])
+        status, body = save("root", "system-admin")
+        self.assertEqual((status, json.loads(body)["apps"]), (200, {"one": "Work"}))
+        self.assertIn(b'"Work"', get("/")[2])
+        # The app in that folder is not one of alice's
+        self.assertNotIn(b'"Work"', ask("/", "alice")[1])
+
     def test_no_other_way_to_write_a_path_gets_around(self):
         for path in AROUND:
             for user in (None, "alice"):
