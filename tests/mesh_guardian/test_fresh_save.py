@@ -43,6 +43,21 @@ clock[0] += 60
 live.set_attribute(NID, PATH, 3)
 assert len(writes) == 4 and on_disk() == 3, writes
 
+# the reads stop (end of a batch): the last values are written 15 minutes later without a new read, once
+clock[0] += 60
+live.set_attribute(NID, PATH, 5)
+clock[0] += 600
+live.save_due()
+assert len(writes) == 4 and on_disk() == 3, writes
+clock[0] += 300
+live.save_due()
+assert len(writes) == 6 and on_disk() == 5, writes
+clock[0] += 7000
+live.save_due()
+assert len(writes) == 6, "nothing new was read: nothing is written"
+live.set_attribute(NID, PATH, 3)
+assert len(writes) == 8 and on_disk() == 3, writes
+
 # a normal stop writes what is still only in memory, and the next start finds it
 clock[0] += 60
 live.set_attribute(NID, PATH, 4)
@@ -53,5 +68,6 @@ assert again.fresh[(NID, PATH)][1] == 4 and again.stamp(NID, PATH) == clock[0]
 with open(os.path.join(sys.argv[1], "watcher.py"), encoding="utf-8") as f:
     src = f.read()
 assert "self.live.save_fresh()" in src[src.index("while not self.stop.is_set():\n            time.sleep(1)"):], "not saved at stop"
-assert "FRESH_SAVE_S" in inspect.getsource(matterlive.MatterLive.set_attribute)
+import quality  # noqa: E402
+assert "self.live.save_due()" in inspect.getsource(quality.Quality.run_score), "not called every minute"
 print("OK")

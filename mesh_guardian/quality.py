@@ -488,6 +488,7 @@ class Quality:
                 self.w.dirty = True
             except Exception as err:  # noqa: BLE001
                 LOG.debug("quality sample: %s", err)
+            self.live.save_due()   # the last values of a batch of reads
             if self.w.stop.wait(SAMPLE_S):
                 self._save()
                 return

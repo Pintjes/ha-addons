@@ -4,6 +4,13 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.26] - 2026-12-23
+
+### Fixed
+
+- Subscriptions lost: the ones closed early by Matter Server 9.4 are counted too.
+- The last values read from the nodes are saved within 15 minutes; they could wait up to an hour.
+
 ## [2.41.25] - 2026-12-23
 
 ### Changed

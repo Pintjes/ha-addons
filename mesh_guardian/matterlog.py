@@ -38,7 +38,8 @@ SAVE_S = 300
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 NODE = r"@(\d+):([0-9a-fA-F]+)"
-P_SUB = re.compile(r"Subscription \S+ to peer " + NODE + r" timed out")
+# no report in time, or (Matter Server 1.6.1 and later) closed as soon as the node leaves a report unfinished
+P_SUB = re.compile(r"Subscription \S+ to peer " + NODE + r" (?:timed out|lost:)")
 P_SESSION = re.compile(NODE + r"\S* All probes failed, closing session")
 P_OFFLINE = re.compile(NODE + r" is offline\b")
 P_ONLINE = re.compile(NODE + r" is online\b")

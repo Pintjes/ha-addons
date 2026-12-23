@@ -70,6 +70,7 @@ class MatterLive:
             self.contacts = {}
         self.fresh = {}       # (node hex, path) -> (time, value) read directly from the node
         self._fresh_saved = 0
+        self._fresh_new = False   # values read since the last write
         try:
             now = time.time()
             for key, (t0, value) in (load_json(FRESH_FILE, {}) or {}).items():
@@ -238,7 +239,13 @@ class MatterLive:
                 self.nodes[nid]["attributes"][path] = value
             self.fresh[(nid, path)] = (time.time(), value)
             self._mark(nid, path, time.time())
-        if time.time() - self._fresh_saved >= FRESH_SAVE_S:
+            self._fresh_new = True
+        self.save_due()
+
+    def save_due(self):
+        """Write the values read when the last write is old enough. Also called every minute: the reads come in
+        batches, the last ones of a batch would otherwise wait for the next batch."""
+        if self._fresh_new and time.time() - self._fresh_saved >= FRESH_SAVE_S:
             self.save_fresh()
 
     def save_fresh(self):
@@ -247,7 +254,7 @@ class MatterLive:
         not read again at start)."""
         now = time.time()
         with self.lock:
-            self._fresh_saved = now
+            self._fresh_saved, self._fresh_new = now, False
             data = {f"{k}|{p}": v for (k, p), v in self.fresh.items()
                     if p in FRESH_PATHS and now - v[0] < FRESH_KEEP_S}
             times = {f"{k}|{p}": round(t0) for (k, p), t0 in self.stamps.items()
