@@ -37,6 +37,7 @@ def node_hex(node_id):
 
 
 FRESH_KEEP_S = 2 * 3600   # a value read from a node wins over the Matter Server cache this long
+FRESH_SAVE_S = 900        # the values read are written to the disk at most this often (and when the add-on stops)
 LEADER_FRESH_S = 2 * 3600  # a leader role read by this add-on counts this long (roles are read hourly)
 STAMPS_FILE = "/data/value_times.json"
 STAMP_KEEP_S = 7 * 86400  # times kept across a restart
@@ -237,7 +238,7 @@ class MatterLive:
                 self.nodes[nid]["attributes"][path] = value
             self.fresh[(nid, path)] = (time.time(), value)
             self._mark(nid, path, time.time())
-        if time.time() - self._fresh_saved >= 30:
+        if time.time() - self._fresh_saved >= FRESH_SAVE_S:
             self.save_fresh()
 
     def save_fresh(self):

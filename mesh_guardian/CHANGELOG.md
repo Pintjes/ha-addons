@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.25] - 2026-12-23
+
+### Changed
+
+- Fewer disk writes: the values read from the nodes are saved every 15 minutes and when the app stops.
+
 ## [2.41.24] - 2026-12-19
 
 ### Fixed
