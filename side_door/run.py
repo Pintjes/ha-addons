@@ -350,9 +350,8 @@ SHELL = """\
                  background: rgba(210, 153, 34, .12); }
   nav button.cog { padding: .5rem .6rem; }
   nav button.cog.on { border-bottom-color: transparent; color: #1f6feb; }
-  nav .folders { display: flex; gap: .25rem; flex: none; }
-  nav .folders svg:first-child { margin-right: .35rem; }
-  nav .folders svg:last-child { margin-left: .1rem; }
+  nav .folder svg:first-child { margin-right: .35rem; }
+  nav .folder svg:last-child { margin-left: .1rem; }
   .logo { width: 18px; height: 18px; margin-right: .45rem; vertical-align: -4px; object-fit: contain; }
   .shade { position: fixed; inset: 0; z-index: 7; }
   .menu { position: fixed; z-index: 8; min-width: 11rem; max-width: calc(100vw - 1rem); box-sizing: border-box;
@@ -433,7 +432,7 @@ SHELL = """\
 </head>
 <body>
 <nav><button type="button" class="home"
-  title="Back to Home Assistant / Retour à Home Assistant"></button><div class="folders"></div><div class="tabs">%(tabs)s</div><button type="button" class="eye"
+  title="Back to Home Assistant / Retour à Home Assistant"></button><div class="tabs">%(tabs)s</div><button type="button" class="eye"
   title="Show or hide apps / Afficher ou masquer des applications"></button><button type="button" class="info"%(noinfo)s
   title="Detected settings / Réglages détectés">%(badge)s</button><button type="button" class="cog"%(noinfo)s></button></nav>
 <main></main>
@@ -450,9 +449,19 @@ SHELL = """\
   const frames = {};
   tabs.forEach((t) => { t.dataset.name = t.textContent.trim(); });
   // Folders and icons, set by an administrator for everyone:
-  // { icons, folders: [name], apps: { <id>: <name of its folder> } }
+  // { icons, folders: [name], apps: { <id>: <name of its folder> },
+  //   order: ["folder:<name>" or "app:<id>"] }
   let settings = %(settings)s;
-  function folderOf(id) { return Object.hasOwn(settings.apps, id) ? settings.apps[id] : ""; }
+  function folderIn(from, id) { return Object.hasOwn(from.apps, id) ? from.apps[id] : ""; }
+  function folderOf(id) { return folderIn(settings, id); }
+  // What stands in the row, in its order: the folders and the apps without a
+  // folder. What has no place yet comes last, the folders first
+  function entries(from) {
+    const all = from.folders.map((name) => "folder:" + name)
+      .concat(tabs.filter((t) => !folderIn(from, t.dataset.app)).map((t) => "app:" + t.dataset.app));
+    const rank = (key) => from.order.includes(key) ? from.order.indexOf(key) : from.order.length;
+    return all.sort((a, b) => rank(a) - rank(b));
+  }
   // The language of Home Assistant, else the one of the browser
   function french() {
     let language = navigator.language;
@@ -689,13 +698,15 @@ SHELL = """\
     to.append(image);
   }
   // A folder of the row: its apps are in a menu under its button
-  const folders = document.querySelector("nav .folders");
+  const row = document.querySelector("nav .tabs");
   let menu = null;
   let late = false;
   function redraw() {
     late = false;
     draw();
-    if (!renamed) drawSettings();
+    // Nor is a list in use: focus given to a new one would open it on a tablet
+    const used = document.activeElement;
+    if (!renamed && !(used && used.tagName === "SELECT" && board.contains(used))) drawSettings();
   }
   function closeMenu() {
     if (!menu) return;
@@ -739,23 +750,28 @@ SHELL = """\
   window.addEventListener("resize", closeMenu);
   function drawFolders() {
     closeMenu();
-    folders.textContent = "";
+    row.querySelectorAll(".folder").forEach((each) => each.remove());
+    const buttons = {};
     // While choosing the apps to hide, every app is in the row
-    if (editing) return;
-    settings.folders.forEach((name) => {
+    if (!editing) settings.folders.forEach((name) => {
       const inside = tabs.filter((t) => folderOf(t.dataset.app) === name && (!isHidden(t.dataset.app) || t.dataset.app === current));
       if (!inside.length) return;
       const open = inside.find((t) => t.dataset.app === current);
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "folder";
       button.classList.toggle("on", !!open);
       button.setAttribute("aria-expanded", "false");
       button.insertAdjacentHTML("beforeend", icon(FOLDER));
       button.append(name + (open ? say(": ", " : ") + open.dataset.name : ""));
       button.insertAdjacentHTML("beforeend", icon(DOWN));
       button.addEventListener("click", () => openMenu(button, inside));
-      folders.append(button);
+      buttons["folder:" + name] = button;
     });
+    const wanted = entries(settings).map((key) => buttons[key] || tabs.find((t) => "app:" + t.dataset.app === key)).filter(Boolean);
+    wanted.push(...tabs.filter((t) => !wanted.includes(t)));
+    // Only what is not at its place is moved: a tab in use keeps the focus
+    wanted.forEach((each, n) => { if (row.children[n] !== each) row.insertBefore(each, row.children[n] || null); });
   }
   // The settings page (administrators): the changes wait in "draft" until Save,
   // which applies them for everyone and goes back to the apps
@@ -817,7 +833,38 @@ SHELL = """\
     made.setAttribute("aria-label", say("Folder name", "Nom du dossier"));
     return made;
   }
-  function draftOf(id) { return Object.hasOwn(draft.apps, id) ? draft.apps[id] : ""; }
+  function draftOf(id) { return folderIn(draft, id); }
+  const UP = "M13,20H11V8L5.5,13.5L4.08,12.08L12,4.16L19.92,12.08L18.5,13.5L13,8V20Z";
+  const LOWER = "M11,4H13V16L18.5,10.5L19.92,11.92L12,19.84L4.08,11.92L5.5,10.5L11,16V4Z";
+  const APP = "M21,2H3C1.9,2 1,2.9 1,4V20C1,21.1 1.9,22 3,22H21C22.1,22 23,21.1 23,20V4C23,2.9 22.1,2 21,2M21,20H3V6H21V20Z";
+  // The order of the row: each line goes up or down by one place
+  function drawOrder(to) {
+    to.textContent = "";
+    const keys = entries(draft);
+    keys.forEach((key, n) => {
+      const id = key.startsWith("app:") ? key.slice(4) : "";
+      const name = id ? find(id).dataset.name : key.slice(7);
+      const line = part("div", "line");
+      if (id && settings.icons && (icons[id] || {}).src) addLogo(line, id);
+      else line.insertAdjacentHTML("beforeend", icon(id ? APP : FOLDER));
+      line.append(part("span", "grow", name));
+      [[UP, -1, say("Move up", "Monter")], [LOWER, 1, say("Move down", "Descendre")]].forEach(([path, step, label]) => {
+        const move = tool(path, label + " " + name, "move" + step + key, () => {
+          const order = keys.slice();
+          order.splice(n + step, 0, order.splice(n, 1)[0]);
+          draft = Object.assign({}, draft, { order: order });
+          drawOrder(to);
+          // At the end of the list the button is gone: the other one is taken
+          const again = [step, -step].map((way) => [...to.querySelectorAll("[data-key]")]
+            .find((each) => each.dataset.key === "move" + way + key && each.style.visibility !== "hidden")).find(Boolean);
+          if (again) again.focus();
+        });
+        if (!keys[n + step]) move.style.visibility = "hidden";
+        line.append(move);
+      });
+      to.append(line);
+    });
+  }
   function drawSettings() {
     if (board.hidden) return;
     // Drawn again at each change: what was in use stays in use
@@ -833,6 +880,12 @@ SHELL = """\
     const refuse = (text) => { error.textContent = text; };
     // A name still being written is part of what is saved
     let finish = () => true;
+    const badges = new Map();
+    const recount = () => badges.forEach((badge, name) => {
+      const count = tabs.filter((t) => draftOf(t.dataset.app) === name).length;
+      badge.textContent = String(count);
+      badge.title = count + " " + (count > 1 ? say("apps", "applications") : say("app", "application"));
+    });
     draft.folders.forEach((name, n) => {
       const line = part("div", "line");
       line.insertAdjacentHTML("beforeend", icon(FOLDER));
@@ -845,7 +898,8 @@ SHELL = """\
           renamed = null;
           const apps = {};
           for (const id in draft.apps) apps[id] = draft.apps[id] === name ? wanted : draft.apps[id];
-          change({ folders: draft.folders.map((each) => each === name ? wanted : each), apps: apps });
+          change({ folders: draft.folders.map((each) => each === name ? wanted : each), apps: apps,
+            order: draft.order.map((key) => key === "folder:" + name ? "folder:" + wanted : key) });
           return true;
         };
         finish = accept;
@@ -855,9 +909,8 @@ SHELL = """\
         });
         line.append(field, tool(CHECK, say("Save", "Enregistrer"), "edit" + n, accept));
       } else {
-        const count = tabs.filter((t) => draftOf(t.dataset.app) === name).length;
-        const badge = part("span", "count", String(count));
-        badge.title = count + " " + (count > 1 ? say("apps", "applications") : say("app", "application"));
+        const badge = part("span", "count");
+        badges.set(name, badge);
         line.append(part("span", "grow", name), badge,
           tool(PENCIL, say("Rename", "Renommer") + " " + name, "edit" + n, () => {
             renamed = name;
@@ -872,6 +925,7 @@ SHELL = """\
       }
       first.append(line);
     });
+    recount();
     const row = part("div", "new");
     const field = nameField(typed, "new");
     field.placeholder = say("Folder name", "Nom du dossier");
@@ -910,11 +964,17 @@ SHELL = """\
         const apps = Object.assign({}, draft.apps);
         delete apps[id];
         if (choice.value) apps[id] = choice.value;
-        change({ apps: apps });
+        // The list stays in place, only the numbers change (see redraw)
+        draft = Object.assign({}, draft, { apps: apps });
+        recount();
+        drawOrder(third);
       });
       line.append(part("span", "grow", t.dataset.name), choice);
       second.append(line);
     });
+    title(say("Order of the tabs", "Ordre des onglets"));
+    const third = card();
+    drawOrder(third);
     title(say("Display", "Affichage"));
     const line = part("label", "line");
     const words = part("span", "grow", say("App icons", "Icônes des applications"));
@@ -1393,13 +1453,15 @@ MAX_FOLDERS = 50
 
 def clean_tabs(data, ids):
     """The settings of the row of tabs, as they are used: {"icons": yes or no,
-    "folders": [name], "apps": {id of an app: name of its folder}}. Raises
-    ValueError when they do not have that shape. An app that is no longer in
-    the configuration, or whose folder is gone, is left out."""
+    "folders": [name], "apps": {id of an app: name of its folder}, "order":
+    ["folder:<name>" or "app:<id>"]}. Raises ValueError when they do not have
+    that shape. An app that is no longer in the configuration, or whose folder
+    is gone, is left out."""
     if not isinstance(data, dict):
         raise ValueError("not an object")
     icons, names, apps = data.get("icons", False), data.get("folders", []), data.get("apps", {})
-    if not isinstance(icons, bool) or not isinstance(names, list) or not isinstance(apps, dict):
+    order = data.get("order", [])
+    if not isinstance(icons, bool) or not isinstance(names, list) or not isinstance(apps, dict) or not isinstance(order, list):
         raise ValueError("wrong type")
     folders = []
     for name in names:
@@ -1411,8 +1473,10 @@ def clean_tabs(data, ids):
         folders.append(name)
     if len(folders) > MAX_FOLDERS:
         raise ValueError("too many folders")
+    known = [f"folder:{name}" for name in folders] + [f"app:{key}" for key in ids]
     return {"icons": icons, "folders": folders,
-            "apps": {key: apps[key] for key in ids if isinstance(apps.get(key), str) and apps[key] in folders}}
+            "apps": {key: apps[key] for key in ids if isinstance(apps.get(key), str) and apps[key] in folders},
+            "order": sorted((key for key in known if key in order), key=order.index)}
 
 
 def load_tabs(ids, path=TABS):
@@ -1444,7 +1508,9 @@ def shell_page(apps, report=None, admin=True, tabs_settings=None):
         # The report says addresses and settings of every app: not in this page
         # nor the folders of the apps the account does not have
         own = {app["id"]: tabs_settings["apps"][app["id"]] for app in apps if app["id"] in tabs_settings["apps"]}
-        seen = dict(tabs_settings, apps=own, folders=[name for name in tabs_settings["folders"] if name in own.values()])
+        names = [name for name in tabs_settings["folders"] if name in own.values()]
+        known = [f"folder:{name}" for name in names] + [f"app:{app['id']}" for app in apps]
+        seen = dict(tabs_settings, apps=own, folders=names, order=[key for key in tabs_settings["order"] if key in known])
         return SHELL % {"tabs": tabs, "report": "", "badge": "", "noinfo": " hidden", "settings": in_page(seen)}
     report = report or {"state": "none", "apps": []}
     count = suggestions(report)

@@ -83,6 +83,8 @@ administrators only.
 - **Folders:** add a folder, then choose the folder of each app. A folder takes
   one place in the row and opens a list of its apps. An app without a folder
   stays in the row. Deleting a folder puts its apps back in the row.
+- **Order of the tabs:** the arrows move a folder or an app without a folder in
+  the row.
 - **App icons:** shows the icon of each app in front of its name. Off by
   default.
 

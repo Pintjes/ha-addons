@@ -952,11 +952,15 @@ class Folders(unittest.TestCase):
         kept = run.clean_tabs({"icons": True, "folders": [" Home ", "Net"], "other": 1,
                                "apps": {"immo": "Home", "plex": "No such", "unknown": "Net", "gone": "Net"}}, self.IDS)
         # A hidden app keeps its folder
-        self.assertEqual(kept, {"icons": True, "folders": ["Home", "Net"], "apps": {"immo": "Home", "gone": "Net"}})
-        self.assertEqual(run.clean_tabs({}, self.IDS), {"icons": False, "folders": [], "apps": {}})
+        self.assertEqual(kept, {"icons": True, "folders": ["Home", "Net"], "apps": {"immo": "Home", "gone": "Net"}, "order": []})
+        self.assertEqual(run.clean_tabs({}, self.IDS), {"icons": False, "folders": [], "apps": {}, "order": []})
+        # The order: written once each, without what is gone
+        kept = run.clean_tabs({"folders": ["Home"], "order": ["app:plex", "folder:Home", "app:plex", "folder:Old", "app:no", 3,
+                                                              "app:immo"]}, self.IDS)
+        self.assertEqual(kept["order"], ["app:plex", "folder:Home", "app:immo"])
 
     def test_what_is_refused(self):
-        for data in ([], None, {"icons": 1}, {"folders": "Home"}, {"apps": []}, {"folders": [""]}, {"folders": ["a\nb"]},
+        for data in ([], None, {"icons": 1}, {"folders": "Home"}, {"apps": []}, {"order": "app:immo"}, {"folders": [""]}, {"folders": ["a\nb"]},
                      {"folders": ["x" * 41]}, {"folders": [3]}, {"folders": ["Home", "home"]},
                      {"folders": [str(n) for n in range(run.MAX_FOLDERS + 1)]}):
             with self.assertRaises(ValueError, msg=str(data)):
@@ -970,10 +974,12 @@ class Folders(unittest.TestCase):
         self.assertIn("not readable", said.getvalue())
 
     def test_an_account_sees_the_folders_of_its_own_apps_alone(self):
-        pages = self.row["draw"]({"icons": True, "folders": ["Secret", "Films"], "apps": {"immo": "Secret", "plex": "Films"}})
+        pages = self.row["draw"]({"icons": True, "folders": ["Secret", "Films"], "apps": {"immo": "Secret", "plex": "Films"},
+                                  "order": ["folder:Films", "app:gone", "app:immo", "folder:Secret", "app:plex"]})
         users = run.user_pages(self.apps)
         self.assertEqual(sorted(pages), sorted(["index.html"] + list(users.values())))
-        self.assertEqual(self.settings(pages[users["bob"]]), {"icons": True, "folders": ["Films"], "apps": {"plex": "Films"}})
+        self.assertEqual(self.settings(pages[users["bob"]]), {"icons": True, "folders": ["Films"], "apps": {"plex": "Films"},
+                                                                 "order": ["folder:Films", "app:plex"]})
         self.assertNotIn("Secret", pages[users["bob"]])
         self.assertEqual(self.settings(pages["index.html"])["folders"], ["Secret", "Films"])
         self.assertIn('class="cog" hidden', pages[users["bob"]])
@@ -1010,7 +1016,7 @@ class Folders(unittest.TestCase):
             server.server_close()
 
     def test_a_change_is_kept_and_shown_at_once(self):
-        wanted = {"icons": True, "folders": ["Été"], "apps": {"plex": "Été"}}
+        wanted = {"icons": True, "folders": ["Été"], "apps": {"plex": "Été"}, "order": ["app:immo", "folder:Été"]}
         self.assertEqual(self.ask(json.dumps(wanted)), (200, wanted))
         self.assertEqual(run.load_tabs(self.IDS, self.file), wanted)
         for file in self.row["draw"](None):
@@ -1018,7 +1024,7 @@ class Folders(unittest.TestCase):
             self.assertEqual(self.settings(page)["folders"], ["Été"], file)
 
     def test_a_refused_change_changes_nothing(self):
-        good = {"icons": False, "folders": ["Home"], "apps": {}}
+        good = {"icons": False, "folders": ["Home"], "apps": {}, "order": []}
         self.assertEqual(self.ask(json.dumps(good))[0], 200)
         self.assertEqual(self.ask("{")[0], 400)
         self.assertEqual(self.ask("")[0], 400)
@@ -1026,6 +1032,132 @@ class Folders(unittest.TestCase):
         # What a page of another site could send without being asked first
         self.assertEqual(self.ask(json.dumps({"folders": ["Other"]}), "text/plain")[0], 400)
         self.assertEqual(run.load_tabs(self.IDS, self.file), good)
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+    def test_the_list_of_folders_stays_in_place_when_a_folder_is_chosen(self):
+        # On iOS a list drawn again and given the focus opens by itself
+        shell = build({"apps": [A, B]})[2]
+        page = shell[shell.index("  function redraw() {"):shell.index("  function closeMenu() {")]
+        page += shell[shell.index("  let draft = settings;"):shell.index("  // Between two pages of an app")]
+        page += shell[shell.index("  function folderIn(from, id) {"):shell.index("  // The language of Home Assistant")]
+        code = """
+        let focused = 0, renderings = 0;
+        class Part {
+          constructor(tag) { this.tagName = tag.toUpperCase(); this.dataset = {}; this.parts = []; this.on = {}; this.value = "";
+            this.style = {}; }
+          append(...parts) { this.parts.push(...parts.filter((each) => each instanceof Part)); }
+          insertAdjacentHTML() {}
+          setAttribute() {}
+          addEventListener(name, run) { this.on[name] = run; }
+          focus() { focused++; document.activeElement = this; }
+          set textContent(text) { this.text = text; this.parts = []; if (this === board) renderings++; }
+          get textContent() { return this.text; }
+          all() { return this.parts.flatMap((each) => [each, ...each.all()]); }
+          contains(part) { return this.all().includes(part); }
+          querySelectorAll() { return this.all().filter((each) => each.dataset.key); }
+          querySelector(what) { return this.all().find((each) => what === '[data-key="' + each.dataset.key + '"]'); }
+          select() {}
+        }
+        const document = { createElement: (tag) => new Part(tag), activeElement: null };
+        const board = new Part("div"), say = (en) => en, icon = () => "", addLogo = () => {}, draw = () => {};
+        const showView = () => {}, CHECK = "", PENCIL = "", TRASH = "", FOLDER = "";
+        const tabs = ["one", "two"].map((id) => ({ dataset: { app: id, name: id } })), icons = {};
+        const find = (id) => tabs.find((each) => each.dataset.app === id);
+        const order = () => board.all().filter((each) => each.dataset.key && each.dataset.key.startsWith("move-1")).map((each) => each.dataset.key.slice(6));
+        const press = (key) => board.all().find((each) => each.dataset.key === key).on.click();
+        let settings = { icons: false, folders: ["Work"], apps: {}, order: [] }, late = false;
+        """ + page + """
+        drawSettings();
+        const list = board.all().find((each) => each.dataset.key === "app-one");
+        const badge = board.all().find((each) => each.className === "count");
+        const before = badge.text;
+        document.activeElement = list;
+        list.value = "Work";
+        list.on.change();
+        const chosen = [before, badge.text, draft.apps, board.contains(list), focused, renderings];
+        redraw();
+        const kept = [board.contains(list), focused, renderings];
+        document.activeElement = null;
+        redraw();
+        const after = [board.contains(list), renderings], orders = [order()];
+        // The folder goes down, then an app leaves its folder: it comes last
+        press("move1folder:Work");
+        const last = document.activeElement.dataset.key;
+        orders.push(order(), draft.order, settings.order);
+        const again = board.all().find((each) => each.dataset.key === "app-one");
+        again.value = "";
+        again.on.change();
+        orders.push(order());
+        // A folder with a new name keeps its place
+        press("edit0");
+        board.all().find((each) => each.dataset.key === "name0").value = "Home";
+        press("edit0");
+        orders.push(order());
+        console.log(JSON.stringify({ chosen: chosen, kept: kept, after: after, orders: orders, last: last }));"""
+        done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        self.assertEqual(done.stderr, "")
+        said = json.loads(done.stdout)
+        self.assertEqual(said["chosen"], ["0", "1", {"one": "Work"}, True, 0, 1])
+        # An icon that arrives while the list is in use does not draw it again
+        self.assertEqual(said["kept"], [True, 0, 1])
+        self.assertEqual(said["after"], [False, 2])
+        self.assertEqual(said["orders"], [["folder:Work", "app:two"], ["app:two", "folder:Work"], ["app:two", "folder:Work"], [],
+                                          ["app:two", "folder:Work", "app:one"], ["app:two", "folder:Home", "app:one"]])
+        # The button at the end of the list is gone: the other one has the focus
+        self.assertEqual(said["last"], "move-1folder:Work")
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+    def test_the_row_follows_the_order(self):
+        shell = build({"apps": [A, B]})[2]
+        code = shell[shell.index("  function folderIn(from, id) {"):shell.index("  // The language of Home Assistant")]
+        code += shell[shell.index("  function drawFolders() {"):shell.index("  // The settings page (administrators)")]
+        code = """
+        class Part {
+          constructor(app) { this.dataset = { app: app, name: app }; this.text = app || ""; this.names = [];
+            this.classList = { toggle() {} }; }
+          insertAdjacentHTML() {} setAttribute() {} addEventListener() {}
+          append(text) { this.text += text; }
+          remove() { row.children.splice(row.children.indexOf(this), 1); }
+        }
+        let moved = [];
+        const row = { children: [], querySelectorAll: () => row.children.filter((each) => each.className === "folder"),
+          insertBefore: (each, next) => {
+            moved.push(each.text);
+            if (row.children.includes(each)) row.children.splice(row.children.indexOf(each), 1);
+            row.children.splice(next ? row.children.indexOf(next) : row.children.length, 0, each); } };
+        const tabs = ["one", "two", "three"].map((id) => new Part(id));
+        row.children.push(...tabs);
+        const document = { createElement: () => new Part() }, closeMenu = () => {}, icon = () => "", FOLDER = "", DOWN = "";
+        const isHidden = () => false, say = (en) => en, current = "two";
+        let editing = false, settings;
+        """ + code + """
+        const out = {};
+        const look = (name, order, edit) => {
+          settings = { folders: ["Work", "Empty"], apps: { three: "Work" }, order: order };
+          editing = !!edit;
+          moved = [];
+          drawFolders();
+          out[name] = [row.children.map((each) => each.text), moved];
+        };
+        look("none", []);
+        look("set", ["app:two", "folder:Work", "app:one"]);
+        look("again", ["app:two", "folder:Work", "app:one"]);
+        // What has no place yet comes last
+        look("new", ["app:two"]);
+        look("editing", ["app:two", "folder:Work", "app:one"], true);
+        console.log(JSON.stringify(out));"""
+        done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        self.assertEqual(done.stderr, "")
+        out = json.loads(done.stdout)
+        # "three" is in a folder: its tab is there, not shown
+        self.assertEqual(out["none"][0], ["Work", "one", "two", "three"])
+        self.assertEqual(out["set"][0], ["two", "Work", "one", "three"])
+        # A tab that is at its place is not touched: only the folder is made again
+        self.assertEqual(out["again"], [["two", "Work", "one", "three"], ["Work"]])
+        self.assertEqual(out["new"][0], ["two", "Work", "one", "three"])
+        self.assertEqual(out["editing"][0], ["two", "one", "three"])
 
     @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
     def test_the_changes_are_sent_by_the_save_button_alone(self):

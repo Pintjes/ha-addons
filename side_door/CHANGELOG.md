@@ -4,6 +4,16 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.15.0] - 2026-12-24
+
+### Added
+
+- Settings page: the order of the folders and apps in the row of tabs.
+
+### Fixed
+
+- Settings page on iOS: the list of folders no longer opens again after a choice.
+
 ## [2.14.1] - 2026-12-24
 
 ### Changed
