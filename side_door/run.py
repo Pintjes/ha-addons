@@ -370,11 +370,19 @@ SHELL = """\
   #settings small { display: block; opacity: .75; }
   #settings svg { width: 20px; height: 20px; fill: currentColor; vertical-align: -5px; flex: none; }
   #settings .logo { margin-right: 0; flex: none; }
-  #settings .count { min-width: 1.4rem; padding: .05rem .4rem; box-sizing: border-box; border-radius: 1rem; text-align: center;
-                     font-size: .8rem; background: rgba(31, 111, 235, .14); color: #1f6feb; }
+  #settings .list .line { position: relative; padding-left: 0; }
+  #settings .list .line.in { padding-left: 2.4rem; }
+  #settings .list .held { background: rgba(31, 111, 235, .14); }
+  #settings .before::before, #settings .after::after { content: ""; position: absolute; left: 0; right: 0; height: 2px;
+                     background: #1f6feb; }
+  #settings .in.before::before, #settings .in.after::after, #settings .into.after::after { left: 2.4rem; }
+  #settings .before::before { top: -1px; }
+  #settings .after::after { bottom: -1px; }
+  #settings button.grip { flex: none; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; opacity: .75; }
+  #settings .held .grip { cursor: grabbing; }
   #settings input[type=text], #settings select { font: inherit; color: inherit; background: #f4f6f8; min-width: 0;
                      border: 1px solid #b4bec8; border-radius: 6px; padding: .45rem .6rem; }
-  #settings select { width: 13rem; max-width: 50%%; }
+  #settings select { width: 13rem; max-width: 45%%; }
   #settings input[type=checkbox] { width: 1.3rem; height: 1.3rem; flex: none; }
   #settings button { font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px;
                      padding: .4rem .5rem; cursor: pointer; }
@@ -385,6 +393,13 @@ SHELL = """\
   #settings .end { position: sticky; bottom: -1.5rem; display: flex; align-items: center; justify-content: flex-end; gap: 1rem;
                    max-width: 46rem; box-sizing: border-box; padding: .8rem 0; background: #f4f6f8; }
   #settings .end .error { margin: 0; }
+  @media (max-width: 480px) {
+    #settings .card { padding-left: .5rem; padding-right: .5rem; }
+    #settings .list .line { gap: .4rem; }
+    #settings .list .line.in { padding-left: 1.2rem; }
+    #settings .in.before::before, #settings .in.after::after, #settings .into.after::after { left: 1.2rem; }
+    #settings select { max-width: 40%%; padding-left: .4rem; padding-right: .2rem; }
+  }
   #settings button.save { padding: .5rem 1.3rem; background: #1f6feb; color: #fff; font-weight: 600; }
   #settings button.save:hover { background: #1a5fcc; }
   #settings button.save:disabled { opacity: .6; cursor: default; }
@@ -420,7 +435,7 @@ SHELL = """\
     nav { background: #1c2733; border-bottom-color: #2b3947; }
     nav button.on { color: #6ea8ff; border-bottom-color: #6ea8ff; }
     #report .app, #settings .card, .menu { background: #1c2733; border-color: #2b3947; }
-    .menu button.on, #settings .count { color: #6ea8ff; }
+    .menu button.on { color: #6ea8ff; }
     #settings .line { border-color: #2b3947; }
     #settings input[type=text], #settings select { background: #111a22; border-color: #44566a; }
     #settings button.add { border-color: #44566a; }
@@ -454,13 +469,14 @@ SHELL = """\
   let settings = %(settings)s;
   function folderIn(from, id) { return Object.hasOwn(from.apps, id) ? from.apps[id] : ""; }
   function folderOf(id) { return folderIn(settings, id); }
-  // What stands in the row, in its order: the folders and the apps without a
-  // folder. What has no place yet comes last, the folders first
-  function entries(from) {
-    const all = from.folders.map((name) => "folder:" + name)
-      .concat(tabs.filter((t) => !folderIn(from, t.dataset.app)).map((t) => "app:" + t.dataset.app));
+  // The folders and the apps in their order, each folder followed by its apps.
+  // What has no place yet comes last, the folders first
+  function lines(from) {
     const rank = (key) => from.order.includes(key) ? from.order.indexOf(key) : from.order.length;
-    return all.sort((a, b) => rank(a) - rank(b));
+    const sorted = (keys) => keys.sort((a, b) => rank(a) - rank(b));
+    const inside = (name) => sorted(tabs.filter((t) => folderIn(from, t.dataset.app) === name).map((t) => "app:" + t.dataset.app));
+    return sorted(from.folders.map((name) => "folder:" + name).concat(inside("")))
+      .flatMap((key) => key.startsWith("folder:") ? [key].concat(inside(key.slice(7))) : [key]);
   }
   // The language of Home Assistant, else the one of the browser
   function french() {
@@ -704,9 +720,9 @@ SHELL = """\
   function redraw() {
     late = false;
     draw();
-    // Nor is a list in use: focus given to a new one would open it on a tablet
+    // Nor is a list in use, or a line being moved
     const used = document.activeElement;
-    if (!renamed && !(used && used.tagName === "SELECT" && board.contains(used))) drawSettings();
+    if (!renamed && !drag && !(used && used.tagName === "SELECT" && board.contains(used))) drawSettings();
   }
   function closeMenu() {
     if (!menu) return;
@@ -752,9 +768,11 @@ SHELL = """\
     closeMenu();
     row.querySelectorAll(".folder").forEach((each) => each.remove());
     const buttons = {};
+    const all = lines(settings);
+    const inOrder = all.map((key) => tabs.find((t) => "app:" + t.dataset.app === key)).filter(Boolean);
     // While choosing the apps to hide, every app is in the row
     if (!editing) settings.folders.forEach((name) => {
-      const inside = tabs.filter((t) => folderOf(t.dataset.app) === name && (!isHidden(t.dataset.app) || t.dataset.app === current));
+      const inside = inOrder.filter((t) => folderOf(t.dataset.app) === name && (!isHidden(t.dataset.app) || t.dataset.app === current));
       if (!inside.length) return;
       const open = inside.find((t) => t.dataset.app === current);
       const button = document.createElement("button");
@@ -768,8 +786,7 @@ SHELL = """\
       button.addEventListener("click", () => openMenu(button, inside));
       buttons["folder:" + name] = button;
     });
-    const wanted = entries(settings).map((key) => buttons[key] || tabs.find((t) => "app:" + t.dataset.app === key)).filter(Boolean);
-    wanted.push(...tabs.filter((t) => !wanted.includes(t)));
+    const wanted = all.map((key) => buttons[key] || inOrder.find((t) => "app:" + t.dataset.app === key)).filter(Boolean);
     // Only what is not at its place is moved: a tab in use keeps the focus
     wanted.forEach((each, n) => { if (row.children[n] !== each) row.insertBefore(each, row.children[n] || null); });
   }
@@ -833,61 +850,129 @@ SHELL = """\
     made.setAttribute("aria-label", say("Folder name", "Nom du dossier"));
     return made;
   }
-  function draftOf(id) { return folderIn(draft, id); }
-  const UP = "M13,20H11V8L5.5,13.5L4.08,12.08L12,4.16L19.92,12.08L18.5,13.5L13,8V20Z";
-  const LOWER = "M11,4H13V16L18.5,10.5L19.92,11.92L12,19.84L4.08,11.92L5.5,10.5L11,16V4Z";
   const APP = "M21,2H3C1.9,2 1,2.9 1,4V20C1,21.1 1.9,22 3,22H21C22.1,22 23,21.1 23,20V4C23,2.9 22.1,2 21,2M21,20H3V6H21V20Z";
-  // The order of the row: each line goes up or down by one place
-  function drawOrder(to) {
-    to.textContent = "";
-    const keys = entries(draft);
-    keys.forEach((key, n) => {
-      const id = key.startsWith("app:") ? key.slice(4) : "";
-      const name = id ? find(id).dataset.name : key.slice(7);
-      const line = part("div", "line");
-      if (id && settings.icons && (icons[id] || {}).src) addLogo(line, id);
-      else line.insertAdjacentHTML("beforeend", icon(id ? APP : FOLDER));
-      line.append(part("span", "grow", name));
-      [[UP, -1, say("Move up", "Monter")], [LOWER, 1, say("Move down", "Descendre")]].forEach(([path, step, label]) => {
-        const move = tool(path, label + " " + name, "move" + step + key, () => {
-          const order = keys.slice();
-          order.splice(n + step, 0, order.splice(n, 1)[0]);
-          draft = Object.assign({}, draft, { order: order });
-          drawOrder(to);
-          // At the end of the list the button is gone: the other one is taken
-          const again = [step, -step].map((way) => [...to.querySelectorAll("[data-key]")]
-            .find((each) => each.dataset.key === "move" + way + key && each.style.visibility !== "hidden")).find(Boolean);
-          if (again) again.focus();
-        });
-        if (!keys[n + step]) move.style.visibility = "hidden";
-        line.append(move);
-      });
-      to.append(line);
+  const GRIP = "M21,11H3V9H21V11M21,13H3V15H21V13Z";
+  // Puts a folder or an app next to another line; an app goes in "folder", or out of any
+  function place(key, spot) {
+    const what = { order: lines(draft).filter((each) => each !== key) };
+    what.order.splice(what.order.indexOf(spot.near) + (spot.after ? 1 : 0), 0, key);
+    if (key.startsWith("app:")) {
+      what.apps = Object.assign({}, draft.apps);
+      delete what.apps[key.slice(4)];
+      if (spot.folder) what.apps[key.slice(4)] = spot.folder;
+    }
+    change(what);
+    // The handle, never the list: on iOS a list that gets the focus opens by itself
+    const grip = [...board.querySelectorAll("[data-key]")].find((each) => each.dataset.key === "grip" + key);
+    if (grip) grip.focus();
+  }
+  // The last place of a folder, or of the row
+  function lastPlace(folder, key) {
+    const near = lines(draft).filter((each) => each !== key && (each === "folder:" + folder || parentOf(each) === (folder && "folder:" + folder))).pop();
+    return near && { near: near, after: true, folder: folder };
+  }
+  function parentOf(key) {
+    const name = key.startsWith("app:") ? folderIn(draft, key.slice(4)) : "";
+    return name && "folder:" + name;
+  }
+  // One step up or down among the lines of the same level
+  function step(key, way) {
+    const same = lines(draft).filter((each) => parentOf(each) === parentOf(key));
+    const near = same[same.indexOf(key) + way];
+    if (near) place(key, { near: near, after: way > 0, folder: parentOf(key).slice(7) });
+  }
+  // A line held by its handle: where it goes if it is let go at this height
+  let drag = null;
+  function aim(key, y) {
+    const all = [...drag.list.children];
+    const top = (line) => line.getBoundingClientRect().top, bottom = (line) => line.getBoundingClientRect().bottom;
+    if (y > bottom(all[all.length - 1])) {
+      const spot = lastPlace("", key);
+      return spot && Object.assign(spot, { mark: all[all.length - 1] });
+    }
+    const line = all.find((each) => y < bottom(each)) || all[0];
+    const parent = parentOf(line.dataset.line);
+    if (key.startsWith("folder:")) {
+      const near = parent || line.dataset.line;
+      if (near === key) return null;
+      const block = all.filter((each) => each.dataset.line === near || parentOf(each.dataset.line) === near);
+      const after = y > (top(block[0]) + bottom(block[block.length - 1])) / 2;
+      return { near: near, after: after, folder: "", mark: block[after ? block.length - 1 : 0] };
+    }
+    if (line.dataset.line === key) return null;
+    const after = y > (top(line) + bottom(line)) / 2;
+    const into = after && line.dataset.line.startsWith("folder:");
+    return { near: line.dataset.line, after: after, folder: (into ? line.dataset.line : parent).slice(7), mark: line, into: into };
+  }
+  function unmark() { [...drag.list.children].forEach((each) => each.classList.remove("before", "after", "into")); }
+  function pull() {
+    if (!drag) return;
+    if (drag.moved) {
+      const edge = board.getBoundingClientRect();
+      if (drag.y < edge.top + 50) board.scrollTop -= 8;
+      else if (drag.y > edge.bottom - 100) board.scrollTop += 8;
+      const spot = aim(drag.key, drag.y);
+      unmark();
+      if (spot) spot.mark.classList.add(spot.after ? "after" : "before");
+      if (spot && spot.into) spot.mark.classList.add("into");
+    }
+    requestAnimationFrame(pull);
+  }
+  function letGo(done) {
+    if (!drag) return;
+    const spot = done && drag.moved && aim(drag.key, drag.y);
+    const key = drag.key;
+    unmark();
+    drag.line.classList.remove("held");
+    drag = null;
+    if (spot) place(key, spot);
+  }
+  function handle(line, list, key, name) {
+    const made = tool(GRIP, say("Move", "Déplacer") + " " + name, "grip" + key, () => {});
+    made.className = "grip";
+    made.addEventListener("pointerdown", (event) => {
+      if (event.button || drag) return;
+      made.setPointerCapture(event.pointerId);
+      drag = { key: key, line: line, list: list, from: event.clientY, y: event.clientY, moved: false };
+      line.classList.add("held");
+      pull();
     });
+    made.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      drag.y = event.clientY;
+      if (Math.abs(drag.y - drag.from) > 5) drag.moved = true;
+    });
+    made.addEventListener("pointerup", () => letGo(true));
+    made.addEventListener("pointercancel", () => letGo(false));
+    made.addEventListener("keydown", (event) => {
+      const way = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (!way) return;
+      event.preventDefault();
+      step(key, way);
+    });
+    return made;
   }
   function drawSettings() {
     if (board.hidden) return;
     // Drawn again at each change: what was in use stays in use
     const used = board.contains(document.activeElement) ? document.activeElement.dataset.key : "";
     const typed = (board.querySelector('[data-key="new"]') || {}).value || "";
+    const height = board.scrollTop;
     board.textContent = "";
     const title = (text) => board.append(part("h2", "", text));
     const card = () => { const made = part("div", "card"); board.append(made); return made; };
-    title(say("Folders", "Dossiers"));
+    title(say("Tabs", "Onglets"));
     const first = card();
     const error = part("p", "error");
     error.setAttribute("role", "alert");
     const refuse = (text) => { error.textContent = text; };
     // A name still being written is part of what is saved
     let finish = () => true;
-    const badges = new Map();
-    const recount = () => badges.forEach((badge, name) => {
-      const count = tabs.filter((t) => draftOf(t.dataset.app) === name).length;
-      badge.textContent = String(count);
-      badge.title = count + " " + (count > 1 ? say("apps", "applications") : say("app", "application"));
-    });
-    draft.folders.forEach((name, n) => {
-      const line = part("div", "line");
+    const list = part("div", "list");
+    first.append(list);
+    const folderLine = (line, key, name) => {
+      const n = draft.folders.indexOf(name);
+      line.append(handle(line, list, key, name));
       line.insertAdjacentHTML("beforeend", icon(FOLDER));
       if (renamed === name) {
         const field = nameField(name, "name" + n);
@@ -899,7 +984,7 @@ SHELL = """\
           const apps = {};
           for (const id in draft.apps) apps[id] = draft.apps[id] === name ? wanted : draft.apps[id];
           change({ folders: draft.folders.map((each) => each === name ? wanted : each), apps: apps,
-            order: draft.order.map((key) => key === "folder:" + name ? "folder:" + wanted : key) });
+            order: draft.order.map((each) => each === key ? "folder:" + wanted : each) });
           return true;
         };
         finish = accept;
@@ -908,24 +993,47 @@ SHELL = """\
           if (event.key === "Escape") { renamed = null; drawSettings(); }
         });
         line.append(field, tool(CHECK, say("Save", "Enregistrer"), "edit" + n, accept));
-      } else {
-        const badge = part("span", "count");
-        badges.set(name, badge);
-        line.append(part("span", "grow", name), badge,
-          tool(PENCIL, say("Rename", "Renommer") + " " + name, "edit" + n, () => {
-            renamed = name;
-            drawSettings();
-            board.querySelector('[data-key="name' + n + '"]').select();
-          }),
-          tool(TRASH, say("Delete", "Supprimer") + " " + name, "trash" + n, () => {
-            const apps = {};
-            for (const id in draft.apps) if (draft.apps[id] !== name) apps[id] = draft.apps[id];
-            change({ folders: draft.folders.filter((each) => each !== name), apps: apps });
-          }));
+        return;
       }
-      first.append(line);
+      line.append(part("span", "grow", name),
+        tool(PENCIL, say("Rename", "Renommer") + " " + name, "edit" + n, () => {
+          renamed = name;
+          drawSettings();
+          board.querySelector('[data-key="name' + n + '"]').select();
+        }),
+        tool(TRASH, say("Delete", "Supprimer") + " " + name, "trash" + n, () => {
+          const apps = {};
+          for (const id in draft.apps) if (draft.apps[id] !== name) apps[id] = draft.apps[id];
+          // Its apps take its place
+          change({ folders: draft.folders.filter((each) => each !== name), apps: apps,
+            order: lines(draft).filter((each) => each !== key) });
+        }));
+    };
+    const appLine = (line, key) => {
+      const id = key.slice(4), name = find(id).dataset.name;
+      line.classList.toggle("in", !!parentOf(key));
+      line.append(handle(line, list, key, name));
+      if (settings.icons && (icons[id] || {}).src) addLogo(line, id);
+      else line.insertAdjacentHTML("beforeend", icon(APP));
+      const choice = part("select");
+      choice.dataset.key = key;
+      choice.setAttribute("aria-label", say("Folder of ", "Dossier de ") + name);
+      [""].concat(draft.folders).forEach((each) => {
+        const option = part("option", "", each || say("No folder", "Aucun dossier"));
+        option.value = each;
+        choice.append(option);
+      });
+      choice.value = folderIn(draft, id);
+      choice.addEventListener("change", () => place(key, lastPlace(choice.value, key) || { near: key, folder: "" }));
+      line.append(part("span", "grow", name), choice);
+    };
+    lines(draft).forEach((key) => {
+      const line = part("div", "line");
+      line.dataset.line = key;
+      if (key.startsWith("folder:")) folderLine(line, key, key.slice(7));
+      else appLine(line, key);
+      list.append(line);
     });
-    recount();
     const row = part("div", "new");
     const field = nameField(typed, "new");
     field.placeholder = say("Folder name", "Nom du dossier");
@@ -934,7 +1042,7 @@ SHELL = """\
       const why = clash(wanted);
       if (why) { refuse(why); field.focus(); return false; }
       field.value = "";
-      change({ folders: draft.folders.concat(wanted) });
+      change({ folders: draft.folders.concat(wanted), order: lines(draft).concat("folder:" + wanted) });
       return true;
     };
     field.addEventListener("keydown", (event) => { if (event.key === "Enter") create(); });
@@ -945,36 +1053,6 @@ SHELL = """\
     add.addEventListener("click", create);
     row.append(field, add);
     first.append(row, error);
-    title("Applications");
-    const second = card();
-    tabs.forEach((t) => {
-      const id = t.dataset.app;
-      const line = part("div", "line");
-      addLogo(line, id);
-      const choice = part("select");
-      choice.dataset.key = "app-" + id;
-      choice.setAttribute("aria-label", say("Folder of ", "Dossier de ") + t.dataset.name);
-      [""].concat(draft.folders).forEach((name) => {
-        const option = part("option", "", name || say("No folder", "Aucun dossier"));
-        option.value = name;
-        choice.append(option);
-      });
-      choice.value = draftOf(id);
-      choice.addEventListener("change", () => {
-        const apps = Object.assign({}, draft.apps);
-        delete apps[id];
-        if (choice.value) apps[id] = choice.value;
-        // The list stays in place, only the numbers change (see redraw)
-        draft = Object.assign({}, draft, { apps: apps });
-        recount();
-        drawOrder(third);
-      });
-      line.append(part("span", "grow", t.dataset.name), choice);
-      second.append(line);
-    });
-    title(say("Order of the tabs", "Ordre des onglets"));
-    const third = card();
-    drawOrder(third);
     title(say("Display", "Affichage"));
     const line = part("label", "line");
     const words = part("span", "grow", say("App icons", "Icônes des applications"));
@@ -1000,7 +1078,8 @@ SHELL = """\
     end.append(failed, keep);
     board.append(end);
     const again = [...board.querySelectorAll("[data-key]")].find((each) => used && each.dataset.key === used);
-    if (again) again.focus();
+    if (again && again.tagName !== "SELECT") again.focus();
+    board.scrollTop = height;
   }
   // Between two pages of an app the frame shows its own background: it takes
   // the colour of the page, so that a dark app does not flash white.

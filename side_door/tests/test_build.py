@@ -1034,78 +1034,124 @@ class Folders(unittest.TestCase):
         self.assertEqual(run.load_tabs(self.IDS, self.file), good)
 
     @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
-    def test_the_list_of_folders_stays_in_place_when_a_folder_is_chosen(self):
-        # On iOS a list drawn again and given the focus opens by itself
+    def test_folders_and_apps_are_moved_in_one_list(self):
         shell = build({"apps": [A, B]})[2]
         page = shell[shell.index("  function redraw() {"):shell.index("  function closeMenu() {")]
         page += shell[shell.index("  let draft = settings;"):shell.index("  // Between two pages of an app")]
         page += shell[shell.index("  function folderIn(from, id) {"):shell.index("  // The language of Home Assistant")]
         code = """
-        let focused = 0, renderings = 0;
+        let renderings = 0;
+        const focused = [];
         class Part {
-          constructor(tag) { this.tagName = tag.toUpperCase(); this.dataset = {}; this.parts = []; this.on = {}; this.value = "";
-            this.style = {}; }
-          append(...parts) { this.parts.push(...parts.filter((each) => each instanceof Part)); }
+          constructor(tag) { this.tagName = tag.toUpperCase(); this.dataset = {}; this.children = []; this.on = {}; this.value = "";
+            this.marks = new Set();
+            this.classList = { add: (...names) => names.forEach((each) => this.marks.add(each)),
+              remove: (...names) => names.forEach((each) => this.marks.delete(each)),
+              toggle: (name, on) => on ? this.marks.add(name) : this.marks.delete(name) }; }
+          append(...parts) { this.children.push(...parts.filter((each) => each instanceof Part)); }
           insertAdjacentHTML() {}
           setAttribute() {}
+          setPointerCapture() {}
           addEventListener(name, run) { this.on[name] = run; }
-          focus() { focused++; document.activeElement = this; }
-          set textContent(text) { this.text = text; this.parts = []; if (this === board) renderings++; }
-          get textContent() { return this.text; }
-          all() { return this.parts.flatMap((each) => [each, ...each.all()]); }
+          focus() { focused.push(this.dataset.key); document.activeElement = this; }
+          set textContent(text) { this.children = []; if (this === board) renderings++; }
+          all() { return this.children.flatMap((each) => [each, ...each.all()]); }
           contains(part) { return this.all().includes(part); }
           querySelectorAll() { return this.all().filter((each) => each.dataset.key); }
           querySelector(what) { return this.all().find((each) => what === '[data-key="' + each.dataset.key + '"]'); }
           select() {}
+          // Each line is 10 high, the first one at the top
+          getBoundingClientRect() {
+            const n = rows().indexOf(this);
+            return n < 0 ? { top: -1000, bottom: 1000 } : { top: 10 * n, bottom: 10 * n + 10 };
+          }
         }
         const document = { createElement: (tag) => new Part(tag), activeElement: null };
         const board = new Part("div"), say = (en) => en, icon = () => "", addLogo = () => {}, draw = () => {};
-        const showView = () => {}, CHECK = "", PENCIL = "", TRASH = "", FOLDER = "";
-        const tabs = ["one", "two"].map((id) => ({ dataset: { app: id, name: id } })), icons = {};
+        const showView = () => {}, requestAnimationFrame = () => {}, CHECK = "", PENCIL = "", TRASH = "", FOLDER = "";
+        const tabs = ["one", "two", "three"].map((id) => ({ dataset: { app: id, name: id } })), icons = {};
         const find = (id) => tabs.find((each) => each.dataset.app === id);
-        const order = () => board.all().filter((each) => each.dataset.key && each.dataset.key.startsWith("move-1")).map((each) => each.dataset.key.slice(6));
-        const press = (key) => board.all().find((each) => each.dataset.key === key).on.click();
+        const rows = () => board.all().filter((each) => each.dataset.line);
+        const on = (key) => board.all().find((each) => each.dataset.key === key).on;
+        const out = {};
+        const look = (name) => { out[name] = rows().map((each) => (each.marks.has("in") ? "> " : "") + each.dataset.line); };
+        const pick = (id, folder) => {
+          const list = board.all().find((each) => each.dataset.key === "app:" + id);
+          document.activeElement = list;
+          list.value = folder;
+          list.on.change();
+        };
+        const pullTo = (key, y, end) => {
+          const grip = on("grip" + key);
+          grip.pointerdown({ button: 0, pointerId: 1, clientY: 500 });
+          grip.pointermove({ clientY: y });
+          grip[end || "pointerup"]({});
+        };
         let settings = { icons: false, folders: ["Work"], apps: {}, order: [] }, late = false;
         """ + page + """
         drawSettings();
-        const list = board.all().find((each) => each.dataset.key === "app-one");
-        const badge = board.all().find((each) => each.className === "count");
-        const before = badge.text;
-        document.activeElement = list;
-        list.value = "Work";
-        list.on.change();
-        const chosen = [before, badge.text, draft.apps, board.contains(list), focused, renderings];
+        look("first");
+        pick("one", "Work");
+        look("chosen");
+        out.focused = focused.slice();
+        // An icon that arrives while a list is in use, or a line held, draws nothing again
+        document.activeElement = board.all().find((each) => each.dataset.key === "app:two");
+        const before = renderings;
         redraw();
-        const kept = [board.contains(list), focused, renderings];
         document.activeElement = null;
+        on("gripapp:two").pointerdown({ button: 0, pointerId: 1, clientY: 0 });
         redraw();
-        const after = [board.contains(list), renderings], orders = [order()];
-        // The folder goes down, then an app leaves its folder: it comes last
-        press("move1folder:Work");
-        const last = document.activeElement.dataset.key;
-        orders.push(order(), draft.order, settings.order);
-        const again = board.all().find((each) => each.dataset.key === "app-one");
-        again.value = "";
-        again.on.change();
-        orders.push(order());
-        // A folder with a new name keeps its place
-        press("edit0");
+        on("gripapp:two").pointerup({});
+        out.still = renderings - before;
+        // Folder, one, two, three. Under the name of the folder: its first app
+        pullTo("app:three", 8);
+        look("into");
+        // The top half of the folder: before it, out of it
+        pullTo("app:one", 2);
+        look("before");
+        // A folder goes with its apps; below the list is the last place
+        pullTo("folder:Work", 36);
+        look("folder");
+        pullTo("app:three", 99);
+        look("out");
+        pullTo("app:three", 2, "pointercancel");
+        look("cancelled");
+        on("gripapp:three").keydown({ key: "ArrowUp", preventDefault() {} });
+        look("keys");
+        pick("two", "Work");
+        pick("one", "Work");
+        on("edit0").click();
         board.all().find((each) => each.dataset.key === "name0").value = "Home";
-        press("edit0");
-        orders.push(order());
-        console.log(JSON.stringify({ chosen: chosen, kept: kept, after: after, orders: orders, last: last }));"""
+        on("edit0").click();
+        look("renamed");
+        on("trash0").click();
+        look("deleted");
+        board.all().find((each) => each.dataset.key === "new").value = "New";
+        on("add").click();
+        look("added");
+        out.sent = [draft, settings.order];
+        console.log(JSON.stringify(out));"""
         done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
                               timeout=60)
         self.assertEqual(done.stderr, "")
-        said = json.loads(done.stdout)
-        self.assertEqual(said["chosen"], ["0", "1", {"one": "Work"}, True, 0, 1])
-        # An icon that arrives while the list is in use does not draw it again
-        self.assertEqual(said["kept"], [True, 0, 1])
-        self.assertEqual(said["after"], [False, 2])
-        self.assertEqual(said["orders"], [["folder:Work", "app:two"], ["app:two", "folder:Work"], ["app:two", "folder:Work"], [],
-                                          ["app:two", "folder:Work", "app:one"], ["app:two", "folder:Home", "app:one"]])
-        # The button at the end of the list is gone: the other one has the focus
-        self.assertEqual(said["last"], "move-1folder:Work")
+        out = json.loads(done.stdout)
+        work, one, two, three = "folder:Work", "app:one", "app:two", "app:three"
+        self.assertEqual(out["first"], [work, one, two, three])
+        self.assertEqual(out["chosen"], [work, "> " + one, two, three])
+        # On iOS a list that gets the focus opens by itself: the handle gets it
+        self.assertEqual(out["focused"], ["gripapp:one"])
+        self.assertEqual(out["still"], 0)
+        self.assertEqual(out["into"], [work, "> " + three, "> " + one, two])
+        self.assertEqual(out["before"], [one, work, "> " + three, two])
+        self.assertEqual(out["folder"], [one, two, work, "> " + three])
+        self.assertEqual(out["out"], [one, two, work, three])
+        self.assertEqual(out["cancelled"], out["out"])
+        self.assertEqual(out["keys"], [one, two, three, work])
+        self.assertEqual(out["renamed"], [three, "folder:Home", "> " + two, "> " + one])
+        # The apps of a deleted folder take its place
+        self.assertEqual(out["deleted"], [three, two, one])
+        self.assertEqual(out["added"], [three, two, one, "folder:New"])
+        self.assertEqual(out["sent"], [{"icons": False, "folders": ["New"], "apps": {}, "order": out["added"]}, []])
 
     @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
     def test_the_row_follows_the_order(self):
@@ -1152,12 +1198,12 @@ class Folders(unittest.TestCase):
         self.assertEqual(done.stderr, "")
         out = json.loads(done.stdout)
         # "three" is in a folder: its tab is there, not shown
-        self.assertEqual(out["none"][0], ["Work", "one", "two", "three"])
-        self.assertEqual(out["set"][0], ["two", "Work", "one", "three"])
+        self.assertEqual(out["none"][0], ["Work", "three", "one", "two"])
+        self.assertEqual(out["set"][0], ["two", "Work", "three", "one"])
         # A tab that is at its place is not touched: only the folder is made again
-        self.assertEqual(out["again"], [["two", "Work", "one", "three"], ["Work"]])
-        self.assertEqual(out["new"][0], ["two", "Work", "one", "three"])
-        self.assertEqual(out["editing"][0], ["two", "one", "three"])
+        self.assertEqual(out["again"], [["two", "Work", "three", "one"], ["Work"]])
+        self.assertEqual(out["new"][0], ["two", "Work", "three", "one"])
+        self.assertEqual(out["editing"][0], ["two", "three", "one"])
 
     @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
     def test_the_changes_are_sent_by_the_save_button_alone(self):

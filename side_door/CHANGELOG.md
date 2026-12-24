@@ -4,6 +4,12 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.16.0] - 2026-12-24
+
+### Changed
+
+- Settings page: one list for the folders and the apps, put in order with a handle, also inside a folder.
+
 ## [2.15.0] - 2026-12-24
 
 ### Added
