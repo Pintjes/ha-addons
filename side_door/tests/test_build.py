@@ -1027,6 +1027,115 @@ class Folders(unittest.TestCase):
         self.assertEqual(self.ask(json.dumps({"folders": ["Other"]}), "text/plain")[0], 400)
         self.assertEqual(run.load_tabs(self.IDS, self.file), good)
 
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+    def test_the_changes_are_sent_by_the_save_button_alone(self):
+        shell = build({"apps": [A, B]})[2]
+        code = shell[shell.index("  let draft = settings;"):shell.index("  function clash(name, own) {")]
+        code = """
+        let settings = { icons: false, folders: [], apps: {} };
+        const sent = [], views = [], board = { hidden: false };
+        let works = false;
+        const say = (en) => en, draw = () => {}, drawSettings = () => {}, showView = (view) => views.push(view);
+        const fetch = async (url, how) => { sent.push([url, how.method, how.headers, JSON.parse(how.body)]); return { ok: works }; };
+        """ + code + """
+        (async () => {
+          const out = {};
+          change({ folders: ["Home"] });
+          change({ icons: true });
+          out.before = [sent.length, settings.folders];
+          await save();
+          out.refused = [settings.folders, draft.folders, problem, views.length];
+          works = true;
+          const first = save();
+          await Promise.all([first, save()]);
+          out.saved = [settings, problem, views, sent.length];
+          out.last = sent[1];
+          console.log(JSON.stringify(out));
+        })();"""
+        done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        self.assertEqual(done.stderr, "")
+        out = json.loads(done.stdout)
+        wanted = {"icons": True, "folders": ["Home"], "apps": {}}
+        self.assertEqual(out["before"], [0, []])
+        self.assertEqual(out["refused"], [[], ["Home"], "Settings not saved.", 0])
+        # Two clicks send the changes once, then the page is left
+        self.assertEqual(out["saved"], [wanted, "", [None], 2])
+        self.assertEqual(out["last"], ["side_door_tabs", "POST", {"Content-Type": "application/json"}, wanted])
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+    def test_another_site_is_announced_where_there_is_no_back_button(self):
+        shell = build({"apps": [A, B]})[2]
+        code = shell[shell.index("  const CROSS = "):shell.index('  // "force": an app asked by')]
+        code = """
+        class Part {
+          constructor() { this.on = {}; this.parts = []; this.gone = false; }
+          append(...parts) { this.parts.push(...parts); }
+          remove() { this.gone = true; }
+          setAttribute() {}
+          addEventListener(name, run) { this.on[name] = run; }
+        }
+        const opened = [], shown = [], left = [];
+        const window = { parent: "ha", top: { location: { assign: (url) => opened.push(url) } } };
+        const navigator = { userAgent: "Mozilla/5.0 Chrome/140.0 Safari/537.36" };
+        const document = { createElement: () => new Part() }, main = new Part();
+        const say = (en) => en, icon = () => "", isHidden = () => false;
+        const show = (id) => { shown.push(id); current = id; }, leave = (ha) => left.push(ha);
+        let current = "plex", frames = { immo: new Part(), plex: new Part() };
+        """ + code + """
+        const out = {}, site = "https://login.example.com/auth?back=1", ask = window.sideDoorLeaves;
+        const press = (n) => outside.plex.parts[n].on.click();
+        out.browser = ask("plex", site, true);
+        navigator.userAgent += " Electron/38.1.0";
+        out.other = [ask("plex", "javascript:alert(1)", true), ask("gone", site, true)];
+        out.asked = [ask("plex", site, true), ask("plex", site, true), main.parts.map((part) => part.gone)];
+        out.name = outside.plex.parts.slice(0, 3).map((part) => part.textContent);
+        press(3);
+        out.closed = [Object.keys(outside), Object.keys(frames), shown.length, opened.length];
+        ask("plex", site, true);
+        press(2);
+        out.opened = [opened, Object.keys(outside)];
+        // The app left by itself: back to the app before it, else to Home Assistant
+        previous = "immo";
+        ask("plex", site, false);
+        press(3);
+        out.before = [[...shown], Object.keys(frames), left.length];
+        previous = null; current = "plex"; frames.plex = new Part();
+        ask("plex", site, false);
+        press(3);
+        out.home = [left, current];
+        console.log(JSON.stringify(out));"""
+        done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        self.assertEqual(done.stderr, "")
+        out = json.loads(done.stdout)
+        self.assertEqual((out["browser"], out["other"]), (False, [False, False]))
+        # Asked twice: one page alone
+        self.assertEqual(out["asked"], [True, True, [True, False]])
+        self.assertEqual(out["name"], ["External page", "login.example.com", "Open"])
+        self.assertEqual(out["closed"], [[], ["immo", "plex"], 0, 0])
+        self.assertEqual(out["opened"], [["https://login.example.com/auth?back=1"], []])
+        self.assertEqual(out["before"], [["immo"], ["immo"], 0])
+        self.assertEqual(out["home"], [["ha"], None])
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+    def test_an_app_that_refuses_its_page_still_has_its_icon(self):
+        shell = build({"apps": [A, B]})[2]
+        code = shell[shell.index("  async function learnIcon(id) {"):shell.index("  function addLogo(to, id) {")]
+        code = """
+        const WEEK = 1000000, asking = {}, kept = {};
+        const icons = { known: { src: "a.svg", at: Date.now() }, none: { src: "", at: Date.now() } };
+        const find = () => ({ dataset: {} }), iconIn = () => "favicon.ico", keepIcon = (id, src) => { kept[id] = src; };
+        class DOMParser { parseFromString() {} }
+        const status = { none: 200, refused: 401, down: 502 };
+        const fetch = async (url) => ({ status: status[url.split("/")[1]], text: async () => "" });
+        """ + code + """
+        Promise.all(["known", "none", "refused", "down"].map(learnIcon)).then(() => console.log(JSON.stringify(kept)));"""
+        done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        self.assertEqual(done.stderr, "")
+        self.assertEqual(json.loads(done.stdout), {"none": "favicon.ico", "refused": "favicon.ico", "down": ""})
+
     def test_the_rare_options_are_not_shown_first(self):
         config = (HERE.parent / "config.yaml").read_text(encoding="utf-8")
         self.assertIn("\noptions:\n  apps: []\nschema:\n", config)
@@ -1100,6 +1209,14 @@ class ServiceWorkers(unittest.TestCase):
             self.assertEqual(self.router(code, "a/b")[1]["result"], expected, code)
         self.assertEqual(self.router("let u='/x',e=window;location.href=u;e.location.assign('/y')")[1]["moved"],
                          ["goes " + full + "x", "goes " + full + "y"])
+
+    def test_the_tabs_page_is_asked_before_another_site(self):
+        code = ("window.__sd_loc.href = 'https://login.example.com/'; window.__sd_loc.href = '/in'; "
+                "return window.sideAsked;")
+        for answer, moved in ((True, []), (False, ["top https://login.example.com/"])):
+            out = node("shim_harness.mjs", json.dumps({"flow": "router", "leaves": answer, "code": code}))
+            self.assertEqual(out["result"], [["one", "https://login.example.com/", True]])
+            self.assertEqual(out["moved"], moved + ["goes " + self.BASE + "in"])
 
     def test_vue_router_sees_the_address_of_the_app(self):
         # As Vue Router 4 and 5 write it once minified

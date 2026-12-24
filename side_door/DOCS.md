@@ -86,8 +86,8 @@ administrators only.
 - **App icons:** shows the icon of each app in front of its name. Off by
   default.
 
-A change applies to every account the next time the panel is opened, without a
-restart. An app that is renamed leaves its folder.
+**Save** applies the changes, without a restart. The other accounts see them
+the next time they open the panel. An app that is renamed leaves its folder.
 
 ### Settings of an app
 

@@ -383,6 +383,12 @@ SHELL = """\
   #settings button.add { border-color: #b4bec8; padding: .45rem .9rem; }
   #settings .new { display: flex; gap: .6rem; margin-top: .8rem; }
   #settings .error { min-height: 1.2rem; margin: .4rem 0 0; font-size: .9rem; color: #c62f2f; }
+  #settings .end { position: sticky; bottom: -1.5rem; display: flex; align-items: center; justify-content: flex-end; gap: 1rem;
+                   max-width: 46rem; box-sizing: border-box; padding: .8rem 0; background: #f4f6f8; }
+  #settings .end .error { margin: 0; }
+  #settings button.save { padding: .5rem 1.3rem; background: #1f6feb; color: #fff; font-weight: 600; }
+  #settings button.save:hover { background: #1a5fcc; }
+  #settings button.save:disabled { opacity: .6; cursor: default; }
   nav button .vis, nav button .link { display: none; margin-left: .4rem; }
   body.editing nav .tabs button .vis, body.editing nav .tabs button .link { display: inline; }
   nav button .link:hover { color: #1f6feb; }
@@ -399,8 +405,19 @@ SHELL = """\
   iframe { position: absolute; inset: 0; width: 100%%; height: 100%%; border: 0; background: #fff; }
   iframe[hidden] { display: none; }
   .none { padding: 2rem; text-align: center; opacity: .8; }
+  .outside { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+             gap: .3rem; padding: 3rem 1rem; box-sizing: border-box; text-align: center; background: #f4f6f8; }
+  .outside[hidden] { display: none; }
+  .outside span { opacity: .75; overflow-wrap: anywhere; }
+  .outside button { font: inherit; cursor: pointer; border: 0; border-radius: 6px; }
+  .outside .open { margin-top: 1rem; padding: .5rem 1.3rem; background: #1f6feb; color: #fff; font-weight: 600; }
+  .outside .open:hover { background: #1a5fcc; }
+  .outside .close { position: absolute; top: .6rem; right: .6rem; padding: .5rem; line-height: 0; background: none;
+                    color: inherit; opacity: .7; }
+  .outside .close:hover, .outside .close:focus-visible { opacity: 1; background: rgba(31, 111, 235, .12); }
+  .outside svg { width: 20px; height: 20px; fill: currentColor; }
   @media (prefers-color-scheme: dark) {
-    body { background: #111a22; color: #e3e8ee; }
+    body, .outside { background: #111a22; color: #e3e8ee; }
     nav { background: #1c2733; border-bottom-color: #2b3947; }
     nav button.on { color: #6ea8ff; border-bottom-color: #6ea8ff; }
     #report .app, #settings .card, .menu { background: #1c2733; border-color: #2b3947; }
@@ -409,6 +426,7 @@ SHELL = """\
     #settings input[type=text], #settings select { background: #111a22; border-color: #44566a; }
     #settings button.add { border-color: #44566a; }
     #settings .error { color: #ff8a8a; }
+    #settings .end { background: #111a22; }
     #settings { color-scheme: dark; }
   }
 </style>
@@ -647,12 +665,14 @@ SHELL = """\
   }
   async function learnIcon(id) {
     const known = icons[id];
-    if (asking[id] || (known && Date.now() - known.at < WEEK)) return;
+    // No icon found: looked for again at each opening of the panel
+    if (asking[id] || (known && known.src && Date.now() - known.at < WEEK)) return;
     asking[id] = true;
     let src = "";
     try {
       const answer = await fetch("app/" + id + "/" + (find(id).dataset.start || ""), { headers: { Accept: "text/html" } });
-      if (answer.ok) src = iconIn(new DOMParser().parseFromString(await answer.text(), "text/html"), answer.url, id);
+      // A page refused (a login) may still name its icon, else favicon.ico is tried
+      if (answer.status < 500) src = iconIn(new DOMParser().parseFromString(await answer.text(), "text/html"), answer.url, id);
     } catch (error) { /* the app does not answer, or its login is on another site */ }
     keepIcon(id, src);
   }
@@ -737,35 +757,40 @@ SHELL = """\
       folders.append(button);
     });
   }
-  // The settings page (administrators): each change is saved at once, for everyone
-  let saved = settings;
-  let saving = Promise.resolve();
+  // The settings page (administrators): the changes wait in "draft" until Save,
+  // which applies them for everyone and goes back to the apps
+  let draft = settings;
+  let saving = false;
   let renamed = null;
   let problem = "";
-  function save(change) {
-    const next = Object.assign({}, settings, change);
-    settings = next;
+  function change(what) {
+    draft = Object.assign({}, draft, what);
     problem = "";
-    draw();
     drawSettings();
-    saving = saving.then(async () => {
-      try {
-        const answer = await fetch("side_door_tabs", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(next) });
-        if (!answer.ok) throw new Error(answer.status);
-        saved = next;
-      } catch (error) {
-        settings = saved;
-        problem = say("Settings not saved.", "Réglages non enregistrés.");
-        draw();
-        drawSettings();
-      }
-    });
+  }
+  async function save() {
+    if (saving) return;
+    saving = true;
+    problem = "";
+    const next = draft;
+    drawSettings();
+    try {
+      const answer = await fetch("side_door_tabs", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next) });
+      if (!answer.ok) throw new Error(answer.status);
+      settings = next;
+    } catch (error) {
+      problem = say("Settings not saved.", "Réglages non enregistrés.");
+    }
+    saving = false;
+    draw();
+    if (problem || draft !== next) drawSettings();
+    else if (!board.hidden) showView(null);
   }
   function clash(name, own) {
     const same = (each) => each !== own && each.toLowerCase() === name.toLowerCase();
     return !name ? say("Folder name missing.", "Nom du dossier manquant.")
-      : settings.folders.some(same) ? say("This folder already exists.", "Ce dossier existe déjà.") : "";
+      : draft.folders.some(same) ? say("This folder already exists.", "Ce dossier existe déjà.") : "";
   }
   function part(tag, name, text) {
     const made = document.createElement(tag);
@@ -792,6 +817,7 @@ SHELL = """\
     made.setAttribute("aria-label", say("Folder name", "Nom du dossier"));
     return made;
   }
+  function draftOf(id) { return Object.hasOwn(draft.apps, id) ? draft.apps[id] : ""; }
   function drawSettings() {
     if (board.hidden) return;
     // Drawn again at each change: what was in use stays in use
@@ -802,10 +828,12 @@ SHELL = """\
     const card = () => { const made = part("div", "card"); board.append(made); return made; };
     title(say("Folders", "Dossiers"));
     const first = card();
-    const error = part("p", "error", problem);
+    const error = part("p", "error");
     error.setAttribute("role", "alert");
     const refuse = (text) => { error.textContent = text; };
-    settings.folders.forEach((name, n) => {
+    // A name still being written is part of what is saved
+    let finish = () => true;
+    draft.folders.forEach((name, n) => {
       const line = part("div", "line");
       line.insertAdjacentHTML("beforeend", icon(FOLDER));
       if (renamed === name) {
@@ -813,19 +841,21 @@ SHELL = """\
         const accept = () => {
           const wanted = field.value.trim();
           const why = clash(wanted, name);
-          if (why) { refuse(why); return; }
+          if (why) { refuse(why); field.focus(); return false; }
           renamed = null;
           const apps = {};
-          for (const id in settings.apps) apps[id] = settings.apps[id] === name ? wanted : settings.apps[id];
-          save({ folders: settings.folders.map((each) => each === name ? wanted : each), apps: apps });
+          for (const id in draft.apps) apps[id] = draft.apps[id] === name ? wanted : draft.apps[id];
+          change({ folders: draft.folders.map((each) => each === name ? wanted : each), apps: apps });
+          return true;
         };
+        finish = accept;
         field.addEventListener("keydown", (event) => {
           if (event.key === "Enter") accept();
           if (event.key === "Escape") { renamed = null; drawSettings(); }
         });
         line.append(field, tool(CHECK, say("Save", "Enregistrer"), "edit" + n, accept));
       } else {
-        const count = tabs.filter((t) => folderOf(t.dataset.app) === name).length;
+        const count = tabs.filter((t) => draftOf(t.dataset.app) === name).length;
         const badge = part("span", "count", String(count));
         badge.title = count + " " + (count > 1 ? say("apps", "applications") : say("app", "application"));
         line.append(part("span", "grow", name), badge,
@@ -836,8 +866,8 @@ SHELL = """\
           }),
           tool(TRASH, say("Delete", "Supprimer") + " " + name, "trash" + n, () => {
             const apps = {};
-            for (const id in settings.apps) if (settings.apps[id] !== name) apps[id] = settings.apps[id];
-            save({ folders: settings.folders.filter((each) => each !== name), apps: apps });
+            for (const id in draft.apps) if (draft.apps[id] !== name) apps[id] = draft.apps[id];
+            change({ folders: draft.folders.filter((each) => each !== name), apps: apps });
           }));
       }
       first.append(line);
@@ -848,9 +878,10 @@ SHELL = """\
     const create = () => {
       const wanted = field.value.trim();
       const why = clash(wanted);
-      if (why) { refuse(why); return; }
+      if (why) { refuse(why); field.focus(); return false; }
       field.value = "";
-      save({ folders: settings.folders.concat(wanted) });
+      change({ folders: draft.folders.concat(wanted) });
+      return true;
     };
     field.addEventListener("keydown", (event) => { if (event.key === "Enter") create(); });
     field.addEventListener("input", () => refuse(""));
@@ -869,17 +900,17 @@ SHELL = """\
       const choice = part("select");
       choice.dataset.key = "app-" + id;
       choice.setAttribute("aria-label", say("Folder of ", "Dossier de ") + t.dataset.name);
-      [""].concat(settings.folders).forEach((name) => {
+      [""].concat(draft.folders).forEach((name) => {
         const option = part("option", "", name || say("No folder", "Aucun dossier"));
         option.value = name;
         choice.append(option);
       });
-      choice.value = folderOf(id);
+      choice.value = draftOf(id);
       choice.addEventListener("change", () => {
-        const apps = Object.assign({}, settings.apps);
+        const apps = Object.assign({}, draft.apps);
         delete apps[id];
         if (choice.value) apps[id] = choice.value;
-        save({ apps: apps });
+        change({ apps: apps });
       });
       line.append(part("span", "grow", t.dataset.name), choice);
       second.append(line);
@@ -890,11 +921,24 @@ SHELL = """\
     words.append(part("small", "", say("Icon shown in front of the name of each app.", "Icône affichée devant le nom de chaque application.")));
     const box = part("input");
     box.type = "checkbox";
-    box.checked = settings.icons;
+    box.checked = draft.icons;
     box.dataset.key = "icons";
-    box.addEventListener("change", () => save({ icons: box.checked }));
+    box.addEventListener("change", () => change({ icons: box.checked }));
     line.append(words, box);
     card().append(line);
+    const end = part("div", "end");
+    const failed = part("p", "error", problem);
+    failed.setAttribute("role", "alert");
+    const keep = part("button", "save", say("Save", "Enregistrer"));
+    keep.type = "button";
+    keep.dataset.key = "save";
+    keep.disabled = saving;
+    keep.addEventListener("click", () => {
+      if (!finish() || (field.value.trim() && !create())) return;
+      save();
+    });
+    end.append(failed, keep);
+    board.append(end);
     const again = [...board.querySelectorAll("[data-key]")].find((each) => used && each.dataset.key === used);
     if (again) again.focus();
   }
@@ -929,6 +973,53 @@ SHELL = """\
       return "";
     }
   }
+  // An app about to open another site (see web/shim.js), in a window without a
+  // Back button (Home Assistant as a desktop program): the site would fill it
+  // with no way back. The name of the site is shown first, with a cross.
+  const CROSS = "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z";
+  const outside = {};
+  let previous = null;
+  function dropOutside(id) {
+    if (outside[id]) outside[id].remove();
+    delete outside[id];
+  }
+  // "clicked": the person asked for it in the app, which then stays as it is.
+  // Else the app left by itself, and has nothing to show without the site.
+  function closeOutside(id, clicked) {
+    dropOutside(id);
+    if (clicked) return;
+    if (frames[id]) { frames[id].remove(); delete frames[id]; }
+    if (previous && previous !== id && !isHidden(previous)) show(previous);
+    else { current = null; leave(window.parent); }
+  }
+  window.sideDoorLeaves = (id, address, clicked) => {
+    if (!/ Electron[/]/.test(navigator.userAgent) || !frames[id]) return false;
+    const site = new URL(address);
+    if (!/^https?:$/.test(site.protocol)) return false;
+    dropOutside(id);
+    const box = outside[id] = document.createElement("div");
+    box.className = "outside";
+    box.hidden = current !== id;
+    const title = document.createElement("strong");
+    title.textContent = say("External page", "Page externe");
+    const name = document.createElement("span");
+    name.textContent = site.host;
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "open";
+    open.textContent = say("Open", "Ouvrir");
+    open.addEventListener("click", () => { dropOutside(id); window.top.location.assign(site.href); });
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "close";
+    close.title = say("Close", "Fermer");
+    close.setAttribute("aria-label", close.title);
+    close.innerHTML = icon(CROSS);
+    close.addEventListener("click", () => closeOutside(id, clicked));
+    box.append(title, name, open, close);
+    main.append(box);
+    return true;
+  };
   // "force": an app asked by a dashboard button opens even when hidden here
   function show(key, page, force) {
     showView(null);
@@ -940,6 +1031,7 @@ SHELL = """\
       current = null;
       tabs.forEach((t) => t.classList.remove("on"));
       for (const key in frames) frames[key].hidden = true;
+      for (const key in outside) outside[key].hidden = true;
       const note = document.createElement("div");
       note.className = "none";
       note.textContent = "Every app is hidden: click the eye to show one. / Toutes les applications sont masquées : "
@@ -949,6 +1041,7 @@ SHELL = """\
       return;
     }
     const id = tab.dataset.app;
+    if (current && current !== id) previous = current;
     current = id;
     tabs.forEach((t) => t.classList.toggle("on", t === tab));
     if (!frames[id]) {
@@ -959,6 +1052,7 @@ SHELL = """\
       main.appendChild(frames[id]);
     }
     for (const key in frames) frames[key].hidden = key !== id;
+    for (const key in outside) outside[key].hidden = key !== id;
     try { localStorage.setItem("side_door_app", id); } catch (error) { /* private window */ }
     drawFolders();
   }
@@ -993,6 +1087,7 @@ SHELL = """\
     hiddenApps = hiddenApps.filter((x) => x !== id);
     if (off) {
       hiddenApps.push(id);
+      dropOutside(id);
       if (frames[id]) { frames[id].remove(); delete frames[id]; }
     }
     saveHidden();

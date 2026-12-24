@@ -28,6 +28,13 @@
     } catch (error) { /* the panel is on another site */ }
   }
 
+  // The tabs page around the app, also for a frame inside the app
+  var shell = null;
+  try {
+    shell = window.parent.__sd_shell || window.parent;
+    Object.defineProperty(window, "__sd_shell", { value: shell });
+  } catch (error) { /* the panel is on another site */ }
+
   // The panel around the app is on the same site. An app that looks at its
   // parent must not take it for its own shell: it sees itself as the top page.
   try {
@@ -102,6 +109,11 @@
     }
     var address = withReturnAddress(String(value));
     if (realTop !== window) {
+      try {
+        // Where the window has no Back button, the tabs page asks first
+        var active = window.navigator.userActivation;
+        if (tab && shell && shell.sideDoorLeaves && shell.sideDoorLeaves(tab[1], address, !!(active && active.isActive))) return;
+      } catch (error) { /* no tabs page: the site is opened */ }
       try {
         realTop.location[how](address);
         return;

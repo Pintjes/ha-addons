@@ -4,6 +4,17 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.14.1] - 2026-12-24
+
+### Changed
+
+- Settings page: a Save button applies the changes and goes back to the apps.
+- Desktop app without a Back button: the name of an external site is shown before it opens, with a cross to close it.
+
+### Fixed
+
+- The icon of an app that refuses its first page (Plex) is shown.
+
 ## [2.14.0] - 2026-12-23
 
 ### Added

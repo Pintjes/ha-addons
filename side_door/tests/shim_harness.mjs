@@ -7,7 +7,8 @@
 //         "router" ("code": a script of the app, run in the page),
 //         "protocol": of Home Assistant ("https:" if not said), "jar": the
 //         cookies the browser gives to the page, "write": cookies the app
-//         writes in JavaScript}
+//         writes in JavaScript, "leaves": what the tabs page answers when
+//         the app goes to another site}
 import fs from "node:fs";
 import vm from "node:vm";
 import { storageOf } from "./fake_browser.mjs";
@@ -108,6 +109,13 @@ page.caches = new page.CacheStorage();
 page.indexedDB = new page.IDBFactory();
 page.window = page;
 page.top = page;
+if (asked.leaves !== undefined) {
+  // In the tabs page, which says whether it takes care of another site
+  page.sideAsked = [];
+  page.navigator.userActivation = { isActive: true };
+  page.top = { location: { origin: ORIGIN, pathname: "/panel", assign(url) { moved.push("top " + url); } } };
+  page.parent = { sideDoorLeaves(...said) { page.sideAsked.push(said); return asked.leaves; } };
+}
 page.document.defaultView = page;
 vm.createContext(page);
 const source = fs.readFileSync(new URL("../web/shim.js", import.meta.url), "utf8");
