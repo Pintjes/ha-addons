@@ -81,7 +81,7 @@ from suplog import SupervisorLog  # noqa: E402
 from store import load_json, note_write, save_json  # noqa: E402
 from webui import WebUI  # noqa: E402
 
-VERSION = "2.41.27"
+VERSION = "2.41.28"
 OMR_LEFT_KEEP_S = 7 * 86400   # an OMR prefix left by the border routers is remembered this long
 OMR_EPISODE_S = 1800          # OMR prefix changes closer than this count as one episode
 
@@ -1763,7 +1763,7 @@ class Watch:
             else:
                 leader_keys = sorted(k for k, b in counted.items() if b["online"] and b["role"] == "leader")
                 # a detached border router is in no partition: the id it still announces is its last one
-                # (part_key: the same id announced in the other byte order is the same partition)
+                # (part_key: the same characters in another order are the same partition)
                 partitions = sorted({part_key(b["partition"]) for b in counted.values()
                                      if b["online"] and b["partition"] and b["interface"] == "active"
                                      and b["role"] != "detached"})
@@ -1922,6 +1922,11 @@ class Watch:
         leaders = (tuple(s["leader_keys"]), s["leader"])
         parts = tuple(s["partition_ids"])
         omr = tuple(s["omr_list"])
+        # the ids as announced, for the event below: part_key only serves to compare
+        with self.lock:
+            told = {part_key(p): p for p in sorted((b.get("partition") or "" for b in self.br.values()), reverse=True)}
+        known = getattr(self, "_part_ids", {})
+        ids = self._part_ids = {k: known.get(k) or told.get(k, k) for k in {*parts, *(self.prev_partitions or ())}}
         if self.quiet:
             self.prev_leaders, self.prev_partitions, self.prev_omr = leaders, parts, omr
             return
@@ -1934,7 +1939,7 @@ class Watch:
             self.emit("partition_change",
                       t("New Thread partition") if len(parts) == len(self.prev_partitions)
                       else t("Thread partitions: {before} → {after}", before=len(self.prev_partitions), after=len(parts)),
-                      before=list(self.prev_partitions), after=list(parts))
+                      before=[ids[k] for k in self.prev_partitions], after=[ids[k] for k in parts])
         if self.prev_omr is not None and omr != self.prev_omr:
             now = time.time()
             with self.lock:

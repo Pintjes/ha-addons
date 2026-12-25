@@ -51,7 +51,7 @@ exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(name="W", b
                                                                        decorator_list=[])], type_ignores=[])), "w", "exec"), ns)
 w = ns["W"]()
 w._settled, w._unsettled, w._short_detaches, w.quiet = None, None, [], False
-w.global_lock = threading.RLock()
+w.global_lock, w.lock, w.br = threading.RLock(), threading.RLock(), {}
 w.prev_leaders = w.prev_partitions = w.prev_omr = None
 events = []
 w.emit = lambda kind, text, **k: events.append((kind, text))
@@ -78,4 +78,18 @@ w._settled = None                                      # (settling is tested els
 w.prev_leaders = ((f"node:{A}",), "Lampe demo")
 w.check_global()
 assert [e for e in events if e[0] == "leader_change"] == [("leader_change", "Thread leader: Lampe demo → Autre lampe demo")], events
+
+# 2.41.28: the event of a new partition gives the ids as announced, not the key that compares them
+ns["part_key"] = lambda p: "".join(sorted(p))
+sent, seen = [], {"parts": ["12ab"]}
+w.emit = lambda kind, text, **k: sent.append((kind, k))
+w.summary = lambda: {"leader_keys": [], "leader": "-", "partition_ids": seen["parts"], "omr_list": []}
+w.prev_leaders, w.prev_partitions = ((), "-"), None
+w.br = {"a": {"partition": "b2a1"}, "b": {"partition": ""}, "c": {}}
+w.check_global()
+w.br, seen["parts"] = {"a": {"partition": "d4c3"}}, ["34cd"]
+w.check_global()
+assert sent == [("partition_change", {"before": ["b2a1"], "after": ["d4c3"]})], sent
+w.check_global()
+assert len(sent) == 1, sent                            # nothing new: said once
 print("OK")

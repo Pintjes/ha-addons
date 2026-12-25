@@ -94,6 +94,9 @@ for nets in (None, {NET_A}):
 
 # 2.41.23: a partition id announced in the other byte order is the same partition (made-up ids)
 assert part_key("a1b2c3d4") == part_key("d4c3b2a1") and part_key("a1b2c3d4") != part_key("a1b2c3d5")
+# 2.41.28: the same characters in any order are the same partition; one character more or less is not
+assert part_key("a1b2c3d4") == part_key("1a2b3c4d") == part_key("4d3c2b1a")
+assert part_key("a1b2c3d4") != part_key("a1b2c3dd") and part_key("a1b2c3d4") != part_key("a1b2c3")
 assert part_key("p-a") == "p-a" and part_key("") == "" and part_key(None) is None
 for nets in (None, {NET_A}):
     w = watch(nets)

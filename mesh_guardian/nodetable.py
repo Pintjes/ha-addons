@@ -35,14 +35,15 @@ NEW_PARENT_S = 30 * 60
 
 
 def part_key(partition):
-    """One key for a Thread partition id whatever the byte order of its announcement: some border
-    routers announce the 4 bytes in reverse order, and the same partition was counted twice.
+    """One key for a Thread partition id whatever the order of its characters: some border routers
+    announce the 4 bytes in reverse order, and the same partition was counted twice. Two ids of the
+    same length made of the same characters are one partition (two random ids: 1 chance in 263,000).
     The id itself is kept as announced; this key only serves to compare."""
     try:
         raw = bytes.fromhex(partition)
     except (ValueError, TypeError):
         return partition
-    return min(raw, raw[::-1]).hex()
+    return "".join(sorted(raw.hex()))
 
 
 def num(v):

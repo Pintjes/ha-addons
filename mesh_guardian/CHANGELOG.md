@@ -4,6 +4,12 @@ All notable changes to this app are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.41.28] - 2026-12-25
+
+### Changed
+
+- Two partition ids made of the same characters, in any order, count as one partition.
+
 ## [2.41.27] - 2026-12-23
 
 ### Fixed
