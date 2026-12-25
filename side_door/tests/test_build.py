@@ -952,8 +952,13 @@ class Folders(unittest.TestCase):
         kept = run.clean_tabs({"icons": True, "folders": [" Home ", "Net"], "other": 1,
                                "apps": {"immo": "Home", "plex": "No such", "unknown": "Net", "gone": "Net"}}, self.IDS)
         # A hidden app keeps its folder
-        self.assertEqual(kept, {"icons": True, "folders": ["Home", "Net"], "apps": {"immo": "Home", "gone": "Net"}, "order": []})
-        self.assertEqual(run.clean_tabs({}, self.IDS), {"icons": False, "folders": [], "apps": {}, "order": []})
+        self.assertEqual(kept, {"icons": True, "small": False, "folders": ["Home", "Net"], "marks": {},
+                                "apps": {"immo": "Home", "gone": "Net"}, "order": []})
+        self.assertEqual(run.clean_tabs({}, self.IDS), {"icons": False, "small": False, "folders": [], "marks": {},
+                                                          "apps": {}, "order": []})
+        # The icon of a folder that is gone is not kept
+        kept = run.clean_tabs({"folders": ["Home"], "small": True, "marks": {"Home": "M1,2L3-4Z", "Old": "M0"}}, self.IDS)
+        self.assertEqual((kept["small"], kept["marks"]), (True, {"Home": "M1,2L3-4Z"}))
         # The order: written once each, without what is gone
         kept = run.clean_tabs({"folders": ["Home"], "order": ["app:plex", "folder:Home", "app:plex", "folder:Old", "app:no", 3,
                                                               "app:immo"]}, self.IDS)
@@ -961,6 +966,9 @@ class Folders(unittest.TestCase):
 
     def test_what_is_refused(self):
         for data in ([], None, {"icons": 1}, {"folders": "Home"}, {"apps": []}, {"order": "app:immo"}, {"folders": [""]}, {"folders": ["a\nb"]},
+                     {"small": 1}, {"marks": []}, {"folders": ["Home"], "marks": {"Home": 3}},
+                     {"folders": ["Home"], "marks": {"Home": ""}}, {"folders": ["Home"], "marks": {"Home": 'M1"/><script>'}},
+                     {"folders": ["Home"], "marks": {"Home": "M" * 5001}},
                      {"folders": ["x" * 41]}, {"folders": [3]}, {"folders": ["Home", "home"]},
                      {"folders": [str(n) for n in range(run.MAX_FOLDERS + 1)]}):
             with self.assertRaises(ValueError, msg=str(data)):
@@ -974,16 +982,20 @@ class Folders(unittest.TestCase):
         self.assertIn("not readable", said.getvalue())
 
     def test_an_account_sees_the_folders_of_its_own_apps_alone(self):
-        pages = self.row["draw"]({"icons": True, "folders": ["Secret", "Films"], "apps": {"immo": "Secret", "plex": "Films"},
+        pages = self.row["draw"]({"icons": True, "small": True, "folders": ["Secret", "Films"], "marks": {"Secret": "M1", "Films": "M2"},
+                                  "apps": {"immo": "Secret", "plex": "Films"},
                                   "order": ["folder:Films", "app:gone", "app:immo", "folder:Secret", "app:plex"]})
         users = run.user_pages(self.apps)
         self.assertEqual(sorted(pages), sorted(["index.html"] + list(users.values())))
-        self.assertEqual(self.settings(pages[users["bob"]]), {"icons": True, "folders": ["Films"], "apps": {"plex": "Films"},
+        self.assertEqual(self.settings(pages[users["bob"]]), {"icons": True, "small": True, "folders": ["Films"],
+                                                                 "marks": {"Films": "M2"}, "apps": {"plex": "Films"},
                                                                  "order": ["folder:Films", "app:plex"]})
         self.assertNotIn("Secret", pages[users["bob"]])
         self.assertEqual(self.settings(pages["index.html"])["folders"], ["Secret", "Films"])
-        self.assertIn('class="cog" hidden', pages[users["bob"]])
-        self.assertNotIn('class="cog" hidden', pages["index.html"])
+        # Every account has the settings page, the administrators alone the report
+        for page, hidden in ((pages[users["bob"]], True), (pages["index.html"], False)):
+            self.assertIn('class="cog"></button>', page)
+            self.assertEqual('class="info" hidden' in page, hidden)
 
     def test_a_name_cannot_end_the_script_of_the_page(self):
         name = "</script><b>\"'&"
@@ -1016,7 +1028,8 @@ class Folders(unittest.TestCase):
             server.server_close()
 
     def test_a_change_is_kept_and_shown_at_once(self):
-        wanted = {"icons": True, "folders": ["Été"], "apps": {"plex": "Été"}, "order": ["app:immo", "folder:Été"]}
+        wanted = {"icons": True, "small": True, "folders": ["Été"], "marks": {"Été": "M10,4H4Z"}, "apps": {"plex": "Été"},
+                  "order": ["app:immo", "folder:Été"]}
         self.assertEqual(self.ask(json.dumps(wanted)), (200, wanted))
         self.assertEqual(run.load_tabs(self.IDS, self.file), wanted)
         for file in self.row["draw"](None):
@@ -1024,7 +1037,7 @@ class Folders(unittest.TestCase):
             self.assertEqual(self.settings(page)["folders"], ["Été"], file)
 
     def test_a_refused_change_changes_nothing(self):
-        good = {"icons": False, "folders": ["Home"], "apps": {}, "order": []}
+        good = {"icons": False, "small": False, "folders": ["Home"], "marks": {}, "apps": {}, "order": []}
         self.assertEqual(self.ask(json.dumps(good))[0], 200)
         self.assertEqual(self.ask("{")[0], 400)
         self.assertEqual(self.ask("")[0], 400)
@@ -1069,6 +1082,8 @@ class Folders(unittest.TestCase):
         const document = { createElement: (tag) => new Part(tag), activeElement: null };
         const board = new Part("div"), say = (en) => en, icon = () => "", addLogo = () => {}, draw = () => {};
         const showView = () => {}, requestAnimationFrame = () => {}, CHECK = "", PENCIL = "", TRASH = "", FOLDER = "";
+        const EYE = "", EYE_OFF = "", LINK = "", hiddenApps = [], linksOf = () => new Part("div");
+        let admin = true;
         const tabs = ["one", "two", "three"].map((id) => ({ dataset: { app: id, name: id } })), icons = {};
         const find = (id) => tabs.find((each) => each.dataset.app === id);
         const rows = () => board.all().filter((each) => each.dataset.line);
@@ -1087,7 +1102,7 @@ class Folders(unittest.TestCase):
           grip.pointermove({ clientY: y });
           grip[end || "pointerup"]({});
         };
-        let settings = { icons: false, folders: ["Work"], apps: {}, order: [] }, late = false;
+        let settings = { icons: false, small: false, folders: ["Work"], marks: { Work: "M1" }, apps: {}, order: [] }, late = false;
         """ + page + """
         drawSettings();
         look("first");
@@ -1124,12 +1139,27 @@ class Folders(unittest.TestCase):
         board.all().find((each) => each.dataset.key === "name0").value = "Home";
         on("edit0").click();
         look("renamed");
+        out.marks = [draft.marks];
         on("trash0").click();
         look("deleted");
+        out.marks.push(draft.marks);
+        board.all().find((each) => each.dataset.key === "small").checked = true;
+        on("small").change();
         board.all().find((each) => each.dataset.key === "new").value = "New";
         on("add").click();
         look("added");
         out.sent = [draft, settings.order];
+        // The eye waits for Save like the rest, and is not part of what is for everyone
+        on("eyetwo").click();
+        out.eye = [draftHidden, rows().filter((each) => each.marks.has("off")).map((each) => each.dataset.line), hiddenApps];
+        on("eyetwo").click();
+        out.shown = draftHidden;
+        // Another account: its apps, their link and their eye, nothing else
+        pick("two", "New");
+        admin = false;
+        drawSettings();
+        look("other");
+        out.parts = board.all().map((each) => each.dataset.key).filter(Boolean);
         console.log(JSON.stringify(out));"""
         done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
                               timeout=60)
@@ -1151,19 +1181,62 @@ class Folders(unittest.TestCase):
         # The apps of a deleted folder take its place
         self.assertEqual(out["deleted"], [three, two, one])
         self.assertEqual(out["added"], [three, two, one, "folder:New"])
-        self.assertEqual(out["sent"], [{"icons": False, "folders": ["New"], "apps": {}, "order": out["added"]}, []])
+        self.assertEqual(out["eye"], [["two"], ["app:two"], []])
+        self.assertEqual(out["shown"], [])
+        self.assertEqual(out["other"], [three, one, two])
+        self.assertEqual(out["parts"], ["linksthree", "eyethree", "linksone", "eyeone", "linkstwo", "eyetwo", "save"])
+        # The icon follows the name of its folder, and goes with it
+        self.assertEqual(out["marks"], [{"Home": "M1"}, {}])
+        self.assertEqual(out["sent"], [{"icons": False, "small": True, "folders": ["New"], "marks": {}, "apps": {},
+                                        "order": out["added"]}, []])
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+    def test_the_icons_of_home_assistant_are_found(self):
+        shell = build({"apps": [A, B]})[2]
+        code = shell[shell.index('  const MDI = "'):shell.index("  function setMark(name, path) {")]
+        code = """
+        const files = {
+          iconMetadata: { version: "1", parts: [{ file: "p1" }, { start: "home", file: "p2" }, { start: "server", file: "p3" }] },
+          iconList: [{ name: "ab-testing", keywords: [] }, { name: "smart-home", keywords: [] }, { name: "home", keywords: ["house"] },
+            { name: "home-lock", keywords: [] }, { name: "server", keywords: ["storage rack"] }],
+          p1: { "ab-testing": "M1" }, p2: { "home": "M2", "home-lock": "M3" }, p3: { "server": "M4", "smart-home": "M5" } };
+        const asked = [];
+        let works = false;
+        const fetch = async (url) => { asked.push(url); return { ok: works, status: 503, json: async () => files[url.slice(12, -5)] }; };
+        """ + code + """
+        (async () => {
+          const out = {};
+          out.refused = await drawingOf("home").catch(() => "none");
+          works = true;
+          out.drawings = await Promise.all(["ab-testing", "home", "home-lock", "server", "smart-home", "no"].map(drawingOf));
+          out.found = await Promise.all(["home", " MDI:Home Lock", "storage r", "zzz"].map(findIcons));
+          out.first = (await findIcons("")).length;
+          out.asked = asked;
+          console.log(JSON.stringify(out));
+        })();"""
+        done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        self.assertEqual(done.stderr, "")
+        out = json.loads(done.stdout)
+        # A file that was not read is asked again, the others once each
+        self.assertEqual(out["refused"], "none")
+        self.assertEqual(sorted(out["asked"]), sorted("/static/mdi/" + name + ".json" for name in
+                                                      ("iconMetadata", "iconMetadata", "iconList", "p1", "p2", "p3")))
+        self.assertEqual(out["drawings"], ["M1", "M2", "M3", "M4", "M5", None])
+        self.assertEqual(out["found"], [["home", "home-lock", "smart-home"], ["home-lock"], ["server"], []])
+        self.assertGreater(out["first"], 20)
 
     @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
     def test_the_row_follows_the_order(self):
         shell = build({"apps": [A, B]})[2]
         code = shell[shell.index("  function folderIn(from, id) {"):shell.index("  // The language of Home Assistant")]
-        code += shell[shell.index("  function drawFolders() {"):shell.index("  // The settings page (administrators)")]
+        code += shell[shell.index("  function drawFolders() {"):shell.index("  // The settings page: the changes")]
         code = """
         class Part {
           constructor(app) { this.dataset = { app: app, name: app }; this.text = app || ""; this.names = [];
             this.classList = { toggle() {} }; }
           insertAdjacentHTML() {} setAttribute() {} addEventListener() {}
-          append(text) { this.text += text; }
+          append(what) { this.text += what instanceof Part ? what.text : what; }
           remove() { row.children.splice(row.children.indexOf(this), 1); }
         }
         let moved = [];
@@ -1176,12 +1249,11 @@ class Folders(unittest.TestCase):
         row.children.push(...tabs);
         const document = { createElement: () => new Part() }, closeMenu = () => {}, icon = () => "", FOLDER = "", DOWN = "";
         const isHidden = () => false, say = (en) => en, current = "two";
-        let editing = false, settings;
+        let settings;
         """ + code + """
         const out = {};
-        const look = (name, order, edit) => {
-          settings = { folders: ["Work", "Empty"], apps: { three: "Work" }, order: order };
-          editing = !!edit;
+        const look = (name, order) => {
+          settings = { folders: ["Work", "Empty"], marks: {}, apps: { three: "Work" }, order: order };
           moved = [];
           drawFolders();
           out[name] = [row.children.map((each) => each.text), moved];
@@ -1191,7 +1263,6 @@ class Folders(unittest.TestCase):
         look("again", ["app:two", "folder:Work", "app:one"]);
         // What has no place yet comes last
         look("new", ["app:two"]);
-        look("editing", ["app:two", "folder:Work", "app:one"], true);
         console.log(JSON.stringify(out));"""
         done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
                               timeout=60)
@@ -1203,7 +1274,38 @@ class Folders(unittest.TestCase):
         # A tab that is at its place is not touched: only the folder is made again
         self.assertEqual(out["again"], [["two", "Work", "three", "one"], ["Work"]])
         self.assertEqual(out["new"][0], ["two", "Work", "three", "one"])
-        self.assertEqual(out["editing"][0], ["two", "three", "one"])
+
+    @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
+    def test_an_app_hidden_on_this_device_is_closed(self):
+        shell = build({"apps": [A, B]})[2]
+        code = shell[shell.index("  function applyHidden(next, stay) {"):shell.index("  tabs.forEach((t) => t.addEventListener(\"click\"")]
+        code = """
+        const out = {}, shown = [], views = [], removed = [], board = "board";
+        const frame = (id) => ({ remove: () => removed.push(id) });
+        const frames = { one: frame("one"), two: frame("two") }, dropOutside = () => {}, saveHidden = () => {};
+        let hiddenApps = ["old"], current = "one";
+        const isHidden = (id) => hiddenApps.includes(id), show = (key) => shown.push(key), showView = (view) => views.push(view);
+        """ + code + """
+        applyHidden(["old", "two"]);
+        out.other = [shown.length, removed.slice()];
+        // Opened by a dashboard button although hidden: it stays open
+        current = "old";
+        applyHidden(["old", "two"]);
+        out.asked = shown.length;
+        current = "one";
+        applyHidden(["one", "two"], true);
+        out.open = [[...shown], views, removed, Object.keys(frames), hiddenApps];
+        current = null;
+        applyHidden(["one"]);
+        out.back = shown.length;
+        console.log(JSON.stringify(out));"""
+        done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
+                              timeout=60)
+        self.assertEqual(done.stderr, "")
+        out = json.loads(done.stdout)
+        self.assertEqual((out["other"], out["asked"]), ([0, ["two"]], 0))
+        self.assertEqual(out["open"], [[None], ["board"], ["two", "one"], [], ["one", "two"]])
+        self.assertEqual(out["back"], 2)
 
     @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")
     def test_the_changes_are_sent_by_the_save_button_alone(self):
@@ -1211,8 +1313,9 @@ class Folders(unittest.TestCase):
         code = shell[shell.index("  let draft = settings;"):shell.index("  function clash(name, own) {")]
         code = """
         let settings = { icons: false, folders: [], apps: {} };
-        const sent = [], views = [], board = { hidden: false };
-        let works = false;
+        const sent = [], views = [], applied = [], board = { hidden: false };
+        let works = false, admin = true, hiddenApps = [];
+        const applyHidden = (next) => { applied.push(next); hiddenApps = next; };
         const say = (en) => en, draw = () => {}, drawSettings = () => {}, showView = (view) => views.push(view);
         const fetch = async (url, how) => { sent.push([url, how.method, how.headers, JSON.parse(how.body)]); return { ok: works }; };
         """ + code + """
@@ -1221,13 +1324,22 @@ class Folders(unittest.TestCase):
           change({ folders: ["Home"] });
           change({ icons: true });
           out.before = [sent.length, settings.folders];
+          draftHidden = ["one"];
           await save();
+          out.kept = applied.length;
           out.refused = [settings.folders, draft.folders, problem, views.length];
           works = true;
           const first = save();
           await Promise.all([first, save()]);
-          out.saved = [settings, problem, views, sent.length];
+          out.saved = [settings, problem, [...views], sent.length];
           out.last = sent[1];
+          // The eye alone, or an account that is not an administrator: nothing is sent
+          draftHidden = [];
+          await save();
+          admin = false;
+          draftHidden = ["two"];
+          await save();
+          out.local = [sent.length, applied, problem];
           console.log(JSON.stringify(out));
         })();"""
         done = subprocess.run([shutil.which("node"), "-"], input=code, capture_output=True, text=True, encoding="utf-8",
@@ -1239,6 +1351,8 @@ class Folders(unittest.TestCase):
         self.assertEqual(out["refused"], [[], ["Home"], "Settings not saved.", 0])
         # Two clicks send the changes once, then the page is left
         self.assertEqual(out["saved"], [wanted, "", [None], 2])
+        self.assertEqual(out["kept"], 0)
+        self.assertEqual(out["local"], [2, [["one"], [], ["two"]], ""])
         self.assertEqual(out["last"], ["side_door_tabs", "POST", {"Content-Type": "application/json"}, wanted])
 
     @unittest.skipUnless(shutil.which("node"), "node is needed to run the scripts")

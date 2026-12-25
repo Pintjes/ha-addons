@@ -4,6 +4,17 @@ All notable changes to Side Door are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.17.0] - 2026-12-25
+
+### Added
+
+- Settings page: an icon of Home Assistant for each folder.
+- Settings page: option to show the tabs as icons only on small screens.
+
+### Changed
+
+- The eye and the dashboard link of each app are in the settings page, now open to every account.
+
 ## [2.16.0] - 2026-12-24
 
 ### Changed

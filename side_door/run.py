@@ -190,7 +190,7 @@ TABS_LOCATION = """\
             if ($sd_allowed != "1") {
                 return 403;
             }
-            client_max_body_size 64k;
+            client_max_body_size 256k;
             proxy_ignore_headers X-Accel-Redirect;
             proxy_set_header Cookie "";
             proxy_pass http://unix:%(socket)s:/;
@@ -328,8 +328,6 @@ SHELL = """\
   nav .tabs { display: flex; gap: .25rem; flex: 1; }
   nav svg { width: 18px; height: 18px; fill: currentColor; vertical-align: -3px; }
   nav button.home { padding: .5rem .6rem; }
-  nav button.eye { padding: .5rem .6rem; margin-left: auto; }
-  nav button.eye.on { border-bottom-color: transparent; color: #1f6feb; }
   nav button.info { padding: .5rem .6rem; }
   nav button.info.on { border-bottom-color: transparent; color: #1f6feb; }
   nav .badge { margin-left: .25rem; padding: 0 .4rem; border-radius: 9px; font-size: .75rem; background: #d29922;
@@ -353,6 +351,19 @@ SHELL = """\
   nav .folder svg:first-child { margin-right: .35rem; }
   nav .folder svg:last-child { margin-left: .1rem; }
   .logo { width: 18px; height: 18px; margin-right: .45rem; vertical-align: -4px; object-fit: contain; }
+  nav .letter { display: none; width: 20px; height: 20px; border-radius: 5px; background: rgba(31, 111, 235, .16);
+                font-size: .8rem; font-weight: 600; line-height: 20px; text-align: center; }
+  body.plain nav .logo, body.plain .menu .logo { display: none; }
+  @media (max-width: 600px) {
+    body.short nav .word { display: none; }
+    body.short nav .letter { display: inline-block; }
+    body.short nav .logo { display: inline-block; width: 20px; height: 20px; margin-right: 0; }
+    body.short nav .folder svg:first-child { width: 20px; height: 20px; margin-right: 0; }
+    body.short nav { gap: 0; padding: 0 .2rem; }
+    body.short nav .tabs { gap: 0; }
+    body.short nav button { padding-left: .55rem; padding-right: .55rem; }
+    body.short .menu .logo { display: inline-block; }
+  }
   .shade { position: fixed; inset: 0; z-index: 7; }
   .menu { position: fixed; z-index: 8; min-width: 11rem; max-width: calc(100vw - 1rem); box-sizing: border-box;
           overflow: auto; padding: .35rem; border-radius: 12px; background: #fff; border: 1px solid #d5dbe1;
@@ -361,10 +372,18 @@ SHELL = """\
                  border-radius: 8px; padding: .6rem .8rem; text-align: left; cursor: pointer; }
   .menu button:hover, .menu button:focus-visible { background: rgba(31, 111, 235, .12); }
   .menu button.on { font-weight: 600; color: #1f6feb; }
+  .pick { left: 50%%; top: 8%%; transform: translateX(-50%%); width: min(23rem, calc(100vw - 1rem)); max-height: 70vh; padding: .8rem; }
+  .pick input { width: 100%%; box-sizing: border-box; font: inherit; color: inherit; background: #f4f6f8;
+                border: 1px solid #b4bec8; border-radius: 6px; padding: .45rem .6rem; }
+  .pick .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: .2rem; margin-top: .6rem; }
+  .pick .grid button { width: auto; height: 44px; padding: 0; text-align: center; }
+  .pick svg { width: 24px; height: 24px; fill: currentColor; vertical-align: middle; }
+  .pick p { margin: .8rem 0 .2rem; text-align: center; }
+  #settings button.mark { border-color: #b4bec8; }
   #settings h2 { margin: 1rem 0 .4rem; font-size: 1rem; }
   #settings .card { max-width: 44rem; padding: .2rem 1rem .8rem; border-radius: 12px; background: #fff;
                     border: 1px solid #d5dbe1; }
-  #settings .line { display: flex; align-items: center; gap: .6rem; padding: .55rem 0; border-bottom: 1px solid #d5dbe1; }
+  #settings .line { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .55rem 0; border-bottom: 1px solid #d5dbe1; }
   #settings .card > .line:last-child { border-bottom: 0; }
   #settings .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #settings small { display: block; opacity: .75; }
@@ -372,6 +391,13 @@ SHELL = """\
   #settings .logo { margin-right: 0; flex: none; }
   #settings .list .line { position: relative; padding-left: 0; }
   #settings .list .line.in { padding-left: 2.4rem; }
+  #settings .list .off .grow { opacity: .5; text-decoration: line-through; }
+  #settings .list .off .logo, #settings .list .off > svg { opacity: .5; }
+  #settings .links { order: 10; flex: 1 0 100%%; box-sizing: border-box; padding: .5rem .7rem; border-radius: 8px;
+                     background: rgba(31, 111, 235, .08); font-size: .9rem; }
+  #settings .links div { display: flex; align-items: center; gap: .5rem; margin-top: .4rem; }
+  #settings .links span { flex: none; width: 8rem; }
+  #settings .links input { flex: 1; }
   #settings .list .held { background: rgba(31, 111, 235, .14); }
   #settings .before::before, #settings .after::after { content: ""; position: absolute; left: 0; right: 0; height: 2px;
                      background: #1f6feb; }
@@ -398,23 +424,13 @@ SHELL = """\
     #settings .list .line { gap: .4rem; }
     #settings .list .line.in { padding-left: 1.2rem; }
     #settings .in.before::before, #settings .in.after::after, #settings .into.after::after { left: 1.2rem; }
-    #settings select { max-width: 40%%; padding-left: .4rem; padding-right: .2rem; }
+    #settings select { order: 9; width: auto; max-width: none; flex: 1 0 calc(100%% - 2.5rem); margin-left: 2.5rem; }
+    #settings .links div { flex-wrap: wrap; }
+    #settings .links span { width: 100%%; }
   }
   #settings button.save { padding: .5rem 1.3rem; background: #1f6feb; color: #fff; font-weight: 600; }
   #settings button.save:hover { background: #1a5fcc; }
   #settings button.save:disabled { opacity: .6; cursor: default; }
-  nav button .vis, nav button .link { display: none; margin-left: .4rem; }
-  body.editing nav .tabs button .vis, body.editing nav .tabs button .link { display: inline; }
-  nav button .link:hover { color: #1f6feb; }
-  .toast { position: fixed; left: 50%%; bottom: 1rem; transform: translateX(-50%%); max-width: 90vw; z-index: 9;
-           padding: .6rem .9rem; border-radius: 8px; background: #1c2733; color: #e3e8ee;
-           box-shadow: 0 2px 10px rgba(0, 0, 0, .35); font-size: .9rem; }
-  .toast { padding-right: 2.2rem; }
-  .toast input { font: inherit; width: 28rem; max-width: 55vw; margin-left: .4rem; padding: .2rem .4rem;
-                 border: 1px solid #2b3947; border-radius: 4px; background: #111a22; color: inherit; }
-  .toast button { font: inherit; margin-left: .4rem; padding: .2rem .6rem; border: 1px solid #2b3947;
-                  border-radius: 4px; background: #2b3947; color: inherit; cursor: pointer; }
-  body.editing nav .tabs button.off { opacity: .45; text-decoration: line-through; }
   main { flex: 1; position: relative; }
   iframe { position: absolute; inset: 0; width: 100%%; height: 100%%; border: 0; background: #fff; }
   iframe[hidden] { display: none; }
@@ -438,7 +454,8 @@ SHELL = """\
     .menu button.on { color: #6ea8ff; }
     #settings .line { border-color: #2b3947; }
     #settings input[type=text], #settings select { background: #111a22; border-color: #44566a; }
-    #settings button.add { border-color: #44566a; }
+    #settings button.add, #settings button.mark { border-color: #44566a; }
+    .pick input { background: #111a22; border-color: #44566a; }
     #settings .error { color: #ff8a8a; }
     #settings .end { background: #111a22; }
     #settings { color-scheme: dark; }
@@ -447,9 +464,8 @@ SHELL = """\
 </head>
 <body>
 <nav><button type="button" class="home"
-  title="Back to Home Assistant / Retour à Home Assistant"></button><div class="tabs">%(tabs)s</div><button type="button" class="eye"
-  title="Show or hide apps / Afficher ou masquer des applications"></button><button type="button" class="info"%(noinfo)s
-  title="Detected settings / Réglages détectés">%(badge)s</button><button type="button" class="cog"%(noinfo)s></button></nav>
+  title="Back to Home Assistant / Retour à Home Assistant"></button><div class="tabs">%(tabs)s</div><button type="button" class="info"%(noinfo)s
+  title="Detected settings / Réglages détectés">%(badge)s</button><button type="button" class="cog"></button></nav>
 <main></main>
 <section id="report" hidden>
 %(report)s
@@ -459,16 +475,17 @@ SHELL = """\
   // One frame per app, created the first time its tab is opened: an app keeps
   // its page when you come back to it.
   const tabs = [...document.querySelectorAll("nav .tabs button")];
-  const eye = document.querySelector("nav button.eye");
   const main = document.querySelector("main");
   const frames = {};
   tabs.forEach((t) => { t.dataset.name = t.textContent.trim(); });
   // Folders and icons, set by an administrator for everyone:
-  // { icons, folders: [name], apps: { <id>: <name of its folder> },
-  //   order: ["folder:<name>" or "app:<id>"] }
+  // { icons, small: icons alone on a small screen, folders: [name],
+  //   marks: { <name of a folder>: <drawing of its icon> },
+  //   apps: { <id>: <name of its folder> }, order: ["folder:<name>" or "app:<id>"] }
   let settings = %(settings)s;
   function folderIn(from, id) { return Object.hasOwn(from.apps, id) ? from.apps[id] : ""; }
   function folderOf(id) { return folderIn(settings, id); }
+  function markOf(from, name) { return Object.hasOwn(from.marks, name) ? from.marks[name] : FOLDER; }
   // The folders and the apps in their order, each folder followed by its apps.
   // What has no place yet comes last, the folders first
   function lines(from) {
@@ -528,42 +545,29 @@ SHELL = """\
     field.select();
     let copied = false;
     try { copied = document.execCommand("copy"); } catch (error) { /* not allowed */ }
-    button.textContent = copied ? "Copied / Copié" : "Ctrl+C";
+    button.textContent = copied ? say("Copied", "Copié") : "Ctrl+C";
   }
   // The two links of an app: with the row of tabs, or the app alone
-  function copyLink(tab) {
-    document.querySelectorAll(".toast").forEach((old) => old.remove());
-    const box = document.createElement("div");
-    box.className = "toast";
-    const title = document.createElement("div");
-    title.textContent = tab.dataset.name + " : path for a dashboard button / chemin pour un bouton (Naviguer)";
-    box.append(title);
-    const base = linkOf(tab.dataset.app);
-    [["With the tabs / Avec les onglets", base], ["Alone / Seule", base + "&only=1"]].forEach(([label, link]) => {
-      const row = document.createElement("div");
-      row.style.marginTop = ".4rem";
-      const name = document.createElement("span");
-      name.textContent = label;
-      name.style.cssText = "display:inline-block;min-width:11rem";
-      const field = document.createElement("input");
+  function linksOf(id) {
+    const box = part("div", "links", say("Link for a dashboard button", "Lien pour un bouton de tableau de bord"));
+    const base = linkOf(id);
+    [[say("With the tabs", "Avec les onglets"), base], [say("Alone", "Seule"), base + "&only=1"]].forEach(([label, link], n) => {
+      const row = part("div");
+      const field = part("input");
+      field.type = "text";
       field.readOnly = true;
       field.value = link;
+      field.dataset.key = "link" + n;
+      field.setAttribute("aria-label", label);
       field.addEventListener("focus", () => field.select());
-      const button = document.createElement("button");
+      const button = part("button", "add", say("Copy", "Copier"));
       button.type = "button";
-      button.textContent = "Copy / Copier";
+      button.dataset.key = "copy" + n;
       button.addEventListener("click", () => copyField(field, button));
-      row.append(name, field, button);
+      row.append(part("span", "", label), field, button);
       box.append(row);
     });
-    const close = document.createElement("button");
-    close.type = "button";
-    close.textContent = "✕";
-    close.title = "Close / Fermer";
-    close.style.cssText = "position:absolute;top:.3rem;right:.4rem";
-    close.addEventListener("click", () => box.remove());
-    box.append(close);
-    document.body.appendChild(box);
+    return box;
   }
   function icon(path) {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>';
@@ -613,6 +617,8 @@ SHELL = """\
   const board = document.querySelector("#settings");
   cog.innerHTML = icon(COG);
   cog.title = say("Settings", "Réglages");
+  // The other accounts have the report hidden, and the settings of this browser alone
+  const admin = !info.hidden;
   // The report or the settings take the place of the apps, which stay loaded
   function showView(view) {
     report.hidden = view !== report;
@@ -626,7 +632,6 @@ SHELL = """\
   cog.addEventListener("click", () => showView(board.hidden ? board : null));
   let hiddenApps = [];
   try { hiddenApps = JSON.parse(localStorage.getItem("side_door_hidden") || "[]"); } catch (error) { /* none */ }
-  let editing = false;
   let current = null;
   function isHidden(id) { return hiddenApps.includes(id); }
   function saveHidden() {
@@ -702,7 +707,7 @@ SHELL = """\
     keepIcon(id, src);
   }
   function addLogo(to, id) {
-    if (!settings.icons) return;
+    if (!settings.icons && !settings.small) return;
     const src = (icons[id] || {}).src;
     if (!src) return;
     const image = document.createElement("img");
@@ -763,15 +768,15 @@ SHELL = """\
     closeMenu();
     button.focus();
   });
-  window.addEventListener("resize", closeMenu);
+  // The keyboard of a phone changes the size of the page: the choice of an icon stays
+  window.addEventListener("resize", () => { if (menu && !menu.stays) closeMenu(); });
   function drawFolders() {
     closeMenu();
     row.querySelectorAll(".folder").forEach((each) => each.remove());
     const buttons = {};
     const all = lines(settings);
     const inOrder = all.map((key) => tabs.find((t) => "app:" + t.dataset.app === key)).filter(Boolean);
-    // While choosing the apps to hide, every app is in the row
-    if (!editing) settings.folders.forEach((name) => {
+    settings.folders.forEach((name) => {
       const inside = inOrder.filter((t) => folderOf(t.dataset.app) === name && (!isHidden(t.dataset.app) || t.dataset.app === current));
       if (!inside.length) return;
       const open = inside.find((t) => t.dataset.app === current);
@@ -780,8 +785,12 @@ SHELL = """\
       button.className = "folder";
       button.classList.toggle("on", !!open);
       button.setAttribute("aria-expanded", "false");
-      button.insertAdjacentHTML("beforeend", icon(FOLDER));
-      button.append(name + (open ? say(": ", " : ") + open.dataset.name : ""));
+      button.insertAdjacentHTML("beforeend", icon(markOf(settings, name)));
+      const word = document.createElement("span");
+      word.className = "word";
+      word.append(name + (open ? say(": ", " : ") + open.dataset.name : ""));
+      button.setAttribute("aria-label", name + (open ? say(": ", " : ") + open.dataset.name : ""));
+      button.append(word);
       button.insertAdjacentHTML("beforeend", icon(DOWN));
       button.addEventListener("click", () => openMenu(button, inside));
       buttons["folder:" + name] = button;
@@ -790,9 +799,11 @@ SHELL = """\
     // Only what is not at its place is moved: a tab in use keeps the focus
     wanted.forEach((each, n) => { if (row.children[n] !== each) row.insertBefore(each, row.children[n] || null); });
   }
-  // The settings page (administrators): the changes wait in "draft" until Save,
-  // which applies them for everyone and goes back to the apps
+  // The settings page: the changes wait in "draft" (for everyone, administrators)
+  // and "draftHidden" (this browser) until Save, which goes back to the apps
   let draft = settings;
+  let draftHidden = hiddenApps;
+  let linked = "";
   let saving = false;
   let renamed = null;
   let problem = "";
@@ -805,19 +816,24 @@ SHELL = """\
     if (saving) return;
     saving = true;
     problem = "";
-    const next = draft;
+    const next = draft, nextHidden = draftHidden;
     drawSettings();
     try {
-      const answer = await fetch("side_door_tabs", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(next) });
-      if (!answer.ok) throw new Error(answer.status);
-      settings = next;
+      if (admin && next !== settings) {
+        const answer = await fetch("side_door_tabs", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(next) });
+        if (!answer.ok) throw new Error(answer.status);
+        settings = next;
+      }
+      linked = "";
     } catch (error) {
       problem = say("Settings not saved.", "Réglages non enregistrés.");
     }
     saving = false;
+    const stay = problem || draft !== next || draftHidden !== nextHidden;
+    if (!problem) applyHidden(nextHidden, stay);
     draw();
-    if (problem || draft !== next) drawSettings();
+    if (stay) drawSettings();
     else if (!board.hidden) showView(null);
   }
   function clash(name, own) {
@@ -880,6 +896,87 @@ SHELL = """\
     const same = lines(draft).filter((each) => parentOf(each) === parentOf(key));
     const near = same[same.indexOf(key) + way];
     if (near) place(key, { near: near, after: way > 0, folder: parentOf(key).slice(7) });
+  }
+  // The icons of Home Assistant, read from it: their names with words to find
+  // them, and their drawings in parts, each part from a name on
+  const MDI = "/static/mdi/";
+  const COMMON = ("home briefcase server lan router-wireless cloud printer camera television movie music gamepad-variant "
+    + "book-open-variant image chart-line cash wrench lightbulb flash thermometer car heart star shield-home account-group cart "
+    + "silverware-fork-knife calendar email file-document download").split(" ");
+  const read = {};
+  function readFile(name) {
+    if (!read[name]) {
+      read[name] = fetch(MDI + name + ".json").then((answer) => {
+        if (!answer.ok) throw new Error(answer.status);
+        return answer.json();
+      });
+      // Not read: asked again the next time
+      read[name].catch(() => { delete read[name]; });
+    }
+    return read[name];
+  }
+  async function drawingOf(name) {
+    const parts = (await readFile("iconMetadata")).parts;
+    const later = parts.findIndex((each) => each.start !== undefined && name < each.start);
+    return (await readFile(parts[(later < 0 ? parts.length : later) - 1].file))[name];
+  }
+  // The names that start with the text first, then those that have it, then the other words
+  async function findIcons(text) {
+    text = text.trim().toLowerCase().replace(/^mdi:/, "").replace(/\\s+/g, "-");
+    if (!text) return COMMON;
+    const rank = (each) => each.name.startsWith(text) ? 0 : each.name.includes(text) ? 1
+      : each.keywords.some((word) => word.replace(/\\s+/g, "-").includes(text)) ? 2 : 3;
+    return (await readFile("iconList")).map((each) => [rank(each), each.name]).filter((each) => each[0] < 3)
+      .sort((a, b) => a[0] - b[0]).slice(0, 60).map((each) => each[1]);
+  }
+  function setMark(name, path) {
+    const marks = Object.fromEntries(Object.entries(draft.marks).filter(([each]) => each !== name));
+    change({ marks: path ? { ...marks, [name]: path } : marks });
+  }
+  function openIcons(button, name) {
+    closeMenu();
+    const shade = part("div", "shade");
+    shade.addEventListener("click", closeMenu);
+    const box = part("div", "menu pick");
+    const label = say("Icon of the folder ", "Icône du dossier ") + name;
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", label);
+    const field = part("input");
+    field.type = "text";
+    field.placeholder = say("Name of the icon", "Nom de l'icône, en anglais");
+    field.setAttribute("aria-label", field.placeholder);
+    const grid = part("div", "grid");
+    const note = part("p");
+    note.setAttribute("role", "status");
+    let turn = 0;
+    const list = async () => {
+      const mine = ++turn;
+      let found = [], problem = "";
+      try {
+        const names = await findIcons(field.value);
+        if (mine !== turn) return;
+        found = await Promise.all(names.map(async (each) => [each, await drawingOf(each)]));
+      } catch (error) {
+        problem = say("Icons not available.", "Icônes indisponibles.");
+      }
+      // Another text was written meanwhile
+      if (mine !== turn) return;
+      grid.textContent = "";
+      const add = (each, path, kept) => {
+        const made = tool(path, each, "icon-" + each, () => { closeMenu(); setMark(name, kept); });
+        made.classList.toggle("on", path === markOf(draft, name));
+        grid.append(made);
+      };
+      if (!field.value.trim()) add("folder", FOLDER, "");
+      found.filter((each) => each[1]).forEach(([each, path]) => add(each, path, path));
+      note.textContent = problem || (grid.children.length ? "" : say("No icon found.", "Aucune icône trouvée."));
+    };
+    field.addEventListener("input", list);
+    box.append(field, grid, note);
+    document.body.append(shade, box);
+    menu = { shade: shade, box: box, button: button, stays: true };
+    field.focus();
+    list();
   }
   // A line held by its handle: where it goes if it is let go at this height
   let drag = null;
@@ -973,7 +1070,9 @@ SHELL = """\
     const folderLine = (line, key, name) => {
       const n = draft.folders.indexOf(name);
       line.append(handle(line, list, key, name));
-      line.insertAdjacentHTML("beforeend", icon(FOLDER));
+      const mark = tool(markOf(draft, name), say("Icon of the folder ", "Icône du dossier ") + name, "mark" + n, () => openIcons(mark, name));
+      mark.className = "mark";
+      line.append(mark);
       if (renamed === name) {
         const field = nameField(name, "name" + n);
         const accept = () => {
@@ -984,6 +1083,7 @@ SHELL = """\
           const apps = {};
           for (const id in draft.apps) apps[id] = draft.apps[id] === name ? wanted : draft.apps[id];
           change({ folders: draft.folders.map((each) => each === name ? wanted : each), apps: apps,
+            marks: Object.fromEntries(Object.entries(draft.marks).map(([each, path]) => [each === name ? wanted : each, path])),
             order: draft.order.map((each) => each === key ? "folder:" + wanted : each) });
           return true;
         };
@@ -1006,15 +1106,32 @@ SHELL = """\
           for (const id in draft.apps) if (draft.apps[id] !== name) apps[id] = draft.apps[id];
           // Its apps take its place
           change({ folders: draft.folders.filter((each) => each !== name), apps: apps,
+            marks: Object.fromEntries(Object.entries(draft.marks).filter(([each]) => each !== name)),
             order: lines(draft).filter((each) => each !== key) });
         }));
     };
     const appLine = (line, key) => {
       const id = key.slice(4), name = find(id).dataset.name;
-      line.classList.toggle("in", !!parentOf(key));
-      line.append(handle(line, list, key, name));
-      if (settings.icons && (icons[id] || {}).src) addLogo(line, id);
+      const off = draftHidden.includes(id);
+      line.classList.toggle("in", admin && !!parentOf(key));
+      line.classList.toggle("off", off);
+      if (admin) line.append(handle(line, list, key, name));
+      if ((settings.icons || settings.small) && (icons[id] || {}).src) addLogo(line, id);
       else line.insertAdjacentHTML("beforeend", icon(APP));
+      line.append(part("span", "grow", name));
+      if (admin) line.append(folderChoice(key, id, name));
+      line.append(tool(LINK, say("Link of ", "Lien de ") + name, "links" + id, () => {
+        linked = linked === id ? "" : id;
+        drawSettings();
+      }), tool(off ? EYE_OFF : EYE, off ? say("Show " + name + " on this device", "Afficher " + name + " sur cet appareil")
+        : say("Hide " + name + " on this device", "Masquer " + name + " sur cet appareil"), "eye" + id, () => {
+        draftHidden = off ? draftHidden.filter((each) => each !== id) : draftHidden.concat(id);
+        problem = "";
+        drawSettings();
+      }));
+      if (linked === id) line.append(linksOf(id));
+    };
+    const folderChoice = (key, id, name) => {
       const choice = part("select");
       choice.dataset.key = key;
       choice.setAttribute("aria-label", say("Folder of ", "Dossier de ") + name);
@@ -1025,9 +1142,9 @@ SHELL = """\
       });
       choice.value = folderIn(draft, id);
       choice.addEventListener("change", () => place(key, lastPlace(choice.value, key) || { near: key, folder: "" }));
-      line.append(part("span", "grow", name), choice);
+      return choice;
     };
-    lines(draft).forEach((key) => {
+    lines(draft).filter((key) => admin || key.startsWith("app:")).forEach((key) => {
       const line = part("div", "line");
       line.dataset.line = key;
       if (key.startsWith("folder:")) folderLine(line, key, key.slice(7));
@@ -1052,18 +1169,25 @@ SHELL = """\
     add.dataset.key = "add";
     add.addEventListener("click", create);
     row.append(field, add);
-    first.append(row, error);
-    title(say("Display", "Affichage"));
-    const line = part("label", "line");
-    const words = part("span", "grow", say("App icons", "Icônes des applications"));
-    words.append(part("small", "", say("Icon shown in front of the name of each app.", "Icône affichée devant le nom de chaque application.")));
-    const box = part("input");
-    box.type = "checkbox";
-    box.checked = draft.icons;
-    box.dataset.key = "icons";
-    box.addEventListener("change", () => change({ icons: box.checked }));
-    line.append(words, box);
-    card().append(line);
+    if (admin) first.append(row, error);
+    if (admin) title(say("Display", "Affichage"));
+    const shown = admin && card();
+    const option = (key, name, text) => {
+      const line = part("label", "line");
+      const words = part("span", "grow", name);
+      words.append(part("small", "", text));
+      const box = part("input");
+      box.type = "checkbox";
+      box.checked = draft[key];
+      box.dataset.key = key;
+      box.addEventListener("change", () => change({ [key]: box.checked }));
+      line.append(words, box);
+      shown.append(line);
+    };
+    if (admin) option("icons", say("App icons", "Icônes des applications"),
+      say("Icon shown in front of the name of each app.", "Icône affichée devant le nom de chaque application."));
+    if (admin) option("small", say("Icons only on small screens", "Icônes seules sur petit écran"),
+      say("Tabs shown without their name on a phone.", "Onglets affichés sans leur nom sur téléphone."));
     const end = part("div", "end");
     const failed = part("p", "error", problem);
     failed.setAttribute("role", "alert");
@@ -1173,8 +1297,7 @@ SHELL = """\
       for (const key in outside) outside[key].hidden = true;
       const note = document.createElement("div");
       note.className = "none";
-      note.textContent = "Every app is hidden: click the eye to show one. / Toutes les applications sont masquées : "
-        + "cliquez sur l'œil pour en afficher une.";
+      note.textContent = say("All the apps are hidden on this device.", "Toutes les applications sont masquées sur cet appareil.");
       main.appendChild(note);
       drawFolders();
       return;
@@ -1195,50 +1318,37 @@ SHELL = """\
     try { localStorage.setItem("side_door_app", id); } catch (error) { /* private window */ }
     drawFolders();
   }
-  // The row as it must look: a hidden app has no tab, except while choosing
+  // The row as it must look: a hidden app has no tab, except while it is open
   function draw() {
-    document.body.classList.toggle("editing", editing);
-    eye.classList.toggle("on", editing);
-    eye.innerHTML = icon(EYE);
+    document.body.classList.toggle("short", settings.small);
+    document.body.classList.toggle("plain", !settings.icons);
     tabs.forEach((t) => {
       const off = isHidden(t.dataset.app);
-      t.hidden = !editing && (!!folderOf(t.dataset.app) || (off && t.dataset.app !== current));
-      t.classList.toggle("off", off);
+      t.hidden = !!folderOf(t.dataset.app) || (off && t.dataset.app !== current);
       t.innerHTML = "";
       addLogo(t, t.dataset.app);
-      t.append(t.dataset.name);
-      const mark = document.createElement("span");
-      mark.className = "vis";
-      mark.innerHTML = icon(off ? EYE_OFF : EYE);
-      t.append(mark);
-      const link = document.createElement("span");
-      link.className = "link";
-      link.title = "Copy the link for a dashboard button / Copier le lien pour un bouton de tableau de bord";
-      link.innerHTML = icon(LINK);
-      link.addEventListener("click", (event) => { event.stopPropagation(); copyLink(t); });
-      t.append(link);
-      if (settings.icons && !off) learnIcon(t.dataset.app);
+      // Shown in the place of the name when the icon is not known
+      if (!(icons[t.dataset.app] || {}).src) t.append(part("span", "letter", [...t.dataset.name][0].toUpperCase()));
+      t.append(part("span", "word", t.dataset.name));
+      t.setAttribute("aria-label", t.dataset.name);
+      if ((settings.icons || settings.small) && !off) learnIcon(t.dataset.app);
     });
     drawFolders();
   }
-  // A hidden app is not loaded: its frame goes away
-  function setHidden(id, off) {
-    hiddenApps = hiddenApps.filter((x) => x !== id);
-    if (off) {
-      hiddenApps.push(id);
+  // A hidden app is not loaded: its frame goes away. "stay": the settings stay open
+  function applyHidden(next, stay) {
+    const gone = next.filter((id) => !isHidden(id));
+    hiddenApps = next;
+    saveHidden();
+    gone.forEach((id) => {
       dropOutside(id);
       if (frames[id]) { frames[id].remove(); delete frames[id]; }
-    }
-    saveHidden();
-    if (off && current === id) show(null);
-    else if (!off && current === null) show(id);
-    draw();
+    });
+    if (current !== null && !gone.includes(current)) return;
+    show(null);
+    if (stay) showView(board);
   }
-  eye.addEventListener("click", () => { editing = !editing; draw(); });
-  tabs.forEach((t) => t.addEventListener("click", () => {
-    if (editing) setHidden(t.dataset.app, !isHidden(t.dataset.app));
-    else show(t.dataset.app);
-  }));
+  tabs.forEach((t) => t.addEventListener("click", () => show(t.dataset.app)));
   // A single app in the list, or an app asked alone: no row, the app fills the panel
   placeRow();
   let last = null;
@@ -1528,18 +1638,24 @@ def report_page(report):
 
 
 MAX_FOLDERS = 50
+# The drawing of an icon: the commands of an SVG path, and nothing else
+DRAWING = re.compile(r"[MmZzLlHhVvCcSsQqTtAa0-9eE+\-., ]{1,5000}")
+MAX_SETTINGS = 256 * 1024
 
 
 def clean_tabs(data, ids):
     """The settings of the row of tabs, as they are used: {"icons": yes or no,
-    "folders": [name], "apps": {id of an app: name of its folder}, "order":
-    ["folder:<name>" or "app:<id>"]}. Raises ValueError when they do not have
+    "small": icons alone on a small screen, "folders": [name], "marks": {name of
+    a folder: drawing of its icon}, "apps": {id of an app: name of its folder},
+    "order": ["folder:<name>" or "app:<id>"]}. Raises ValueError when they do not have
     that shape. An app that is no longer in the configuration, or whose folder
     is gone, is left out."""
     if not isinstance(data, dict):
         raise ValueError("not an object")
     icons, names, apps = data.get("icons", False), data.get("folders", []), data.get("apps", {})
-    order = data.get("order", [])
+    order, small, marks = data.get("order", []), data.get("small", False), data.get("marks", {})
+    if not isinstance(small, bool) or not isinstance(marks, dict):
+        raise ValueError("wrong type")
     if not isinstance(icons, bool) or not isinstance(names, list) or not isinstance(apps, dict) or not isinstance(order, list):
         raise ValueError("wrong type")
     folders = []
@@ -1552,8 +1668,11 @@ def clean_tabs(data, ids):
         folders.append(name)
     if len(folders) > MAX_FOLDERS:
         raise ValueError("too many folders")
+    marks = {name: marks[name] for name in folders if name in marks}
+    if not all(isinstance(path, str) and DRAWING.fullmatch(path) for path in marks.values()):
+        raise ValueError("wrong icon")
     known = [f"folder:{name}" for name in folders] + [f"app:{key}" for key in ids]
-    return {"icons": icons, "folders": folders,
+    return {"icons": icons, "small": small, "folders": folders, "marks": marks,
             "apps": {key: apps[key] for key in ids if isinstance(apps.get(key), str) and apps[key] in folders},
             "order": sorted((key for key in known if key in order), key=order.index)}
 
@@ -1589,7 +1708,8 @@ def shell_page(apps, report=None, admin=True, tabs_settings=None):
         own = {app["id"]: tabs_settings["apps"][app["id"]] for app in apps if app["id"] in tabs_settings["apps"]}
         names = [name for name in tabs_settings["folders"] if name in own.values()]
         known = [f"folder:{name}" for name in names] + [f"app:{app['id']}" for app in apps]
-        seen = dict(tabs_settings, apps=own, folders=names, order=[key for key in tabs_settings["order"] if key in known])
+        marks = {name: path for name, path in tabs_settings["marks"].items() if name in names}
+        seen = dict(tabs_settings, apps=own, folders=names, marks=marks, order=[key for key in tabs_settings["order"] if key in known])
         return SHELL % {"tabs": tabs, "report": "", "badge": "", "noinfo": " hidden", "settings": in_page(seen)}
     report = report or {"state": "none", "apps": []}
     count = suggestions(report)
@@ -2140,7 +2260,7 @@ def tabs_handler(row, path=TABS, folder=SHELL_DIR):
                 if self.headers.get_content_type() != "application/json":
                     raise ValueError("not JSON")
                 length = int(self.headers.get("Content-Length") or 0)
-                if not 0 < length <= 65536:
+                if not 0 < length <= MAX_SETTINGS:
                     raise ValueError("wrong length")
                 body = self.rfile.read(length)
                 with lock:

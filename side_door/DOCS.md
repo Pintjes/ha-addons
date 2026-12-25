@@ -77,16 +77,19 @@ several (or back) changes the path of the apps: you log in to them once more.
 
 ### Folders and icons
 
-The gear at the end of the row of tabs opens the settings of the row, for
-administrators only.
+The gear at the end of the row of tabs opens the settings. Folders, order and
+display are for administrators only.
 
 - **Folders:** add a folder, then choose the folder of each app. A folder takes
   one place in the row and opens a list of its apps. An app without a folder
-  stays in the row. Deleting a folder puts its apps back in the row.
+  stays in the row. Deleting a folder puts its apps back in the row. The icon
+  of a folder is chosen among those of Home Assistant.
 - **Order of the tabs:** the handle in front of a folder or an app moves it in
   the row, into a folder or out of it.
 - **App icons:** shows the icon of each app in front of its name. Off by
   default.
+- **Icons only on small screens:** on a phone, the tabs are shown without
+  their name. An app without an icon shows its first letter. Off by default.
 
 **Save** applies the changes, without a restart. The other accounts see them
 the next time they open the panel. An app that is renamed leaves its folder.
@@ -123,9 +126,9 @@ the gate without logging in there.
     headers: "CF-Access-Client-Id: <id> | CF-Access-Client-Secret: <secret>"
 ```
 
-To hide apps in one browser only, click the eye at the end of the row of tabs,
-then the apps to hide or show. A hidden app has no tab and is not loaded, but
-still opens from a dashboard link.
+To hide an app in one browser only, click its eye in the settings, then Save.
+A hidden app has no tab and is not loaded, but still opens from a dashboard
+link.
 
 ### Share an app with an account that is not an administrator
 
@@ -171,10 +174,10 @@ made in JavaScript. Write `start` yourself in these cases.
 
 ### Open a given app from a dashboard
 
-Click the eye at the end of the row of tabs, then the link icon next to the
-app. Two paths are offered, each with a Copy button: the app with the row of
-tabs, or the app alone (ending with `&only=1`). On a button card, choose the
-action *Navigate* and paste the path.
+Open the settings with the gear, then click the link icon of the app. Two
+paths are offered, each with a Copy button: the app with the row of tabs, or
+the app alone (ending with `&only=1`). On a button card, choose the action
+*Navigate* and paste the path.
 
 ```yaml
 type: button
